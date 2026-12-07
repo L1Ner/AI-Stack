@@ -10,7 +10,13 @@ LOG="$STATE/install.log"
 PROGRESS="$STATE/progress"
 
 # ---------- зависимости ----------
-have_gum() { command -v gum >/dev/null 2>&1; }
+# gum требует настоящий TTY: без него bubbletea падает с "could not open TTY".
+# Поэтому проверяем и наличие бинарника, и интерактивный терминал.
+have_gum() {
+  command -v gum >/dev/null 2>&1 || return 1
+  [[ -t 0 && -t 1 ]] || return 1
+  return 0
+}
 
 ensure_gum() {
   have_gum && return 0

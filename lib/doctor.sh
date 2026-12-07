@@ -347,6 +347,26 @@ doctor_openclaw_core() {
       rep warn CORE "в ~/.openclaw файлов root: ${root_files}" \
         "chown -R $(oc_user):$(oc_user) ${state_dir}"
     fi
+
+  # Префикс OpenClaw: обновление из UI запускается от openclaw и пишет
+  # staging внутрь пакета. Root-owned файлы (ручной `npm i -g` от root)
+  # валят обновление на фазе staging с install-failed.
+  local oc_prefix="/opt/openclaw"
+  if [[ -d "$oc_prefix" ]]; then
+    local pfx_owner pfx_root
+    pfx_owner=$(stat -c '%U' "$oc_prefix" 2>/dev/null || echo "?")
+    if [[ "$pfx_owner" == "$(oc_user)" ]]; then
+      rep ok CORE "владелец /opt/openclaw: ${pfx_owner}"
+    else
+      rep warn CORE "владелец /opt/openclaw: ${pfx_owner} — обновление из UI упадёт" \
+        "chown -R $(oc_user):$(oc_user) ${oc_prefix}"
+    fi
+    pfx_root=$( { timeout 10 find "$oc_prefix" -xdev -user root -print -quit 2>/dev/null || true; } | head -1)
+    if [[ -n "$pfx_root" ]]; then
+      rep warn CORE "root-owned файлы в /opt/openclaw" \
+        "chown -R $(oc_user):$(oc_user) ${oc_prefix}  (например: ${pfx_root})"
+    fi
+  fi
   else
     rep skip CORE "каталог ~/.openclaw не найден"
   fi

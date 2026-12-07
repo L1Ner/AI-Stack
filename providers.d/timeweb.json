@@ -20,26 +20,135 @@
     "rerank": "bge-reranker-v2-m3"
   },
   "recommended": [
-    "deepseek/deepseek-flash",
-    "deepseek/deepseek-v4-pro",
-    "dashscope/qwen3.5-flash",
-    "dashscope/qwen3.6-flash",
-    "dashscope/qwen3.8-flash",
-    "dashscope/qwen3.5-plus",
-    "dashscope/qwen3.8-max",
-    "xiaomi/mimo-v2.6-flash",
-    "xiaomi/mimo-v2.6-pro",
-    "anthropic/claude-haiku-5-5",
-    "anthropic/claude-haiku-4-5",
-    "anthropic/claude-sonnet-5",
-    "anthropic/claude-opus-5",
-    "gemini/gemini-3.1-flash-lite",
-    "gemini/gemini-3.5-flash-lite",
-    "gemini/gemini-3.7-flash",
-    "zai/glm-5.3",
-    "openai/gpt-5.4-nano",
-    "bge-m3",
-    "bge-reranker-v2-m3"
+    {
+      "id": "deepseek/deepseek-flash",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "deepseek/deepseek-v4-pro",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "dashscope/qwen3.5-flash",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "dashscope/qwen3.6-flash",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "dashscope/qwen3.8-flash",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "dashscope/qwen3.5-plus",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "dashscope/qwen3.8-max",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-flash",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "xiaomi/mimo-v2.6-pro",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "anthropic/claude-haiku-5-5",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "anthropic/claude-haiku-4-5",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "anthropic/claude-sonnet-5",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "anthropic/claude-opus-5",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "gemini/gemini-3.1-flash-lite",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "gemini/gemini-3.5-flash-lite",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "gemini/gemini-3.7-flash",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "zai/glm-5.3",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "openai/gpt-5.4-nano",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "bge-m3",
+      "kind": [
+        "embedding"
+      ]
+    },
+    {
+      "id": "bge-reranker-v2-m3",
+      "kind": [
+        "rerank"
+      ]
+    }
   ],
   "limits": {
     "maxModelsInConfig": 20

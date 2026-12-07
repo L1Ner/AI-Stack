@@ -40,7 +40,18 @@ providers_requires_key() { providers_field "$1" '.catalog.requiresKey'; }
 
 providers_recommended() {
   providers_exists "$1" || return 1
-  jq -r '.recommended[]?' "$(providers_file "$1")" 2>/dev/null
+  jq -r '.recommended[]? | if type=="object" then .id else . end' "$(providers_file "$1")" 2>/dev/null
+}
+
+# providers_recommended_by_kind <id> <kind>
+# kind: chat | vision | embedding | rerank | audio | image
+# Модель может относиться к нескольким типам (vision-модель обычно умеет и chat).
+providers_recommended_by_kind() {
+  providers_exists "$1" || return 1
+  jq -r --arg k "$2" '
+    .recommended[]?
+    | if type=="object" then (select((.kind // []) | index($k)) | .id) else empty end
+  ' "$(providers_file "$1")" 2>/dev/null
 }
 
 providers_roles_json() {

@@ -20,8 +20,11 @@ tree=(
  "G|AI-сервисы|0|ai"
  "I|OpenClaw|1|openclaw"
  "H|Рабочий стол|2|desk|0"
- "I|Провайдеры и модели|2|models"
- "I|Память|2|memory"
+ "G|Провайдеры и модели|2|models"
+ "H|Провайдер|3|prov|0"
+ "G|Память|2|memory"
+ "H|Эмбеддинги|3|embed|0"
+ "I|Ollama как fallback|3|fb"
  "I|Веб-поиск|2|search"
  "I|Каналы: Telegram|2|tg"
  "I|Hermes Agent|1|hermes"
@@ -34,8 +37,13 @@ tree=(
  "G|Резервное копирование|0|backup"
  "I|S3 + restic|1|s3"
 )
-sel=(1 1 1 1 1 0 1 0 0 1 0 0 1 1 0 0 0 1)
-collapsed=(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
+sel=()
+collapsed=()
+for _i in "${!tree[@]}"; do
+  IFS='|' read -r _k _ _ _ <<<"${tree[$_i]}"
+  if [[ "$_k" == "I" ]]; then sel[$_i]=1; else sel[$_i]=0; fi
+  collapsed[$_i]=0
+done
 cur=1
 STATUS=""
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }

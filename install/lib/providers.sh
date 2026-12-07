@@ -93,12 +93,16 @@ providers_probe_model() {
   [[ -n "$base" ]] || return 1
   base="${base%/}"
 
-  case "$role" in
+  # Timeweb принимает эмбеддинги/реранк только с префиксом провайдера
+  # (timeweb/bge-m3), хотя в /models они без префикса. Пробуем оба варианта.
+  local try_model="$model"
+  _probe_once() {
+    case "$role" in
     embedding)
       tmp=$(mktemp)
       code=$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 30 \
         -H "Authorization: Bearer ${key}" -H 'Content-Type: application/json' \
-        -d "$(jq -n --arg m "$model" '{model:$m, input:"ping"}')" \
+        -d "$(jq -n --arg m "$try_model" '{model:$m, input:"ping"}')" \
         "${base}/embeddings" 2>/dev/null || echo 000)
       local n=0
       [[ "$code" == "200" ]] && n=$(jq -r '(.data[0].embedding // []) | length' "$tmp" 2>/dev/null || echo 0)
@@ -109,7 +113,7 @@ providers_probe_model() {
       tmp=$(mktemp)
       code=$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 30 \
         -H "Authorization: Bearer ${key}" -H 'Content-Type: application/json' \
-        -d "$(jq -n --arg m "$model" '{model:$m, query:"ping", documents:["a","b"]}')" \
+        -d "$(jq -n --arg m "$try_model" '{model:$m, query:"ping", documents:["a","b"]}')" \
         "${base}/rerank" 2>/dev/null || echo 000)
       rm -f "$tmp"
       [[ "$code" == "200" ]]
@@ -118,6 +122,14 @@ providers_probe_model() {
       local have
       have=$(providers_catalog_live "$id" "$key" 2>/dev/null) || return 1
       printf '%s\n' "$have" | grep -qxF "$model"
+      ;;
+    esac
+  }
+  _probe_once && return 0
+  case "$role" in
+    embedding|rerank)
+      try_model="${id}/${model}"
+      [[ "$model" == "${id}/"* ]] || _probe_once
       ;;
   esac
 }
@@ -213,9 +225,17 @@ build_models_from_registry() {
   done
 
   printf 'Проверяю модели живым каталогом…\n' >&2
+  # роль модели нужна для выбора способа проверки
+  _role_of_model() {
+    local pid="$1" mm="$2" r
+    for r in chat utility vision embedding rerank; do
+      [[ "$(providers_role "$pid" "$r")" == "$mm" ]] && { printf '%s' "$r"; return 0; }
+    done
+    printf 'chat'
+  }
   local bad=0
   for m in "${uniq[@]}"; do
-    if providers_probe_model "$id" "$m" "$key" "$role_of_model"; then
+    if providers_probe_model "$id" "$m" "$key" "$(_role_of_model "$id" "$m")"; then
       printf '  ✓ %s\n' "$m" >&2
     else
       printf '  ✗ %s — нет в каталоге провайдера\n' "$m" >&2

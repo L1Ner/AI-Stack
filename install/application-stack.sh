@@ -165,6 +165,12 @@ WPP_UPDATE_ENABLED="no"
 WPP_UPDATE_CRON="30 5 * * 0"
 
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "$0")"
+# Реестр провайдеров моделей (необязателен: без него работает ручной ввод)
+APPSTACK_LIBDIR="$(dirname "$SCRIPT_PATH")/lib"
+if [[ -f "${APPSTACK_LIBDIR}/providers.sh" ]]; then
+  # shellcheck disable=SC1091
+  . "${APPSTACK_LIBDIR}/providers.sh"
+fi
 AUTO_MODE=0
 AUTO_YES=0
 DETACH_MODE=0
@@ -5564,6 +5570,30 @@ step_11() {
     [[ -n "${BASEURL:-}" && -n "${APIKEY:-}" ]] || { warn "baseUrl/apiKey пусты — пропускаю."; continue; }
 
     MODEL_JSON="[]"
+    # Провайдер из реестра: роли выбираются из recommended, после ввода
+    # ключа доступен весь живой каталог; модели проверяются и получают compat.
+    if command -v providers_exists >/dev/null 2>&1 && providers_exists "$PROVIDER_ID" \
+       && command -v build_models_from_registry >/dev/null 2>&1; then
+      if MODEL_JSON=$(build_models_from_registry "$PROVIDER_ID" "$APIKEY"); then
+        while IFS= read -r MID; do
+          [[ -n "$MID" ]] && model_refs+=("${PROVIDER_ID}/${MID}")
+        done < <(jq -r '.[].id' <<<"$MODEL_JSON")
+        ok "Модели из реестра: $(jq length <<<"$MODEL_JSON")"
+        PROVIDER_JSON=$(jq -n --arg baseUrl "$BASEURL" --argjson models "$MODEL_JSON" \
+          '{baseUrl: $baseUrl, api: "openai-completions", apiKey: "__KEY__", models: $models}')
+        PROVIDER_JSON=$(jq --arg k "$APIKEY" '.apiKey = $k' <<<"$PROVIDER_JSON")
+        if openclaw_cli config set "models.providers.${PROVIDER_ID}" "$PROVIDER_JSON" --strict-json --merge; then
+          ok "Провайдер ${PROVIDER_ID} добавлен (реестр)."
+          provider_ids+=("$PROVIDER_ID"); added=$((added + 1))
+        else
+          warn "Не удалось записать провайдера ${PROVIDER_ID}."
+        fi
+        echo
+        pause "Enter — добавить ещё провайдера."
+        continue
+      fi
+      warn "Выбор из реестра не завершён — перехожу к ручному вводу моделей."
+    fi
     echo "  Модели провайдера ${PROVIDER_ID}:"
     while true; do
       read -r -p "  ID модели ('готово' — закончить): " MID || true

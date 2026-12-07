@@ -31,50 +31,41 @@ trap cleanup EXIT
 pad() { printf '%-*s' "$1" "$2"; }
 
 
-# --- реальные проверки для панели состояния ---------------------------------
+# --- реальные проверки для панели состояния (компактно, 4 строки) ----------
 STATE_LINES=()
-add_line() { STATE_LINES+=("$1"); }
 collect_state() {
   STATE_LINES=()
-  # CPU и виртуализация
-  local cpu cores virt
-  cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^ *//' | cut -c1-28)
+  local cpu cores virt ram avail swap dfree dpct ports tun inst clock net
+  cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^ *//' | cut -c1-24)
   cores=$(nproc 2>/dev/null || echo "?")
   virt=$(systemd-detect-virt 2>/dev/null || echo "?")
-  add_line "  ${C_GRN}✓${C_R} CPU  ${cpu:-?} · ${cores} ядр. · ${virt}"
-  # RAM и swap
-  local ram avail swap
-  ram=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
-  avail=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
-  swap=$(awk '/SwapTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
-  local mark="$C_GRN✓$C_R"; (( ram < 2048 )) && mark="$C_YEL⚠$C_R"
-  add_line "  ${mark} RAM  ${ram} МБ · свободно ${avail} · swap ${swap}"
-  # диск
-  local dfree
-  dfree=$(df -Ph / 2>/dev/null | awk 'NR==2{print $4" ("$5" занято)"}')
-  add_line "  ${C_GRN}✓${C_R} Диск / ${dfree:-?}"
-  # порты: кто занял
-  local p owner out=""
+  ram=$(awk '/MemTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  avail=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  swap=$(awk '/SwapTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  read -r dfree dpct <<<"$(df -Ph / 2>/dev/null | awk 'NR==2{print $4, $5}')"
+  tun="нет"; [[ -c /dev/net/tun ]] && tun="есть"
+
+  ports=""
+  local p owner
   for p in 80 443 18789; do
-    if ss -ltnp 2>/dev/null | grep -q ":$p "; then
-      owner=$(ss -ltnp 2>/dev/null | grep ":$p " | grep -oE 'users:\(\("([^"]+)"' | head -1 | sed 's/.*"//')
-      out+="$p:${owner:-?} "
+    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$p\$"; then
+      owner=$(ss -ltnp 2>/dev/null | grep ":$p " | grep -oE '"[^"]+"' | head -1 | tr -d '"')
+      ports+="${p}:${owner:-?} "
     fi
   done
-  if [[ -n "$out" ]]; then add_line "  ${C_YEL}⚠${C_R} Порты заняты: ${out}"
-  else add_line "  ${C_GRN}✓${C_R} Порты 80/443/18789 свободны"; fi
-  # существующая установка
-  local ex=""
-  [[ -d /opt/openclaw ]] && ex+="openclaw "
-  [[ -d /opt/tproxy-panel ]] && ex+="wpp "
-  [[ -d /opt/appstack ]] && ex+="appstack "
-  if [[ -n "$ex" ]]; then add_line "  ${C_YEL}⚠${C_R} Уже установлено: ${ex}"
-  else add_line "  ${C_GRN}✓${C_R} Чистый сервер"; fi
-  # время и сеть
-  local clock net
+  [[ -n "$ports" ]] || ports="свободны"
+
+  inst=""
+  [[ -d /opt/openclaw ]] && inst+="openclaw "
+  [[ -d /opt/tproxy-panel ]] && inst+="wpp "
+  [[ -n "$inst" ]] || inst="чистый"
+
   clock=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo "?")
   net=$(curl -sS -o /dev/null --max-time 4 https://api.timeweb.ai 2>/dev/null && echo "ok" || echo "нет")
-  add_line "  $([[ "$clock" == "yes" ]] && echo "${C_GRN}✓${C_R}" || echo "${C_YEL}⚠${C_R}") Время синхр.: ${clock} · сеть: ${net}"
+
+  STATE_LINES+=("  ${C_GRN}✓${C_R} CPU ${cpu:-?} · ${cores} ядр · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · swap ${swap} МБ")
+  STATE_LINES+=("  ${C_GRN}✓${C_R} Диск / ${dfree} свободно (${dpct} занято)    $([[ "$ports" == "свободны" ]] && echo "${C_GRN}✓ Порты свободны${C_R}" || echo "${C_YEL}⚠ Порты: ${ports}${C_R}")")
+  STATE_LINES+=("  $([[ "$inst" == "чистый" ]] && echo "${C_GRN}✓ Чистый сервер${C_R}" || echo "${C_YEL}⚠ Установлено: ${inst}${C_R}")    $([[ "$tun" == "есть" ]] && echo "${C_GRN}✓${C_R} TUN" || echo "${C_RED}✗${C_R} TUN нет")    $([[ "$clock" == "yes" ]] && echo "${C_GRN}✓${C_R} время" || echo "${C_YEL}⚠${C_R} время") · сеть ${net}")
 }
 
 draw_state() {

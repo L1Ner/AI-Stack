@@ -172,9 +172,6 @@ while :; do
            esac ;;
     " ") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "I" ]] && sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
     "") sim_install; break ;;
-  esac ;;
-    " ") sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
-    "") sim_install; break ;;
   esac
   draw
 done

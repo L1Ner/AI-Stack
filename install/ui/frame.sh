@@ -6,7 +6,7 @@ LOG=/tmp/appstack-frame.log; : > "$LOG"
 rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80)
 (( rows < 18 )) && rows=18
 (( cols < 60 )) && cols=60
-STATE_H=6; STATUS_H=1; LOG_H=6
+STATE_H=5; STATUS_H=1; LOG_H=6
 
 C_R=$'\e[0m'; C_B=$'\e[1m'; C_D=$'\e[2m'
 C_GRN=$'\e[32m'; C_YEL=$'\e[33m'; C_RED=$'\e[31m'; C_CYN=$'\e[36m'; C_MAG=$'\e[35m'
@@ -31,41 +31,47 @@ trap cleanup EXIT
 pad() { printf '%-*s' "$1" "$2"; }
 
 
-# --- реальные проверки для панели состояния (компактно, 4 строки) ----------
+# --- реальные проверки для панели состояния (3 строки) ----------------------
 STATE_LINES=()
 collect_state() {
   STATE_LINES=()
-  local cpu cores virt ram avail swap dfree dpct ports tun inst clock net
-  cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^ *//' | cut -c1-24)
+  local cpu cores virt ram avail swap dline port443 tun arm inst arch
+  # CPU: короткая модель + ядра + тип виртуализации
+  cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^ *//' | awk '{print $1}' | cut -c1-14)
   cores=$(nproc 2>/dev/null || echo "?")
   virt=$(systemd-detect-virt 2>/dev/null || echo "?")
+  # RAM и swap (swap — только факт наличия)
   ram=$(awk '/MemTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   avail=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   swap=$(awk '/SwapTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  local swaptxt="${C_RED}нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}есть${C_R}"
+  # Диск: свободно/занято + тип носителя
+  local dfree dpct rota dtype
   read -r dfree dpct <<<"$(df -Ph / 2>/dev/null | awk 'NR==2{print $4, $5}')"
-  tun="нет"; [[ -c /dev/net/tun ]] && tun="есть"
-
-  ports=""
-  local p owner
-  for p in 80 443 18789; do
-    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$p\$"; then
-      owner=$(ss -ltnp 2>/dev/null | grep ":$p " | grep -oE '"[^"]+"' | head -1 | tr -d '"')
-      ports+="${p}:${owner:-?} "
-    fi
-  done
-  [[ -n "$ports" ]] || ports="свободны"
-
+  rota=$(lsblk -dno ROTA 2>/dev/null | head -1)
+  case "$rota" in 0) dtype="SSD";; 1) dtype="HDD";; *) dtype="?";; esac
+  dline="Диск / ${dfree} своб (${dpct}) · ${dtype}"
+  # Порт 443 — единственный, который важен
+  if ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ':443$'; then
+    port443="${C_YEL}443 занят${C_R}"
+  else
+    port443="${C_GRN}443 своб${C_R}"
+  fi
+  # TUN/TAP
+  if [[ -c /dev/net/tun ]] && { : <>/dev/net/tun; } 2>/dev/null; then tun="${C_GRN}TUN/TAP${C_R}"; else tun="${C_RED}TUN/TAP нет${C_R}"; fi
+  # Чистый сервер
   inst=""
   [[ -d /opt/openclaw ]] && inst+="openclaw "
   [[ -d /opt/tproxy-panel ]] && inst+="wpp "
-  [[ -n "$inst" ]] || inst="чистый"
+  [[ -d /opt/appstack ]] && inst+="appstack "
+  [[ -f /etc/caddy/Caddyfile ]] && inst+="caddy "
+  local insttxt; [[ -z "$inst" ]] && insttxt="${C_GRN}чистый${C_R}" || insttxt="${C_YEL}есть: ${inst}${C_R}"
+  # Архитектура
+  arch=$(uname -m)
+  arm=""; [[ "$arch" != "x86_64" ]] && arm="  ${C_RED}✗ WPP (только x86_64)${C_R}"
 
-  clock=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo "?")
-  net=$(curl -sS -o /dev/null --max-time 4 https://api.timeweb.ai 2>/dev/null && echo "ok" || echo "нет")
-
-  STATE_LINES+=("  ${C_GRN}✓${C_R} CPU ${cpu:-?} · ${cores} ядр · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · swap ${swap} МБ")
-  STATE_LINES+=("  ${C_GRN}✓${C_R} Диск / ${dfree} свободно (${dpct} занято)    $([[ "$ports" == "свободны" ]] && echo "${C_GRN}✓ Порты свободны${C_R}" || echo "${C_YEL}⚠ Порты: ${ports}${C_R}")")
-  STATE_LINES+=("  $([[ "$inst" == "чистый" ]] && echo "${C_GRN}✓ Чистый сервер${C_R}" || echo "${C_YEL}⚠ Установлено: ${inst}${C_R}")    $([[ "$tun" == "есть" ]] && echo "${C_GRN}✓${C_R} TUN" || echo "${C_RED}✗${C_R} TUN нет")    $([[ "$clock" == "yes" ]] && echo "${C_GRN}✓${C_R} время" || echo "${C_YEL}⚠${C_R} время") · сеть ${net}")
+  STATE_LINES+=("  ${C_GRN}✓${C_R} ${cpu} · ${cores}C · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · swap ${swaptxt}")
+  STATE_LINES+=("  ${C_GRN}✓${C_R} ${dline}    ${port443}    ${insttxt}    ${tun}${arm}")
 }
 
 draw_state() {

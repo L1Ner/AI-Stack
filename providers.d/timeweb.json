@@ -6,9 +6,7 @@
   "api": "openai-completions",
   "catalog": {
     "path": "/models",
-    "requiresKey": true,
-    "ttlHours": 24,
-    "snapshot": "timeweb.catalog.json"
+    "requiresKey": true
   },
   "key": {
     "secretName": "TIMEWEB_AI_KEY",

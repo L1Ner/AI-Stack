@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Реестр провайдеров моделей и кэш каталога.
-# Подключается из application-stack.sh:  . "$(dirname "$0")/lib/providers.sh"
-# Зависимости: jq, curl. YAML не используется намеренно — только JSON.
-
-PROVIDERS_CACHE_DIR="${PROVIDERS_CACHE_DIR:-/var/cache/appstack/models}"
-PROVIDERS_GIT_URL="${PROVIDERS_GIT_URL:-https://github.com/L1Ner/AppStack.git}"
+# Реестр провайдеров моделей.
+# Решение: каталог у Timeweb закрыт ключом (401 без авторизации), поэтому
+# кэш и снимок не нужны — работаем по списку recommended из реестра.
+# Живой каталог запрашивается только после ввода ключа.
+# Зависимости: jq, curl.
 
 providers_root() {
   if [[ -n "${APPSTACK_ROOT:-}" && -d "${APPSTACK_ROOT}/providers.d" ]]; then
@@ -17,7 +16,6 @@ providers_root() {
 }
 
 providers_file() { printf '%s/%s.json' "$(providers_root)" "$1"; }
-
 providers_exists() { [[ -f "$(providers_file "$1")" ]]; }
 
 providers_list() {
@@ -28,107 +26,71 @@ providers_list() {
   done
 }
 
-# providers_field <id> <jq-выражение>
 providers_field() {
-  local id="$1" expr="$2"
-  providers_exists "$id" || return 1
-  jq -r "$expr // empty" "$(providers_file "$id")" 2>/dev/null
+  providers_exists "$1" || return 1
+  jq -r "${2:-empty} // empty" "$(providers_file "$1")" 2>/dev/null
 }
 
-providers_name()     { providers_field "$1" '.name'; }
-providers_base_url() { providers_field "$1" '.baseUrl'; }
-providers_key_name() { providers_field "$1" '.key.secretName'; }
-providers_key_delivery() { providers_field "$1" '.key.delivery'; }
-providers_role()     { providers_field "$1" ".roles.$2"; }
+providers_name()      { providers_field "$1" '.name'; }
+providers_base_url()  { providers_field "$1" '.baseUrl'; }
+providers_api()       { providers_field "$1" '.api'; }
+providers_key_name()  { providers_field "$1" '.key.secretName'; }
+providers_role()      { providers_field "$1" ".roles.$2"; }
+providers_requires_key() { providers_field "$1" '.catalog.requiresKey'; }
 
 providers_recommended() {
   providers_exists "$1" || return 1
   jq -r '.recommended[]?' "$(providers_file "$1")" 2>/dev/null
 }
 
+providers_roles_json() {
+  providers_exists "$1" || return 1
+  jq -c '.roles // {}' "$(providers_file "$1")" 2>/dev/null
+}
+
 providers_max_models() {
-  local n
-  n=$(providers_field "$1" '.limits.maxModelsInConfig')
+  local n; n=$(providers_field "$1" '.limits.maxModelsInConfig')
   printf '%s' "${n:-20}"
 }
 
-providers_cache_file() { printf '%s/%s.json' "$PROVIDERS_CACHE_DIR" "$1"; }
-
-providers_cache_age_hours() {
-  local f; f=$(providers_cache_file "$1")
-  [[ -f "$f" ]] || { printf '%s' "-1"; return 0; }
-  local mtime now
-  mtime=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null || echo 0)
-  now=$(date +%s)
-  printf '%s' "$(( (now - mtime) / 3600 ))"
-}
-
-# providers_fetch_catalog <id> — скачать каталог и положить в кэш.
-# Возвращает 0 при успехе. Ключ не используется: каталог Timeweb открыт.
-providers_fetch_catalog() {
-  local id="$1" base path url out code tmp
-  base=$(providers_base_url "$id")
-  path=$(providers_field "$id" '.catalog.path')
+# Живой каталог с ключом. Печатает id по одному на строку.
+providers_catalog_live() {
+  local id="$1" key="${2:-}" base path url tmp code
+  base=$(providers_base_url "$id"); path=$(providers_field "$id" '.catalog.path')
   [[ -n "$base" ]] || return 1
   [[ -n "$path" ]] || path="/models"
   url="${base%/}${path}"
-  mkdir -p "$PROVIDERS_CACHE_DIR"
   tmp=$(mktemp)
-  code=$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 20 "$url" 2>/dev/null || echo 000)
+  if [[ -n "$key" ]]; then
+    code=$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 20 \
+      -H "Authorization: Bearer ${key}" "$url" 2>/dev/null || echo 000)
+  else
+    code=$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 20 "$url" 2>/dev/null || echo 000)
+  fi
   if [[ "$code" != "200" ]]; then rm -f "$tmp"; return 1; fi
-  # нормализуем: массив id
-  if ! jq -e '.data | type == "array"' "$tmp" >/dev/null 2>&1 \
-     && ! jq -e 'type == "array"' "$tmp" >/dev/null 2>&1; then
-    rm -f "$tmp"; return 1
-  fi
-  out=$(providers_cache_file "$id")
-  jq -c '{fetchedAt: (now|todate), models: ((.data // .) | map(.id // .name) | map(select(type=="string")) | unique)}' \
-    "$tmp" > "$out" 2>/dev/null || { rm -f "$tmp"; return 1; }
-  rm -f "$tmp"
-  return 0
+  jq -r '(.data // .) | map(.id // .name) | map(select(type=="string")) | unique[]' "$tmp" 2>/dev/null
+  local rc=$?; rm -f "$tmp"; return $rc
 }
 
-# providers_catalog <id> [--refresh]
-# Печатает по одному id на строку: свежий кэш → сеть → просроченный кэш → recommended.
-providers_catalog() {
-  local id="$1" refresh="${2:-}" ttl age cache
-  ttl=$(providers_field "$id" '.catalog.ttlHours'); ttl="${ttl:-24}"
-  cache=$(providers_cache_file "$id")
-  age=$(providers_cache_age_hours "$id")
-  if [[ "$refresh" != "--refresh" && "$age" -ge 0 && "$age" -lt "$ttl" && -s "$cache" ]]; then
-    jq -r '.models[]?' "$cache"; return 0
-  fi
-  if providers_fetch_catalog "$id"; then
-    jq -r '.models[]?' "$cache"; return 0
-  fi
-  if [[ -s "$cache" ]]; then
-    jq -r '.models[]?' "$cache"; return 0
-  fi
-  # Снимок каталога из реестра: нужен, когда провайдер требует ключ для
-  # /models, а мы не хотим спрашивать ключ до выбора модели.
-  local snap
-  snap=$(providers_field "$id" '.catalog.snapshot')
-  if [[ -n "$snap" && -f "$(providers_root)/$snap" ]]; then
-    jq -r '.models[].id // empty' "$(providers_root)/$snap" 2>/dev/null && return 0
-  fi
-  providers_recommended "$id"
+# Проверка, что модель существует у провайдера.
+# 0 — есть, 1 — нет/каталог недоступен.
+providers_verify_model() {
+  local id="$1" model="$2" key="${3:-}" have
+  have=$(providers_catalog_live "$id" "$key" 2>/dev/null) || return 1
+  printf '%s\n' "$have" | grep -qxF "$model"
 }
 
-# providers_update_from_git [url] — обновить реестр из репозитория.
-providers_update_from_git() {
-  local url="${1:-$PROVIDERS_GIT_URL}" tmp dst
-  command -v git >/dev/null 2>&1 || { echo "git не установлен" >&2; return 1; }
-  tmp=$(mktemp -d)
-  if ! git clone --depth 1 --filter=blob:none --sparse "$url" "$tmp/repo" >/dev/null 2>&1; then
-    rm -rf "$tmp"; echo "не удалось склонировать $url" >&2; return 1
-  fi
-  git -C "$tmp/repo" sparse-checkout set providers.d >/dev/null 2>&1
-  dst=$(providers_root)
-  if [[ -d "$tmp/repo/providers.d" ]]; then
-    mkdir -p "$dst"
-    cp -f "$tmp/repo/providers.d"/*.json "$dst"/ 2>/dev/null || true
-    cp -f "$tmp/repo/providers.d/README.md" "$dst"/ 2>/dev/null || true
-  fi
-  rm -rf "$tmp"
-  return 0
+# Проверка выбранных ролей: каждая модель должна быть в каталоге.
+providers_verify_roles() {
+  local id="$1" key="${2:-}" role model bad=0
+  local -a roles=(chat utility vision embedding rerank)
+  for role in "${roles[@]}"; do
+    model=$(providers_role "$id" "$role")
+    [[ -n "$model" ]] || continue
+    if ! providers_verify_model "$id" "$model" "$key"; then
+      printf 'нет в каталоге: %s → %s\n' "$role" "$model" >&2
+      bad=$((bad+1))
+    fi
+  done
+  (( bad == 0 ))
 }

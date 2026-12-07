@@ -4,13 +4,15 @@
 
 ## Правила
 
-1. **Никаких API-ключей.** В реестре только имя переменной/секрета
-   (`key.secretName`), но не значение. Реестр может быть публичным.
-2. **Никаких секретов и токенов** любого рода.
-3. `baseUrl` обязателен: по нему тянется каталог моделей.
-4. `recommended` — до 20 моделей, которые попдут в конфиг вместе с
-   выбранными. Больше не нужно: конфиг разрастается, UI засоряется.
-5. Файлы только JSON: `jq` есть на любом целевом хосте, YAML-парсер — нет.
+1. **Никаких API-ключей.** Только имя секрета (`key.secretName`).
+2. `baseUrl` обязателен.
+3. `recommended` — до 20 моделей. По этому списку пользователь выбирает
+   роли при установке, он же попадает в конфиг сверх выбранного.
+4. Кэша и снимка каталога нет: у Timeweb `GET /v1/models` отдаёт **401**
+   без ключа, поэтому список моделей берётся из `recommended`.
+5. Живой каталог запрашивается **после** ввода ключа — для проверки, что
+   выбранные модели реально существуют.
+6. Файлы только JSON: `jq` есть на любом целевом хосте.
 
 ## Схема
 
@@ -21,52 +23,34 @@
   "kind": "openai-compatible",
   "baseUrl": "https://api.timeweb.ai/v1",
   "api": "openai-completions",
-  "catalog": {
-    "path": "/models",
-    "requiresKey": false,
-    "ttlHours": 24
-  },
-  "key": {
-    "secretName": "TIMEWEB_AI_KEY",
-    "delivery": "store"
-  },
+  "catalog": { "path": "/models", "requiresKey": true },
+  "key": { "secretName": "TIMEWEB_AI_KEY", "delivery": "store" },
   "roles": {
     "chat": "deepseek/deepseek-flash",
     "utility": "dashscope/qwen3.5-flash",
     "vision": "anthropic/claude-haiku-5-5",
-    "embedding": "bge-m3"
+    "embedding": "bge-m3",
+    "rerank": "bge-reranker-v2-m3"
   },
   "recommended": ["..."],
   "limits": { "maxModelsInConfig": 20 }
 }
 ```
 
-## Поля
+## Порядок в wizard
 
-| Поле | Назначение |
-|---|---|
-| `id` | совпадает с именем файла |
-| `kind` | `openai-compatible` (пока единственный) |
-| `catalog.path` | путь к каталогу относительно `baseUrl` |
-| `catalog.requiresKey` | нужен ли ключ, чтобы получить каталог |
-| `catalog.ttlHours` | сколько держать кэш |
-| `key.delivery` | `store` (SecretRef) или `env` (только для плагинов) |
-| `roles` | модели по умолчанию для ролей |
-| `recommended` | что дописать в конфиг сверх выбранного |
-
-## Кэш каталога
-
-```
-/var/cache/appstack/models/<id>.json
+```text
+1. выбрать провайдера
+2. выбрать роли из recommended (ключ ещё не нужен)
+3. ввести ключ
+4. живой GET /models → проверить, что выбранные модели существуют
+5. записать: выбранные роли + recommended, но не больше maxModelsInConfig
 ```
 
-Логика: свежий кэш → сеть → просроченный кэш → `recommended` из реестра.
-Установка не должна падать, если провайдер недоступен.
-
-## Обновление реестра
+## Проверка моделей
 
 ```bash
-appstack providers update     # git pull providers.d/ из репозитория
-appstack providers list
-appstack providers show <id>
+providers_catalog_live timeweb "$KEY"          # список id
+providers_verify_model timeweb "bge-m3" "$KEY" # есть ли модель
+providers_verify_roles timeweb "$KEY"          # все роли сразу
 ```

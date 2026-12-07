@@ -865,8 +865,38 @@ parse_cli() {
   done
 }
 
+# Answers-файл исполняется через source. Значение с пробелом без кавычек
+# превращается в команду: "WPP_ROLES=entry exit" выполнит exit и установка
+# молча завершится с кодом 0, ничего не сделав. Проверяем до source.
+answers_validate() {
+  local f="${1:-$ANSWERS_FILE}" line n=0 bad=0 key val
+  [[ -f "$f" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    if [[ ! "$line" =~ ^[A-Z_][A-Z0-9_]*= ]]; then
+      warn "answers:${n}: не похоже на KEY=VALUE — строка будет выполнена как команда"
+      warn "  ${line}"
+      bad=$((bad + 1))
+      continue
+    fi
+    key="${line%%=*}"
+    val="${line#*=}"
+    if [[ "$val" == *[[:space:]]* && "$val" != \"*\" && "$val" != \'*\' ]]; then
+      warn "answers:${n}: значение с пробелом не в кавычках"
+      warn "  было:   ${line}"
+      warn "  надо:   ${key}=\"${val}\""
+      bad=$((bad + 1))
+    fi
+  done < "$f"
+  if (( bad > 0 )); then
+    die "Answers-файл ${f}: ${bad} небезопасных строк. Исправь и повтори."
+  fi
+}
+
 load_answers() {
   [[ -f "$ANSWERS_FILE" ]] || die "Answers-файл не найден: ${ANSWERS_FILE}"
+  answers_validate "$ANSWERS_FILE"
   # shellcheck disable=SC1090
   set -a
   source "$ANSWERS_FILE"

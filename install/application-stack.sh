@@ -1252,11 +1252,20 @@ state_forget() { sed -i "/^${1}$/d" "$STATE_FILE" 2>/dev/null || true; }
 detect_done() {
   case "$1" in
     1) command -v fail2ban-client >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active" ;;
-    2) [[ -f /etc/systemd/system/tproxy-panel.service ]] || command -v WPP >/dev/null 2>&1 ;;
-    3) command -v openclaw >/dev/null 2>&1 && id -u "$OPENCLAW_USER" >/dev/null 2>&1 && [[ -f "$OPENCLAW_HOME/openclaw.json" ]] ;;
-    4) [[ -f /etc/systemd/system/openclaw-gateway.service ]] ;;
+    # Проверяем РЕЗУЛЬТАТ, а не наличие файла: частично установленный WPP
+    # оставлял unit-файл, после чего шаг считался выполненным и повторный
+    # запуск его пропускал.
+    2) systemctl is-active --quiet tproxy-panel.service 2>/dev/null \
+         && [[ -s /var/lib/tproxy-panel/data.json ]] ;;
+    3) command -v openclaw >/dev/null 2>&1 \
+         && id -u "$OPENCLAW_USER" >/dev/null 2>&1 \
+         && [[ -s "$OPENCLAW_HOME/openclaw.json" ]] ;;
+    4) { [[ -f /etc/systemd/system/openclaw-gateway.service ]] \
+         || [[ -f "$OPENCLAW_HOME/.config/systemd/user/openclaw-gateway.service" ]]; } \
+         && openclaw_service_is_active ;;
     5) [[ -x "$UPDATE_WRAPPER" ]] && crontab -l 2>/dev/null | grep -q 'openclaw-update-wrapper.sh' ;;
-    6) grep -q 'OPENCLAW CADDY BEGIN' "$CADDYFILE" 2>/dev/null ;;
+    6) grep -q 'OPENCLAW CADDY BEGIN' "$CADDYFILE" 2>/dev/null \
+         && caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1 ;;
     7) command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 ;;
     8) docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx ghostdesk ;;
     9) run_as_openclaw bash -lc 'command -v clawstash' >/dev/null 2>&1 ;;
@@ -1345,6 +1354,64 @@ openclaw_cli() {
   else
     run_as_openclaw "$OPENCLAW_BIN" "$@"
   fi
+}
+
+# Мутация конфига с офлайн-фолбэком. CLI может не пройти авторизацию на
+# gateway ("gateway token mismatch"), хотя тот же токен лежит в GATEWAY_ENV.
+# Тогда останавливаем gateway, пишем конфиг офлайн и поднимаем обратно.
+oc_config_mutate() {
+  local out rc was_active=0
+  if out=$(openclaw_cli "$@" 2>&1); then
+    return 0
+  fi
+  rc=$?
+  if ! printf '%s' "$out" | grep -qiE 'token mismatch|unauthorized|pair the device|No local mutation'; then
+    printf '%s\n' "$out" >&2
+    return "$rc"
+  fi
+  warn "Gateway не принял мутацию конфига — повторяю офлайн."
+  if openclaw_service_is_active; then
+    was_active=1
+    openclaw_service_stop
+  fi
+  set +e
+  out=$(openclaw_cli "$@" 2>&1)
+  rc=$?
+  set -e
+  if (( was_active )); then
+    openclaw_service_start || warn "Gateway не поднялся после офлайн-мутации."
+  fi
+  if (( rc != 0 )); then
+    printf '%s\n' "$out" >&2
+    return "$rc"
+  fi
+  return 0
+}
+
+# Swap для машин с небольшой RAM: без него Ollama и индексация памяти
+# упираются в OOM. 2x RAM, в пределах 2..8 GB, идемпотентно.
+ensure_swap() {
+  local mem_mb swap_mb
+  mem_mb=$(awk '/^MemTotal:/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  (( ${mem_mb:-0} > 0 )) || return 0
+  if swapon --show 2>/dev/null | grep -q .; then
+    ok "swap уже активен."
+    return 0
+  fi
+  swap_mb=$(( mem_mb * 2 ))
+  (( swap_mb > 8192 )) && swap_mb=8192
+  (( swap_mb < 2048 )) && swap_mb=2048
+  if [[ ! -f /swapfile ]]; then
+    fallocate -l "${swap_mb}M" /swapfile 2>/dev/null \
+      || dd if=/dev/zero of=/swapfile bs=1M count="$swap_mb" status=none || {
+        warn "Не удалось создать swap-файл."; return 0; }
+  fi
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null 2>&1 || { warn "mkswap не удался."; return 0; }
+  swapon /swapfile 2>/dev/null || { warn "swapon не удался."; return 0; }
+  grep -q '^/swapfile' /etc/fstab 2>/dev/null \
+    || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  ok "swap ${swap_mb} MB создан и записан в /etc/fstab."
 }
 
 # --- Таймзоны ---------------------------------------------------------------
@@ -1800,6 +1867,7 @@ EOF
   else
     warn "unattended-upgrades не активен — проверь 20auto-upgrades."
   fi
+  ensure_swap
   harden_ssh_if_requested
   finish 1
   pause "Проверь: ufw status; fail2ban-client status sshd. Enter — далее."
@@ -2106,6 +2174,16 @@ step_3() {
   set_env_var "$GATEWAY_ENV" "OPENCLAW_GATEWAY_TOKEN" "$gateway_token"
   [[ -z "${CUSTOM_API_KEY:-}" ]] || set_env_var "$GATEWAY_ENV" "CUSTOM_API_KEY" "$CUSTOM_API_KEY"
 
+  # Onboarding пишет конфиг офлайн. Если gateway уже работает, OpenClaw
+  # отказывает: "No local mutation was attempted". Останавливаем и поднимаем
+  # обратно после настройки.
+  local gw_was_active=0
+  if openclaw_service_is_active; then
+    gw_was_active=1
+    warn "Gateway активен — останавливаю на время onboarding."
+    openclaw_service_stop
+  fi
+
   if [[ -n "${CUSTOM_BASE_URL:-}" && -n "${CUSTOM_MODEL_ID:-}" && -n "${CUSTOM_API_KEY:-}" ]]; then
     log "Non-interactive onboarding с основным провайдером."
     if ! run_as_openclaw env CUSTOM_API_KEY="$CUSTOM_API_KEY" OPENCLAW_GATEWAY_TOKEN="$gateway_token" \
@@ -2129,6 +2207,10 @@ step_3() {
   else
     log "Провайдер модели не задан: создаю baseline-конфигурацию без модели."
     run_as_openclaw "$OPENCLAW_BIN" setup --baseline || die "openclaw setup --baseline завершился ошибкой."
+  fi
+
+  if (( gw_was_active )); then
+    openclaw_service_start || warn "Gateway не поднялся после onboarding — проверь openclaw-gateway.service."
   fi
 
   # Gateway должен запускаться без выбранной модели. Модели добавляются позже.
@@ -6440,7 +6522,7 @@ step_16() {
   esac
 
   openclaw_cli config set memory.search.enabled true --strict-json >/dev/null 2>&1 || true
-  openclaw_cli config set memory.search.provider "\"${provider}\"" --strict-json \
+  oc_config_mutate config set memory.search.provider "\"${provider}\"" --strict-json \
     || { warn "Схема не приняла memory.search.provider=${provider}."; rm -f "$cfg_backup"; return 1; }
   if [[ -n "$model" ]]; then
     openclaw_cli config set memory.search.model "\"${model}\"" --strict-json \
@@ -7069,6 +7151,8 @@ run_steps() {
       status_step_finish "$n" ok ""
     else
       status_step_finish "$n" failed "код ${rc}; смотри лог"
+      # Снимаем отметку: иначе следующий запуск решит, что шаг выполнен.
+      state_forget "$n"
       warn "Шаг ${n} завершился с кодом ${rc}."
       return "$rc"
     fi

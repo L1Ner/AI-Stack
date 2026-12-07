@@ -72,15 +72,66 @@ DEBIAN_FRONTEND=noninteractive dpkg-reconfigure -f noninteractive unattended-upg
 
 Добавлены условия: `ENABLE_GHOSTDESK=yes` **и** наличие CA-файла.
 
+### 6. Частично установленный шаг считался выполненным
+
+`detect_done` проверял **наличие артефакта**, а не результат. После падения
+WPP на `[4.5/6]` unit-файл `tproxy-panel.service` уже существовал, поэтому:
+
+```text
+[WARN] Шаг 2 уже выполнен — пропускаю.
+```
+
+и повторный запуск ничего не чинил. Приходилось вручную обходить через
+`FORCE_STEPS=1`.
+
+Теперь проверяется результат:
+
+| Шаг | Было | Стало |
+|---|---|---|
+| 2 | есть unit-файл | сервис active **и** `data.json` непустой |
+| 3 | есть CLI и конфиг | конфиг непустой |
+| 4 | есть unit-файл | unit **и** сервис активен |
+| 6 | есть маркер в Caddyfile | маркер **и** `caddy validate` проходит |
+
+Плюс при провале шага отметка снимается (`state_forget`), а не остаётся.
+
+### 7. Onboarding падал при работающем gateway
+
+```text
+Config: /home/openclaw/.openclaw/openclaw.json. No local mutation was attempted.
+[FATAL] openclaw setup --baseline завершился ошибкой.
+```
+
+Onboarding пишет конфиг офлайн. Теперь gateway останавливается перед
+onboarding и поднимается обратно после, с сохранением исходного состояния.
+
+### 8. `gateway token mismatch` при мутации конфига
+
+Шаг 16 не мог записать `memory.search.provider`: CLI не проходил
+авторизацию на gateway, хотя тот же токен лежал в `/etc/openclaw-gateway.env`.
+
+Добавлена `oc_config_mutate()`: при ошибке `token mismatch` / `unauthorized` /
+`No local mutation` она останавливает gateway, пишет конфиг офлайн и
+поднимает сервис обратно. Шаг 16 теперь завершается успешно:
+
+```text
+[WARN] Gateway не принял мутацию конфига — повторяю офлайн.
+Updated memory.search.model. Restart the gateway to apply.
+[ OK ] memory.search: provider=ollama, model=bge-m3, fallback=none.
+```
+
+### 9. Не создавался swap
+
+На машинах с малой RAM Ollama и индексация памяти упираются в OOM.
+Добавлена `ensure_swap()`: 2×RAM, в пределах 2–8 GB, идемпотентно,
+с записью в `/etc/fstab`. Вызывается в Шаге 1.
+
 ## Известные дефекты, не исправленные
 
 | # | Дефект | Последствие |
 |---|---|---|
-| 1 | Проваленный шаг помечается выполненным в `state.list` | повторный запуск отвечает «уже выполнен — пропускаю» |
-| 2 | `openclaw setup --baseline` падает, если gateway запущен | повторная установка требует ручной остановки сервиса |
-| 3 | `gateway token mismatch` на Шаге 16 | `/etc/openclaw-admin.env` не содержит `OPENCLAW_GATEWAY_TOKEN` |
-| 4 | Скрипт не создаёт swap | на 2 GB Ollama упирается в OOM |
-| 5 | `/etc/restic.env` содержит только `RESTIC_AWS_*` | restic читает `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` и не находит креды |
+| 1 | `memory.search.fallback` не принимается схемой | предупреждение, на работу не влияет |
+| 2 | Скрипт не проверяет, что answers-файл безопасен для `source` | значение с пробелом без кавычек выполнится как команда |
 
 ## Замечания по окружению
 

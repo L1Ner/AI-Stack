@@ -1,122 +1,117 @@
 #!/usr/bin/env bash
-# Каркас полноэкранного интерфейса: 3 панели, статусная строка, живой лог.
-# Только UI: установка имитируется (очередь задач, часть — параллельно).
+# Каркас: цветной полноэкранный интерфейс, дерево выбора, статус, живые логи.
 set -Eeuo pipefail
-LOG=/tmp/appstack-frame.log
-: > "$LOG"
+LOG=/tmp/appstack-frame.log; : > "$LOG"
 
-rows=$(tput lines 2>/dev/null || echo 24)
-cols=$(tput cols 2>/dev/null || echo 80)
-STATE_H=6
-STATUS_H=1
-LOG_H=5
+rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80)
+(( rows < 18 )) && rows=18
+(( cols < 60 )) && cols=60
+STATE_H=6; STATUS_H=1; LOG_H=6
 
-items=("Web Panel Proxy (VPN-панель)" "GhostDesk (рабочий стол)" "OpenClaw (AI-агент)" "Резервное копирование" "Мониторинг")
-sel=(1 0 1 0 0)
-cur=0
+C_R=$'\e[0m'; C_B=$'\e[1m'; C_D=$'\e[2m'
+C_GRN=$'\e[32m'; C_YEL=$'\e[33m'; C_RED=$'\e[31m'; C_CYN=$'\e[36m'; C_MAG=$'\e[35m'
+C_BG=$'\e[44m'; C_W=$'\e[97m'
 
+# дерево: 1 = группа, 2 = пункт, префикс отображения
+tree=(
+ "1|Сервисы||"
+ "2|Web Panel Proxy (VPN-панель)|1|wpp"
+ "2|GhostDesk (рабочий стол)|1|desk"
+ "2|OpenClaw (AI-агент)|1|openclaw"
+ "1|Дополнительно||"
+ "2|Резервное копирование|5|backup"
+ "2|Мониторинг|5|mon"
+)
+sel=(0 1 0 1 0 1 0); cur=0
+STATUS=""
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
-
-cleanup() { tput rmcup 2>/dev/null || true; tput cnorm 2>/dev/null || true; }
+cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
 trap cleanup EXIT
+pad() { printf '%-*s' "$1" "$2"; }
 
 draw_state() {
-  local r=1
-  put $r 1 "┌─ СОСТОЯНИЕ СЕРВЕРА "
-  hline $r $((cols-22)) 23
-  put $r $cols "┐"
-  local -a lines=(
-    "✓ root               ✓ x86_64            ✓ страна: DE"
-    "⚠ RAM 1962 МБ        ⚠ порт 443 занят    ✓ диск 16 ГБ"
-    "✓ github.com          ✓ gum 2.0.2"
+  put 1 1 "${C_CYN}┌─ СОСТОЯНИЕ СЕРВЕРА ${C_R}"; hline 1 $((cols-23)) 23; put 1 $cols "${C_CYN}┐${C_R}"
+  local -a L=(
+    "  ${C_GRN}✓${C_R} root        ${C_GRN}✓${C_R} x86_64        ${C_GRN}✓${C_R} страна: DE"
+    "  ${C_YEL}⚠${C_R} RAM 1962 МБ ${C_YEL}⚠${C_R} порт 443 занят  ${C_GRN}✓${C_R} диск 16 ГБ"
+    "  ${C_GRN}✓${C_R} github.com  ${C_GRN}✓${C_R} gum 2.0.2"
   )
+  local r
   for ((r=2; r<STATE_H; r++)); do
-    local t="${lines[$((r-2))]:-}"
-    put $r 1 "│"
-    put $r 2 "$(printf '%-*s' $((cols-3)) "$t")"
-    put $r $cols "│"
+    put $r 1 "${C_CYN}│${C_R}"; put $r 2 "$(printf '%-*s' $((cols-3)) "${L[$((r-2))]:-}")"; put $r $cols "${C_CYN}│${C_R}"
   done
-  put $STATE_H 1 "└"; hline $STATE_H $((cols-2)) 2; put $STATE_H $cols "┘"
+  put $STATE_H 1 "${C_CYN}└${C_R}"; hline $STATE_H $((cols-2)) 2; put $STATE_H $cols "${C_CYN}┘${C_R}"
 }
 
-draw_select() {
-  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-STATUS_H)) i r
-  put $top 1 "┌─ ЧТО УСТАНОВИТЬ "
-  hline $top $((cols-19)) 19
-  put $top $cols "┐"
+draw_tree() {
+  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-STATUS_H-1)) r i
+  put $top 1 "${C_CYN}┌─ ЧТО УСТАНОВИТЬ ${C_R}"; hline $top $((cols-20)) 20; put $top $cols "${C_CYN}┐${C_R}"
   for ((r=top+1; r<bottom; r++)); do
-    i=$((r-top-1))
-    local t=""
-    if (( i < ${#items[@]} )); then
-      local mark="[ ]"; (( sel[i] )) && mark="[x]"
-      local ptr="  "; (( i == cur )) && ptr="> "
-      t="$ptr$mark ${items[$i]}"
+    i=$((r-top-1)); local t=""
+    if (( i < ${#tree[@]} )); then
+      IFS='|' read -r kind label parent key <<<"${tree[$i]}"
+      if [[ "$kind" == "1" ]]; then
+        t="${C_MAG}${C_B}${label}${C_R}"
+      else
+        local mark="${C_D}[ ]${C_R}"; (( ${sel[$i]} )) && mark="${C_GRN}[x]${C_R}"
+        local ptr="    "; (( i == cur )) && ptr="${C_CYN}  > ${C_R}"
+        t="${ptr}${mark} ${label}"
+      fi
     fi
-    put $r 1 "│"
-    put $r 2 "$(printf '%-*s' $((cols-3)) "$t")"
-    put $r $cols "│"
+    put $r 1 "${C_CYN}│${C_R}"; put $r 2 "$(printf '%-*s' $((cols-3)) "$t")"; put $r $cols "${C_CYN}│${C_R}"
   done
-  put $bottom 1 "└"; hline $bottom $((cols-2)) 2; put $bottom $cols "┘"
+  put $bottom 1 "${C_CYN}└${C_R}"; hline $bottom $((cols-2)) 2; put $bottom $cols "${C_CYN}┘${C_R}"
 }
 
 draw_status() {
   local r=$((rows-LOG_H))
-  put $r 1 "$(printf '%-*s' $cols "${STATUS:-↑/↓ выбор · пробел отметить · Enter установить}")"
+  put $r 1 "${C_BG}${C_W}$(pad "$cols" "${STATUS:- ↑/↓ выбор · пробел отметить · Enter установить}")${C_R}"
 }
 
 draw_logs() {
-  local top=$((rows-LOG_H+1)) i=0 line
-  while IFS= read -r line; do
-    put $((top+i)) 1 "$(printf '%-*s' $cols "$line")"
-    i=$((i+1)); (( i >= LOG_H-1 )) && break
-  done < <(tail -n $((LOG_H-1)) "$LOG" 2>/dev/null)
+  local top=$((rows-LOG_H+1)) r i=0 line
+  put $top 1 "${C_CYN}┌─ ЛОГИ ${C_R}"; hline $top $((cols-9)) 9; put $top $cols "${C_CYN}┐${C_R}"
+  for ((r=top+1; r<rows; r++)); do
+    line=$(sed -n "$((i+1))p" <(tail -n $((LOG_H-2)) "$LOG" 2>/dev/null) 2>/dev/null || true)
+    put $r 1 "${C_CYN}│${C_R}"; put $r 2 "${C_D}$(pad $((cols-3)) "${line}")${C_R}"; put $r $cols "${C_CYN}│${C_R}"
+    i=$((i+1))
+  done
+  put $rows 1 "${C_CYN}└${C_R}"; hline $rows $((cols-2)) 2; put $rows $cols "${C_CYN}┘${C_R}"
 }
 
-draw() {
-  draw_state; draw_select; draw_status; draw_logs
-  put $rows 1 ""
-}
+draw() { draw_state; draw_tree; draw_status; draw_logs; }
 
-# --- имитация установки: очередь + параллельные задачи ------------------------
 sim_install() {
-  STATUS="Установка…"; draw_status
   local -a q=("База ОС" "Web Panel Proxy" "OpenClaw" "Модели" "Память" "Бэкап" "Проверка")
-  local n=${#q[@]} i=0
+  local n=${#q[@]} i=0 t
   for t in "${q[@]}"; do
     i=$((i+1))
-    STATUS="● $t  ·  $i из $n  ·  $((i*100/n))%"
-    echo "[$(date +%H:%M:%S)] $t — начало" >> "$LOG"
-    draw_status; draw_logs
+    STATUS=" ● $t · $i из $n · $((i*100/n))%"
+    echo "[$(date +%H:%M:%S)] $t — начало" >> "$LOG"; draw_status; draw_logs
     sleep 1
-    # часть задач выполняется параллельно
     if [[ "$t" == "OpenClaw" ]]; then
-      ( sleep 1; echo "[$(date +%H:%M:%S)] (параллельно) загрузка моделей каталога" >> "$LOG" ) &
-      ( sleep 2; echo "[$(date +%H:%M:%S)] (параллельно) проверка ключей" >> "$LOG" ) &
+      ( sleep 1; echo "[$(date +%H:%M:%S)] ↳ параллельно: каталог моделей" >> "$LOG" ) &
+      ( sleep 2; echo "[$(date +%H:%M:%S)] ↳ параллельно: проверка ключей" >> "$LOG" ) &
     fi
-    echo "[$(date +%H:%M:%S)] $t — готово" >> "$LOG"
-    draw_logs
+    echo "[$(date +%H:%M:%S)] $t — готово" >> "$LOG"; draw_logs
     wait 2>/dev/null || true
   done
-  STATUS="✓ Установка завершена. Профиль: /tmp/appstack-frame-profile.yaml"
-  echo "[$(date +%H:%M:%S)] завершено" >> "$LOG"
-  draw_status; draw_logs
+  STATUS=" ✓ Установка завершена · профиль /tmp/appstack-frame-profile.yaml"
+  echo "[$(date +%H:%M:%S)] завершено" >> "$LOG"; draw_status; draw_logs
 }
 
-tput smcup 2>/dev/null || true
-tput civis 2>/dev/null || true
-clear
-draw
+tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
   IFS= read -rsn1 k || k=""
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in
-             "[A") ((cur>0)) && cur=$((cur-1)) ;;
-             "[B") ((cur<${#items[@]}-1)) && cur=$((cur+1)) ;;
+             "[A") for ((j=cur-1;j>=0;j--)); do [[ "${tree[$j]%%|*}" == "2" ]] && { cur=$j; break; }; done ;;
+             "[B") for ((j=cur+1;j<${#tree[@]};j++)); do [[ "${tree[$j]%%|*}" == "2" ]] && { cur=$j; break; }; done ;;
            esac ;;
-    " ") sel[$cur]=$(( 1 - sel[$cur] )) ;;
-    "")  sim_install; break ;;
+    " ") sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
+    "") sim_install; break ;;
   esac
   draw
 done

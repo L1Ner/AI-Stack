@@ -154,3 +154,58 @@ providers_choose_role() {
 providers_compat_json() {
   printf '%s' '{"supportsUsageInStreaming":true}'
 }
+
+# build_models_from_registry <id> <key>
+# Интерактивно выбирает роли из реестра (с фильтром по типу), проверяет их
+# живым каталогом и печатает JSON-массив объявлений моделей с compat.
+# Возвращает 1, если проверка не прошла.
+build_models_from_registry() {
+  local id="$1" key="$2" role model
+  local -a roles=(chat utility vision embedding rerank)
+  local -a chosen=()
+  for role in "${roles[@]}"; do
+    model=$(providers_choose_role "$id" "$role" "$key")
+    [[ -n "$model" ]] && chosen+=("$model")
+  done
+  (( ${#chosen[@]} > 0 )) || { echo "[]"; return 1; }
+
+  # уникализировать, сохранив порядок
+  local -a uniq=()
+  local m u dup
+  for m in "${chosen[@]}"; do
+    dup=0
+    for u in "${uniq[@]:-}"; do [[ "$u" == "$m" ]] && dup=1; done
+    (( dup )) || uniq+=("$m")
+  done
+
+  printf 'Проверяю модели живым каталогом…\n' >&2
+  local bad=0
+  for m in "${uniq[@]}"; do
+    if providers_verify_model "$id" "$m" "$key"; then
+      printf '  ✓ %s\n' "$m" >&2
+    else
+      printf '  ✗ %s — нет в каталоге провайдера\n' "$m" >&2
+      bad=$((bad+1))
+    fi
+  done
+  (( bad == 0 )) || return 1
+
+  # выбранные + рекомендованные, не больше maxModelsInConfig
+  local max; max=$(providers_max_models "$id")
+  local -a all=()
+  for m in "${uniq[@]}"; do all+=("$m"); done
+  while IFS= read -r m; do
+    [[ -n "$m" ]] || continue
+    (( ${#all[@]} >= max )) && break
+    dup=0; for u in "${all[@]:-}"; do [[ "$u" == "$m" ]] && dup=1; done
+    (( dup )) || all+=("$m")
+  done < <(providers_recommended "$id")
+
+  local compat; compat=$(providers_compat_json)
+  local json="[]"
+  for m in "${all[@]}"; do
+    json=$(jq --arg id "$m" --argjson c "$compat" \
+      '. + [{id:$id, name:$id, compat:$c}]' <<<"$json")
+  done
+  printf '%s' "$json"
+}

@@ -12,17 +12,30 @@ C_R=$'\e[0m'; C_B=$'\e[1m'; C_D=$'\e[2m'
 C_GRN=$'\e[32m'; C_YEL=$'\e[33m'; C_RED=$'\e[31m'; C_CYN=$'\e[36m'; C_MAG=$'\e[35m'
 C_BG=$'\e[48;5;236m'; C_W=$'\e[97m'
 
-# дерево: 1 = группа, 2 = пункт, префикс отображения
+# дерево: G|заголовок | I|метка | D|глубина | K|ключ
+# группы сворачиваются стрелкой вправо
 tree=(
- "1|Сервисы||"
- "2|Web Panel Proxy (VPN-панель)|1|wpp"
- "2|GhostDesk (рабочий стол)|1|desk"
- "2|OpenClaw (AI-агент)|1|openclaw"
- "1|Дополнительно||"
- "2|Резервное копирование|5|backup"
- "2|Мониторинг|5|mon"
+ "G|VPN-сервер|0|vpn"
+ "I|Web Panel Proxy|1|wpp"
+ "G|AI-сервисы|0|ai"
+ "I|OpenClaw|1|openclaw"
+ "I|Рабочий стол: браузер / GhostDesk|2|desk"
+ "I|Провайдеры и модели|2|models"
+ "I|Память|2|memory"
+ "I|Веб-поиск|2|search"
+ "I|Каналы: Telegram|2|tg"
+ "I|Hermes Agent|1|hermes"
+ "I|OpenJarvis (позже)|1|jarvis"
+ "G|Другие сервисы|0|other"
+ "I|Edge: Caddy / Nginx|1|edge"
+ "I|N8N|1|n8n"
+ "I|Telegram Web Proxy|1|tgproxy"
+ "G|Резервное копирование|0|backup"
+ "I|S3 + restic|1|s3"
 )
-sel=(0 1 0 1 0 1 0); cur=0
+sel=(1 1 1 1 0 1 0 0 1 0 0 1 1 0 0 1 1)
+collapsed=(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
+cur=1
 STATUS=""
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
@@ -90,12 +103,14 @@ draw_tree() {
   for ((r=top+1; r<bottom; r++)); do
     i=$((r-top-1)); local t=""
     if (( i < ${#tree[@]} )); then
-      IFS='|' read -r kind label parent key <<<"${tree[$i]}"
-      if [[ "$kind" == "1" ]]; then
-        t="${C_MAG}${C_B}${label}${C_R}"
+      IFS='|' read -r kind label depth key <<<"${tree[$i]}"
+      local indent=""; local d; for ((d=0; d<depth; d++)); do indent+="  "; done
+      if [[ "$kind" == "G" ]]; then
+        local arrow="▾"; (( ${collapsed[$i]} )) && arrow="▸"
+        t="${C_MAG}${C_B}${indent}${arrow} ${label}${C_R}"
       else
         local mark="${C_D}[ ]${C_R}"; (( ${sel[$i]} )) && mark="${C_GRN}[x]${C_R}"
-        local ptr="    "; (( i == cur )) && ptr="${C_CYN}  > ${C_R}"
+        local ptr="${indent}  "; (( i == cur )) && ptr="${C_CYN}${indent}> ${C_R}"
         t="${ptr}${mark} ${label}"
       fi
     fi
@@ -150,9 +165,14 @@ while :; do
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in
-             "[A") for ((j=cur-1;j>=0;j--)); do [[ "${tree[$j]%%|*}" == "2" ]] && { cur=$j; break; }; done ;;
-             "[B") for ((j=cur+1;j<${#tree[@]};j++)); do [[ "${tree[$j]%%|*}" == "2" ]] && { cur=$j; break; }; done ;;
+             "[A") ((cur>0)) && cur=$((cur-1)) ;;
+             "[B") ((cur<${#tree[@]}-1)) && cur=$((cur+1)) ;;
+             "[C") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "G" ]] && collapsed[$cur]=0 ;;
+             "[D") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "G" ]] && collapsed[$cur]=1 ;;
            esac ;;
+    " ") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "I" ]] && sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
+    "") sim_install; break ;;
+  esac ;;
     " ") sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
     "") sim_install; break ;;
   esac

@@ -101,6 +101,43 @@ stage_prep() {
   fi
 }
 
+
+# Множественный выбор: стрелки + пробел + Enter. Работает без gum.
+multi_select() {
+  local -a items=("$@")
+  local -a sel=()
+  local i cur=0 n=${#items[@]}
+  local key esc
+  for ((i=0;i<n;i++)); do sel[i]=0; done
+  printf '\e[?25l'   # спрятать курсор
+  while :; do
+    for ((i=0;i<n;i++)); do
+      local mark="[ ]"; [[ "${sel[$i]}" == "1" ]] && mark="[x]"
+      local ptr="  "; [[ "$i" == "$cur" ]] && ptr="> "
+      printf '\r\e[K%s%s %s\n' "$ptr" "$mark" "${items[$i]}"
+    done
+    printf '\r\e[K  ↑/↓ — выбор, пробел — отметить, Enter — готово'
+    IFS= read -rsn1 key || { key=""; }
+    case "$key" in
+      $'\x1b')
+        read -rsn2 -t 0.1 esc || esc=""
+        case "$esc" in
+          "[A") ((cur>0)) && cur=$((cur-1)) ;;
+          "[B") ((cur<n-1)) && cur=$((cur+1)) ;;
+        esac
+        ;;
+      " ") sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
+      "") break ;;
+    esac
+    # вернуться к началу блока
+    printf '\e[%dA' $((n+1))
+  done
+  printf '\e[?25h\n'
+  local out=""
+  for ((i=0;i<n;i++)); do [[ "${sel[$i]}" == "1" ]] && out+="${items[$i]};"; done
+  printf '%s' "${out%;}"
+}
+
 # --- ЭТАП B: мастер -----------------------------------------------------------
 valid_domain() {
   local d="$1"
@@ -134,12 +171,14 @@ ask_email() {
 stage_wizard() {
   local -a svc_opts=("Web Panel Proxy (VPN-панель)" "GhostDesk (рабочий стол)" "OpenClaw (AI-агент)" "Резервное копирование" "Мониторинг")
   local services domains model d1 d2 em
-  if have_gum; then
+  if have_gum && { [[ -t 0 && -t 1 ]]; }; then
     services=$(gum choose --no-limit --height 10 --cursor "> " \
       --selected-prefix "[x] " --unselected-prefix "[ ] " \
-      --header "Что устанавливаем? (пробел — выбрать)" "${svc_opts[@]}" | paste -sd', ' -)
+      --header "Что устанавливаем? (пробел / x — отметить)" "${svc_opts[@]}" | paste -sd', ' -)
+  elif [[ -t 0 && -t 1 ]]; then
+    services=$(multi_select "${svc_opts[@]}" | tr ';' ',' )
   else
-    plain_choose "Что устанавливаем?" "${svc_opts[@]}" >/dev/null; services="выбор в текстовом режиме"
+    services="выбор в текстовом режиме"
   fi
   d1=$(ask_domain "Домен OpenClaw" "de.example.com") || exit 0
   d2=$(ask_domain "Домен панели" "test.example.com") || exit 0

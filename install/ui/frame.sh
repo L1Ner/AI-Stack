@@ -19,7 +19,8 @@ tree=(
  "I|Web Panel Proxy|1|wpp"
  "G|AI-сервисы|0|ai"
  "I|OpenClaw|1|openclaw"
- "I|Рабочий стол: браузер / GhostDesk|2|desk"
+ "R|Рабочий стол: браузер|2|desk|1"
+ "R|Рабочий стол: GhostDesk|2|desk|0"
  "I|Провайдеры и модели|2|models"
  "I|Память|2|memory"
  "I|Веб-поиск|2|search"
@@ -27,14 +28,15 @@ tree=(
  "I|Hermes Agent|1|hermes"
  "I|OpenJarvis (позже)|1|jarvis"
  "G|Другие сервисы|0|other"
- "I|Edge: Caddy / Nginx|1|edge"
+ "R|Edge: Caddy|1|edge|1"
+ "R|Edge: Nginx|1|edge|0"
  "I|N8N|1|n8n"
  "I|Telegram Web Proxy|1|tgproxy"
  "G|Резервное копирование|0|backup"
  "I|S3 + restic|1|s3"
 )
-sel=(1 1 1 1 0 1 0 0 1 0 0 1 1 0 0 1 1)
-collapsed=(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
+sel=(1 1 1 1 1 0 1 0 0 1 0 0 1 1 0 0 0 1 1)
+collapsed=(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
 cur=1
 STATUS=""
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
@@ -108,6 +110,10 @@ draw_tree() {
       if [[ "$kind" == "G" ]]; then
         local arrow="▾"; (( ${collapsed[$i]} )) && arrow="▸"
         t="${C_MAG}${C_B}${indent}${arrow} ${label}${C_R}"
+      elif [[ "$kind" == "R" ]]; then
+        local rmark="${C_D}( )${C_R}"; (( ${sel[$i]} )) && rmark="${C_GRN}(•)${C_R}"
+        local rptr="${indent}  "; (( i == cur )) && rptr="${C_CYN}${indent}> ${C_R}"
+        t="${rptr}${rmark} ${label}"
       else
         local mark="${C_D}[ ]${C_R}"; (( ${sel[$i]} )) && mark="${C_GRN}[x]${C_R}"
         local ptr="${indent}  "; (( i == cur )) && ptr="${C_CYN}${indent}> ${C_R}"
@@ -170,7 +176,15 @@ while :; do
              "[C") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "G" ]] && collapsed[$cur]=0 ;;
              "[D") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "G" ]] && collapsed[$cur]=1 ;;
            esac ;;
-    " ") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "I" ]] && sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
+    " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
+         if [[ "$kind" == "I" ]]; then sel[$cur]=$(( 1 - ${sel[$cur]} ))
+         elif [[ "$kind" == "R" ]]; then
+           local j; for ((j=0;j<${#tree[@]};j++)); do
+             IFS='|' read -r k2 _ _ g2 _ <<<"${tree[$j]}"
+             [[ "$k2" == "R" && "$g2" == "$gkey" ]] && sel[$j]=0
+           done
+           sel[$cur]=1
+         fi ;;
     "") sim_install; break ;;
   esac
   draw

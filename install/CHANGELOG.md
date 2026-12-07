@@ -126,6 +126,27 @@ Updated memory.search.model. Restart the gateway to apply.
 Добавлена `ensure_swap()`: 2×RAM, в пределах 2–8 GB, идемпотентно,
 с записью в `/etc/fstab`. Вызывается в Шаге 1.
 
+
+### 10. Мутации gateway.* падали при остановленном gateway
+
+В Шаге 6 запись `gateway.trustedProxies`, `gateway.publicOrigin` и
+`gateway.controlUi.allowedOrigins` шла через `openclaw_cli` напрямую:
+
+```text
+Cannot admit config set for gateway.controlUi.allowedOrigins:
+The state owner has no Gateway listener.
+```
+
+Переведены на `oc_config_mutate` — офлайн-фолбэк пишет значения корректно.
+
+### 11. Слишком короткое ожидание health-check
+
+`wait_health` ждал 40 секунд (20×2). На одном ядре gateway стартует
+60–90 секунд, из-за чего установка сообщала `HTTPS пока не отвечает (HTTP 502)`,
+хотя сервис поднимался позже.
+
+Теперь при `nproc <= 2` ожидание увеличивается до 150 секунд.
+
 ## Известные дефекты, не исправленные
 
 | # | Дефект | Последствие |

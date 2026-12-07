@@ -4761,8 +4761,12 @@ health_check() {
 }
 
 wait_health() {
-  local i
-  for i in $(seq 1 20); do
+  local i tries=20 cores
+  cores=$(nproc 2>/dev/null || echo 2)
+  # На 1-2 ядрах старт gateway занимает до 90 секунд: 40 секунд ожидания
+  # давали ложный 502 сразу после установки.
+  (( cores <= 2 )) && tries=75
+  for i in $(seq 1 "$tries"); do
     health_check && return 0
     sleep 2
   done
@@ -5029,13 +5033,15 @@ PYDESK
   fi
 
   # Gateway видит запросы от loopback-Caddy: разрешаем trusted proxy и задаём origin.
-  openclaw_cli config set gateway.trustedProxies '["127.0.0.1","::1"]' --strict-json \
+  # Через oc_config_mutate: gateway в этот момент может быть остановлен или
+  # не иметь слушателя — прямой вызов падал с "No local mutation was attempted".
+  oc_config_mutate config set gateway.trustedProxies '["127.0.0.1","::1"]' --strict-json \
     || warn "Не удалось записать gateway.trustedProxies."
-  openclaw_cli config set gateway.publicOrigin "https://${OPENCLAW_DOMAIN}" \
+  oc_config_mutate config set gateway.publicOrigin "https://${OPENCLAW_DOMAIN}" \
     || warn "Не удалось записать gateway.publicOrigin."
   local allowed_origins_json
   allowed_origins_json=$(jq -n --arg origin "https://${OPENCLAW_DOMAIN}" '[$origin]')
-  openclaw_cli config set gateway.controlUi.allowedOrigins "$allowed_origins_json" --strict-json \
+  oc_config_mutate config set gateway.controlUi.allowedOrigins "$allowed_origins_json" --strict-json \
     || warn "Не удалось записать gateway.controlUi.allowedOrigins."
   openclaw_service_restart || warn "Gateway не перезапустился после настройки trusted proxy."
 

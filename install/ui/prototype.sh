@@ -21,60 +21,75 @@ plain_choose() { local t="$1"; shift; local -a it=("$@"); local i a
   printf '\n%s\n' "$t" >&2; for i in "${!it[@]}"; do printf '  %d) %s\n' "$((i+1))" "${it[$i]}" >&2; done
   read -r -p 'Выбор: ' a || true; [[ "$a" =~ ^[0-9]+$ ]] && printf '%s' "${it[$((a-1))]}"; }
 
-# --- ЭТАП A: подготовка -------------------------------------------------------
+# --- ЭТАП A: подготовка (единый экран, без перерисовки) ---------------------
 stage_prep() {
   local -a results=()
   local step=0 total=7
-  draw() {
-    step=$((step+1))
+
+  if have_gum; then
+    gum style --border rounded --padding "0 2" --foreground 212 --margin "0 1" \
+      "Application Stack" "Подготовка · 7 проверок"
+    gum style --foreground 240 "$(printf '━%.0s' $(seq 1 52))"
+  else
+    printf '\n=== Application Stack · подготовка ===\n'
+  fi
+
+  # одна строка статуса, обновляется на месте — без очистки экрана
+  step_line() {
     if have_gum; then
-      clear
-      gum style --border rounded --padding "0 2" --foreground 212 --margin "0 1" \
-        "Подготовка  ·  шаг $step из $total"
-      gum style --foreground 240 "$(printf '%.0s━' $(seq 1 50))"
-      printf '%s\n' "${results[@]}" | gum style --foreground 250
-      gum spin --spinner dot --title "$1" -- sleep 0.6
+      printf '\r  %-56s' "$1"
     else
-      printf '  [%d/%d] %s\n' "$step" "$total" "$1"
+      printf '  %s\n' "$1"
     fi
   }
-  local ok='✓' warn='⚠'
 
-  draw "Проверяю права root"
-  if [[ ${EUID:-$(id -u)} -eq 0 ]]; then results+=("  $ok root"); else results+=("  $warn не root"); fi
+  check() {
+    step=$((step+1))
+    step_line "⣾ [$step/$total] $1"
+  }
+  done_line() {
+    if have_gum; then
+      printf '\r  %-56s\n' "$1"
+    else
+      printf '  %s\n' "$1"
+    fi
+    results+=("$1")
+  }
 
-  draw "Проверяю архитектуру"
-  results+=("  $ok $(uname -m)")
+  check "права root"
+  if [[ ${EUID:-$(id -u)} -eq 0 ]]; then done_line "✓ root"; else done_line "⚠ не root"; fi
 
-  draw "Проверяю память и диск"
+  check "архитектура"
+  done_line "✓ $(uname -m)"
+
+  check "память и диск"
   local mem free
   mem=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   free=$(df -Pm / 2>/dev/null | awk 'NR==2{print $4}')
-  if (( ${mem:-0} < 2048 )); then results+=("  $warn RAM ${mem} МБ — установка будет медленной")
-  else results+=("  $ok RAM ${mem} МБ"); fi
-  results+=("  $ok диск ${free:-?} МБ свободно")
+  if (( ${mem:-0} < 2048 )); then done_line "⚠ RAM ${mem} МБ — установка будет медленной"
+  else done_line "✓ RAM ${mem} МБ"; fi
+  done_line "✓ диск ${free:-?} МБ свободно"
 
-  draw "Проверяю порты 80/443"
+  check "порты 80/443"
   local busy=""
   for p in 80 443; do ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$p\$" && busy="$busy $p"; done
-  if [[ -n "$busy" ]]; then results+=("  $warn заняты порты:$busy"); else results+=("  $ok порты свободны"); fi
+  if [[ -n "$busy" ]]; then done_line "⚠ заняты порты:$busy"; else done_line "✓ порты свободны"; fi
 
-  draw "Проверяю сеть до GitHub"
-  if curl -sS -o /dev/null --max-time 5 https://github.com 2>/dev/null; then results+=("  $ok github.com"); else results+=("  $warn github недоступен"); fi
+  check "сеть до GitHub"
+  if curl -sS -o /dev/null --max-time 5 https://github.com 2>/dev/null; then done_line "✓ github.com"; else done_line "⚠ github недоступен"; fi
 
-  draw "Проверяю наличие gum"
-  if command -v gum >/dev/null 2>&1; then results+=("  $ok gum $(gum --version 2>/dev/null | awk '{print $3}')"); else results+=("  $warn gum нет — будет текстовый режим"); fi
+  check "gum"
+  if command -v gum >/dev/null 2>&1; then done_line "✓ gum $(gum --version 2>/dev/null | awk '{print $3}')"; else done_line "⚠ gum нет — текстовый режим"; fi
 
-  draw "Готовлю каталоги"
-  mkdir -p "$STATE"; results+=("  $ok $STATE")
+  check "каталоги"
+  mkdir -p "$STATE"; done_line "✓ $STATE"
 
+  printf '\n'
   if have_gum; then
-    clear
-    gum style --border rounded --padding "1 2" --foreground 82 \
-      "Подготовка завершена" "" "$(printf '%s\n' "${results[@]}")"
+    gum style --foreground 240 "$(printf '━%.0s' $(seq 1 52))"
     gum confirm "Перейти к настройке?" || exit 0
   else
-    printf '\nПодготовка завершена:\n%s\n' "$(printf '%s\n' "${results[@]}")"
+    read -r -p "Перейти к настройке? [y/N] " a || true; [[ "${a:-n}" == "y" ]] || exit 0
   fi
 }
 
@@ -177,7 +192,9 @@ stage_install() {
       tput cup 0 0 2>/dev/null || clear
       gum style --border rounded --padding "0 2" --foreground 212 --margin "0 1" \
         "Установка: ${name:-подготовка}" "Шаг ${cur:-0} из ${total:-0}"
-      gum style --foreground 212 "$(printf '█%.0s' $(seq 1 $((pct/4))) 2>/dev/null)$(printf '░%.0s' $(seq 1 $((25 - pct/4))) 2>/dev/null)  ${pct}%"
+      local bar
+      bar="$(printf '█%.0s' $(seq 1 $((pct/4))) 2>/dev/null)$(printf '░%.0s' $(seq 1 $((25 - pct/4))) 2>/dev/null)"
+      [[ -n "$bar" ]] && gum style --foreground 212 "${bar}  ${pct}%" || true
       gum style --border normal --padding "0 2" --foreground 245 "$(tail -n 5 "$LOG" 2>/dev/null)"
     else
       printf '\r%s %s%%   %s        ' "$name" "$pct" "$(printf '#%.0s' $(seq 1 $((pct/5))) 2>/dev/null)"

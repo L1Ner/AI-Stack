@@ -30,13 +30,56 @@ cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
 trap cleanup EXIT
 pad() { printf '%-*s' "$1" "$2"; }
 
+
+# --- реальные проверки для панели состояния ---------------------------------
+STATE_LINES=()
+add_line() { STATE_LINES+=("$1"); }
+collect_state() {
+  STATE_LINES=()
+  # CPU и виртуализация
+  local cpu cores virt
+  cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^ *//' | cut -c1-28)
+  cores=$(nproc 2>/dev/null || echo "?")
+  virt=$(systemd-detect-virt 2>/dev/null || echo "?")
+  add_line "  ${C_GRN}✓${C_R} CPU  ${cpu:-?} · ${cores} ядр. · ${virt}"
+  # RAM и swap
+  local ram avail swap
+  ram=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  avail=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  swap=$(awk '/SwapTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  local mark="$C_GRN✓$C_R"; (( ram < 2048 )) && mark="$C_YEL⚠$C_R"
+  add_line "  ${mark} RAM  ${ram} МБ · свободно ${avail} · swap ${swap}"
+  # диск
+  local dfree
+  dfree=$(df -Ph / 2>/dev/null | awk 'NR==2{print $4" ("$5" занято)"}')
+  add_line "  ${C_GRN}✓${C_R} Диск / ${dfree:-?}"
+  # порты: кто занял
+  local p owner out=""
+  for p in 80 443 18789; do
+    if ss -ltnp 2>/dev/null | grep -q ":$p "; then
+      owner=$(ss -ltnp 2>/dev/null | grep ":$p " | grep -oE 'users:\(\("([^"]+)"' | head -1 | sed 's/.*"//')
+      out+="$p:${owner:-?} "
+    fi
+  done
+  if [[ -n "$out" ]]; then add_line "  ${C_YEL}⚠${C_R} Порты заняты: ${out}"
+  else add_line "  ${C_GRN}✓${C_R} Порты 80/443/18789 свободны"; fi
+  # существующая установка
+  local ex=""
+  [[ -d /opt/openclaw ]] && ex+="openclaw "
+  [[ -d /opt/tproxy-panel ]] && ex+="wpp "
+  [[ -d /opt/appstack ]] && ex+="appstack "
+  if [[ -n "$ex" ]]; then add_line "  ${C_YEL}⚠${C_R} Уже установлено: ${ex}"
+  else add_line "  ${C_GRN}✓${C_R} Чистый сервер"; fi
+  # время и сеть
+  local clock net
+  clock=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo "?")
+  net=$(curl -sS -o /dev/null --max-time 4 https://api.timeweb.ai 2>/dev/null && echo "ok" || echo "нет")
+  add_line "  $([[ "$clock" == "yes" ]] && echo "${C_GRN}✓${C_R}" || echo "${C_YEL}⚠${C_R}") Время синхр.: ${clock} · сеть: ${net}"
+}
+
 draw_state() {
   put 1 1 "${C_CYN}┌─ СОСТОЯНИЕ СЕРВЕРА ${C_R}"; hline 1 $((cols-23)) 23; put 1 $cols "${C_CYN}┐${C_R}"
-  local -a L=(
-    "  ${C_GRN}✓${C_R} root        ${C_GRN}✓${C_R} x86_64        ${C_GRN}✓${C_R} страна: DE"
-    "  ${C_YEL}⚠${C_R} RAM 1962 МБ ${C_YEL}⚠${C_R} порт 443 занят  ${C_GRN}✓${C_R} диск 16 ГБ"
-    "  ${C_GRN}✓${C_R} github.com  ${C_GRN}✓${C_R} gum 2.0.2"
-  )
+  local -a L=("${STATE_LINES[@]:-}")
   local r
   for ((r=2; r<STATE_H; r++)); do
     put $r 1 "${C_CYN}│${C_R}"; put $r 2 "$(printf '%-*s' $((cols-3)) "${L[$((r-2))]:-}")"; put $r $cols "${C_CYN}│${C_R}"
@@ -103,6 +146,7 @@ sim_install() {
   echo "[$(date +%H:%M:%S)] завершено" >> "$LOG"; draw_status; draw_logs
 }
 
+collect_state
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
   IFS= read -rsn1 k || k=""

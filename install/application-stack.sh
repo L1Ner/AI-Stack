@@ -6869,6 +6869,13 @@ stack_install_profile() {
     ghostdesk_install
   fi
   edge_reconcile || true
+  # Раньше профиль выполнял только шаги 1-4, 15, 2 и 8: обновление OpenClaw,
+  # Docker, restic, провайдеры моделей, MCP, веб-поиск и память не настраивались
+  # вовсе. Доводим стек до конца.
+  local n
+  for n in 5 7 10 11 13 14 16; do
+    run_steps "$n" || warn "Шаг ${n} завершился с замечаниями."
+  done
   [[ -n "${GROQ_API_KEY:-}" ]] && run_steps 12
   versions_sync || true
   install_update_check_cron

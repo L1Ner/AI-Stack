@@ -1,0 +1,955 @@
+#!/usr/bin/env bash
+# doctor.sh — единая диагностика. Только чтение, кроме --fix.
+
+[[ -n "${APPSTACK_DOCTOR_LOADED:-}" ]] && return 0
+APPSTACK_DOCTOR_LOADED=1
+
+GATEWAY_ENV="/etc/openclaw-gateway.env"
+ADMIN_ENV="/etc/openclaw-admin.env"
+BACKUP_ENV="/etc/openclaw-s3-backup.env"
+
+# ============================================================
+# HOST
+# ============================================================
+doctor_host() {
+  group_header "HOST" || return 0
+
+  # диск
+  local avail_kb
+  avail_kb=$( { df -Pk / 2>/dev/null || true; } | awk 'NR==2{print $4}')
+  if [[ -n "$avail_kb" ]]; then
+    local avail_gb=$(( avail_kb / 1024 / 1024 ))
+    if (( avail_gb < 3 )); then
+      rep err HOST "диск: ${avail_gb}G свободно" "мало места, нужно ≥ 3G"
+    elif (( avail_gb < 10 )); then
+      rep warn HOST "диск: ${avail_gb}G свободно" "рекомендуется ≥ 10G"
+    else
+      rep ok HOST "диск: ${avail_gb}G свободно"
+    fi
+  else
+    rep skip HOST "диск: не удалось определить"
+  fi
+
+  # память
+  local mem_avail mem_total
+  mem_avail=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  mem_total=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  if (( mem_total == 0 )); then
+    rep skip HOST "RAM: /proc/meminfo недоступен"
+  elif (( mem_total > 0 )); then
+    if (( mem_avail < 500 )); then
+      rep err HOST "RAM: ${mem_avail}M свободно из ${mem_total}M" "мало, проверить утечки"
+    elif (( mem_avail < 1000 )); then
+      rep warn HOST "RAM: ${mem_avail}M свободно из ${mem_total}M"
+    else
+      rep ok HOST "RAM: ${mem_avail}M свободно из ${mem_total}M"
+    fi
+  fi
+
+  # ufw
+  if have ufw; then
+    if ufw status 2>/dev/null | grep -qi 'Status: active'; then
+      rep ok HOST "ufw активен"
+    else
+      rep err HOST "ufw выключен" "ufw enable"
+    fi
+  else
+    rep skip HOST "ufw не установлен"
+  fi
+
+  # fail2ban
+  if have fail2ban-client; then
+    if systemctl is-active --quiet fail2ban 2>/dev/null; then
+      local bans
+      bans=$( { fail2ban-client status 2>/dev/null || true; } | sed -n 's/.*Jail list:[[:space:]]*//p' | tr ',' '\n' | wc -l | tr -d ' ')
+      rep ok HOST "fail2ban активен (jails: ${bans:-0})"
+    else
+      rep err HOST "fail2ban не активен" "systemctl start fail2ban"
+    fi
+  else
+    rep skip HOST "fail2ban не установлен"
+  fi
+
+  # синхронизация времени
+  if have timedatectl; then
+    local sync
+    sync=$( { timedatectl show -p NTPSynchronized --value 2>/dev/null || true; } | head -1)
+    if [[ "$sync" == "yes" ]]; then
+      rep ok HOST "время синхронизировано"
+    elif [[ "$sync" == "no" ]]; then
+      rep warn HOST "время не синхронизировано" "appstack doctor --fix timesync"
+    else
+      rep skip HOST "время: статус NTP неизвестен"
+    fi
+  else
+    rep skip HOST "time sync: timedatectl недоступен"
+  fi
+
+  # обязательные пакеты
+  local missing=() p
+  for p in curl jq openssl sqlite3 rclone; do
+    have "$p" || missing+=("$p")
+  done
+  if (( ${#missing[@]} == 0 )); then
+    rep ok HOST "пакеты: curl jq openssl sqlite3 rclone"
+  else
+    rep warn HOST "нет пакетов: ${missing[*]}" "apt-get install -y ${missing[*]}"
+  fi
+
+  # упавшие юниты
+  local failed
+  failed=$( { systemctl list-units --state=failed --no-legend --no-pager 2>/dev/null || true; } | wc -l | tr -d ' ')
+  if [[ "${failed:-0}" -gt 0 ]]; then
+    local names
+    names=$( { systemctl list-units --state=failed --no-legend --no-pager 2>/dev/null || true; } | awk '{print $1}' | head -5 | tr '\n' ' ')
+    rep warn HOST "упавшие юниты: ${failed}" "$names"
+  else
+    rep ok HOST "упавших systemd-юнитов нет"
+  fi
+}
+
+# ============================================================
+# EDGE & COVER
+# ============================================================
+doctor_edge() {
+  group_header "EDGE & COVER" || return 0
+
+  if systemctl is-active --quiet caddy 2>/dev/null; then
+    rep ok EDGE "Caddy активен"
+  elif have caddy; then
+    rep err EDGE "Caddy установлен, но не активен" "systemctl start caddy"
+  else
+    rep skip EDGE "Caddy не установлен"
+  fi
+
+  # WPP 3.x (reserve_hysteria_port) требует, чтобы файл начинался с "{":
+  # re.match(r"\s*\{") не пропускает комментарии.
+  if [[ -f "$CADDYFILE" ]]; then
+    local first_char
+    first_char=$( { tr -d '[:space:]' < "$CADDYFILE" 2>/dev/null || true; } | cut -c1)
+    if [[ "$first_char" == "{" ]]; then
+      rep ok EDGE "Caddyfile начинается с глобального блока"
+    else
+      rep warn EDGE "Caddyfile начинается не с «{» — установка WPP 3.x упадёт" \
+        "перенести комментарии внутрь глобального блока"
+    fi
+  fi
+
+  local domain
+  # 1) явное значение из env, 2) из Caddyfile (site-блок с reverse_proxy на порт
+  # gateway), 3) из манифеста сервиса, 4) только потом дефолт.
+  domain=$(env_get "$GATEWAY_ENV" OPENCLAW_DOMAIN 2>/dev/null || true)
+  if [[ -z "$domain" && -f "$CADDYFILE" ]]; then
+    domain=$(awk -v port="${OPENCLAW_PORT:-18789}" '
+      /^[A-Za-z0-9._-]+[ \t]*\{[ \t]*$/ { site=$1 }
+      $0 ~ ("127\\.0\\.0\\.1:" port) && site != "" { print site; exit }
+    ' "$CADDYFILE" 2>/dev/null | head -1 || true)
+  fi
+  if [[ -z "$domain" && -f /etc/application-stack/services/openclaw.json ]]; then
+    domain=$(jq -r '.domains.panel // .domains.mode? // empty' /etc/application-stack/services/openclaw.json 2>/dev/null || true)
+  fi
+  [[ -n "$domain" ]] || domain="openclaw.example.com"
+
+  # DNS
+  local ip_a server_ip
+  ip_a=""
+  if have getent; then
+    ip_a=$( { getent ahostsv4 "$domain" 2>/dev/null || true; } | awk 'NR==1{print $1}')
+  elif have dig; then
+    ip_a=$( { dig +short A "$domain" 2>/dev/null || true; } | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' | head -1)
+  fi
+  printf '%s' "$ip_a" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || ip_a=""
+  server_ip=$(curl -s -m 5 https://api.ipify.org 2>/dev/null || true)
+  if [[ -n "$ip_a" && -n "$server_ip" ]]; then
+    if [[ "$ip_a" == "$server_ip" ]]; then
+      rep ok EDGE "DNS ${domain} → ${ip_a}"
+    else
+      rep warn EDGE "DNS ${domain} → ${ip_a}, сервер: ${server_ip}" "проверить A-запись"
+    fi
+  else
+    rep skip EDGE "DNS ${domain}: не удалось проверить"
+  fi
+
+  # сертификат
+  if have openssl && [[ -n "$domain" ]]; then
+    local end_date days
+    end_date=$( { echo | timeout 8 openssl s_client -servername "$domain" -connect "${domain}:443" 2>/dev/null || true; } \
+      | { openssl x509 -noout -enddate 2>/dev/null || true; } | cut -d= -f2)
+    if [[ -n "$end_date" ]]; then
+      local end_ts now_ts
+      end_ts=$(date_to_epoch "$end_date" || true)
+      now_ts=$(date +%s)
+      if [[ -n "$end_ts" ]]; then
+        days=$(( (end_ts - now_ts) / 86400 ))
+        if (( days < 7 )); then
+          rep err EDGE "сертификат ${domain}: ${days} дней" "скоро истечёт"
+        elif (( days < 21 )); then
+          rep warn EDGE "сертификат ${domain}: ${days} дней"
+        else
+          rep ok EDGE "сертификат ${domain}: ${days} дней"
+        fi
+      else
+        rep skip EDGE "сертификат ${domain}: не удалось разобрать дату"
+      fi
+    else
+      rep warn EDGE "сертификат ${domain}: не удалось прочитать"
+    fi
+  fi
+
+  # cover-сервисы из реестра (если есть)
+  local f
+  if [[ -d /etc/appstack/services.d ]]; then
+    for f in /etc/appstack/services.d/*.yaml; do
+      [[ -f "$f" ]] || continue
+      local name url
+      name=$( { sed -n 's/^name:[[:space:]]*//p' "$f" 2>/dev/null || true; } | head -1)
+      url=$( { sed -n 's/^[[:space:]]*web:[[:space:]]*//p' "$f" 2>/dev/null || true; } | head -1)
+      [[ -n "$name" && -n "$url" ]] || continue
+      local code
+      code=$(http_code "$url")
+      if [[ "$code" == "200" || "$code" == "302" ]]; then
+        rep ok EDGE "сервис ${name}: HTTP ${code}"
+      else
+        rep warn EDGE "сервис ${name}: HTTP ${code}" "systemctl restart <service>"
+      fi
+    done
+  else
+    rep skip EDGE "реестр сервисов ещё не создан"
+  fi
+}
+
+# ============================================================
+# VPN
+# ============================================================
+doctor_vpn() {
+  group_header "VPN" || return 0
+
+  # WPP
+  if systemctl is-active --quiet tproxy-panel 2>/dev/null; then
+    rep ok VPN "WPP панель активна"
+  elif [[ -f /etc/systemd/system/tproxy-panel.service ]]; then
+    rep err VPN "WPP установлена, но не активна" "systemctl start tproxy-panel"
+  else
+    rep skip VPN "WPP не установлена"
+  fi
+
+  # порт 443
+  if ss -lntp 2>/dev/null | awk '{print $4}' | grep -qE '(:443)$'; then
+    rep ok VPN "порт 443/tcp слушает"
+  else
+    rep skip VPN "порт 443/tcp не слушает"
+  fi
+
+  # zapret только на RU
+  if [[ -f /etc/systemd/system/zapret.service ]]; then
+    if systemctl is-active --quiet zapret 2>/dev/null; then
+      rep ok VPN "zapret активен"
+    else
+      rep warn VPN "zapret установлен, но не активен" "systemctl start zapret"
+    fi
+  fi
+
+  # каскад: наличие внутреннего интерфейса/тоннеля
+  if have ip; then
+    if ip -br link 2>/dev/null | grep -qE '^(awg|wg|tun|tailscale)'; then
+      rep ok VPN "внутренний тоннель поднят"
+    else
+      rep skip VPN "внутренний тоннель не обнаружен"
+    fi
+  fi
+
+  # geoip:ru reject на exit — только если есть nftables-правило
+  if have nft; then
+    if nft list ruleset 2>/dev/null | grep -qi 'geoip.*ru\|@ru'; then
+      rep ok VPN "правило для российских адресов присутствует"
+    else
+      rep skip VPN "правил geoip не найдено"
+    fi
+  fi
+}
+
+# ============================================================
+# OPENCLAW › CORE
+# ============================================================
+doctor_openclaw_core() {
+  group_header "OPENCLAW › CORE" || return 0
+
+  local mode
+  mode=$(service_mode)
+
+  case "$mode" in
+    system)
+      if systemctl is-active --quiet openclaw-gateway.service 2>/dev/null; then
+        rep ok CORE "gateway активен (system)"
+      else
+        rep err CORE "gateway не активен (system)" "systemctl start openclaw-gateway"
+      fi
+      ;;
+    user)
+      if openclaw_user_systemctl is-active --quiet openclaw-gateway.service 2>/dev/null; then
+        rep ok CORE "gateway активен (user)"
+      else
+        rep err CORE "gateway не активен (user)" "systemctl --user start openclaw-gateway"
+      fi
+      ;;
+    *)
+      rep err CORE "openclaw-gateway не найден" "bash /root/application-stack.sh --install"
+      ;;
+  esac
+
+  # health: пробуем несколько путей и TCP-порт (только если юнит существует)
+  if [[ "$mode" == "unknown" ]]; then
+    rep skip CORE "health: gateway не установлен"
+  else
+  local port code="" path
+  port=$(env_get "$GATEWAY_ENV" OPENCLAW_PORT 2>/dev/null || true)
+  [[ -n "$port" ]] || port=18789
+  for path in /health /healthz /api/health /; do
+    code=$(http_code "http://127.0.0.1:${port}${path}" 3)
+    if [[ "$code" != "000" ]]; then break; fi
+  done
+  if [[ "$code" != "000" ]]; then
+    rep ok CORE "health: HTTP ${code} (${path})"
+  elif tcp_open 127.0.0.1 "$port"; then
+    rep ok CORE "порт ${port} открыт (HTTP health не отвечает)"
+  else
+    rep err CORE "gateway не отвечает на 127.0.0.1:${port}" "проверить: journalctl --user -u openclaw-gateway"
+  fi
+  fi
+
+  # CLI доступен от имени openclaw (не от root)
+  if oc_cli_ok; then
+    rep ok CORE "CLI openclaw работает от пользователя $(oc_user)"
+  elif have openclaw || have openclaw-agent; then
+    rep warn CORE "CLI есть в PATH root, но от $(oc_user) не отвечает" \
+      "проверить: runuser -u $(oc_user) -- openclaw --version"
+  else
+    rep err CORE "CLI openclaw не найден" "bash /root/application-stack.sh --install"
+  fi
+
+  # владелец ~/.openclaw — критично: root-овые файлы ломают gateway
+  local state_dir secrets_dir
+  state_dir=$(oc_state)
+  secrets_dir=$(oc_secrets)
+  if [[ -d "$state_dir" ]]; then
+    local st_owner
+    st_owner=$(stat -c '%U' "$state_dir" 2>/dev/null || echo "?")
+    if [[ "$st_owner" == "$(oc_user)" ]]; then
+      rep ok CORE "владелец $(basename "$state_dir"): ${st_owner}"
+    else
+      rep err CORE "владелец $(basename "$state_dir"): ${st_owner}, ожидается $(oc_user)" \
+        "chown -R $(oc_user):$(oc_user) ${state_dir}"
+    fi
+
+    local root_files
+    root_files=$( { timeout 10 find "$state_dir" -xdev -user root -type f -print 2>/dev/null || true; } | wc -l | tr -d ' ')
+    if [[ "${root_files:-0}" -gt 0 ]]; then
+      rep warn CORE "в ~/.openclaw файлов root: ${root_files}" \
+        "chown -R $(oc_user):$(oc_user) ${state_dir}"
+    fi
+  else
+    rep skip CORE "каталог ~/.openclaw не найден"
+  fi
+
+  if [[ -d "$secrets_dir" ]]; then
+    local sec_owner sec_mode
+    sec_owner=$(stat -c '%U' "$secrets_dir" 2>/dev/null || echo "?")
+    sec_mode=$(stat -c '%a' "$secrets_dir" 2>/dev/null || echo "?")
+    if [[ "$sec_owner" == "$(oc_user)" && "$sec_mode" == "700" ]]; then
+      rep ok CORE "~/.secrets: ${sec_owner}, ${sec_mode}"
+    else
+      rep warn CORE "~/.secrets: ${sec_owner}, ${sec_mode} (ожидается $(oc_user), 700)" \
+        "bash /root/application-stack.sh --harden-secrets-dir"
+    fi
+  fi
+
+  # конфиг
+  local cfg="$(oc_state)/openclaw.json"
+  if [[ -f "$cfg" ]]; then
+    if jq -e . "$cfg" >/dev/null 2>&1; then
+      rep ok CORE "openclaw.json валиден"
+    else
+      rep err CORE "openclaw.json невалиден" "jq . ${cfg}"
+    fi
+  else
+    rep skip CORE "openclaw.json не найден"
+  fi
+
+  # секреты в env: показываем ИМЕНА и отличаем нужные ${VAR} от лишних
+  if [[ -r "$GATEWAY_ENV" ]]; then
+    local cfg_path="$(oc_state)/openclaw.json"
+    local -a matched=() suspicious=() refs=()
+    local name ref
+    while IFS= read -r name; do
+      [[ -n "$name" ]] || continue
+      case "$name" in
+        NODE_EXTRA_CA_CERTS|*_PATH|*_DIR|*_URL|*_URI|*_HOME|*_HOST|*_PORT|*_DOMAIN) continue ;;
+        # публичные идентификаторы — не секреты
+        *_CLIENT_ID|*_PUBLIC_KEY|*_KEY_ID|*_TENANT|*_ACCOUNT_ID|*_PROJECT_ID) continue ;;
+      esac
+      matched+=("$name")
+    done < <( { grep -E '^[A-Z_]+=("?)(sk-|Bearer |[A-Za-z0-9_./+-]{32,})' "$GATEWAY_ENV" 2>/dev/null || true; } \
+             | cut -d= -f1 | sort -u)
+
+    if [[ -f "$cfg_path" ]]; then
+      while IFS= read -r ref; do
+        if [[ -n "$ref" ]]; then refs+=("$ref"); fi
+      done < <( { grep -oE '\$\{[A-Z_][A-Z0-9_]*\}' "$cfg_path" 2>/dev/null || true; } | tr -d '${}' | sort -u)
+    fi
+
+    for name in "${matched[@]:-}"; do
+      [[ -n "$name" ]] || continue
+      local is_ref=0 r
+      for r in "${refs[@]:-}"; do
+        [[ "$r" == "$name" ]] && { is_ref=1; break; }
+      done
+      if (( is_ref == 1 )); then
+        rep ok CORE "env ${name}: нужен для \${${name}} в конфиге"
+      else
+        suspicious+=("$name")
+      fi
+    done
+
+    if (( ${#suspicious[@]} > 0 )); then
+      rep warn CORE "в env секреты без \${VAR}-ссылки: ${suspicious[*]}" \
+        "bash /root/application-stack.sh --env-audit"
+    elif (( ${#matched[@]} == 0 )); then
+      rep ok CORE "plaintext-секретов в env не найдено"
+    fi
+  else
+    rep skip CORE "env-файл gateway не найден"
+  fi
+}
+
+# ============================================================
+# OPENCLAW › MODELS
+# ============================================================
+doctor_openclaw_models() {
+  group_header "OPENCLAW › MODELS" || return 0
+
+  local cfg
+  cfg="$(oc_state)/openclaw.json"
+  if [[ ! -f "$cfg" ]]; then
+    rep skip MODELS "конфиг не найден"
+    return 0
+  fi
+
+  # --- роли ---
+  local chat util vision emb
+  chat=$(jq -r '.agents.defaults.model        | if type=="object" then .primary else . end // empty' "$cfg" 2>/dev/null || true)
+  util=$(jq -r '.agents.defaults.utilityModel | if type=="object" then .primary else . end // empty' "$cfg" 2>/dev/null || true)
+  vision=$(jq -r '.agents.defaults.imageModel | if type=="object" then .primary else . end // empty' "$cfg" 2>/dev/null || true)
+  emb=$(jq -r '.memory.search.model           | if type=="object" then .primary else . end // empty' "$cfg" 2>/dev/null || true)
+
+  [[ -n "$chat"   ]] && rep ok MODELS "chat: ${chat}"     || rep warn MODELS "chat не задан"
+  [[ -n "$util"   ]] && rep ok MODELS "utility: ${util}"  || rep warn MODELS "utility не задан"
+  [[ -n "$vision" ]] && rep ok MODELS "vision: ${vision}" || rep warn MODELS "vision не задан"
+  [[ -n "$emb"    ]] && rep ok MODELS "embedding: ${emb}" || rep skip MODELS "embedding не задан"
+
+  # --- модель роли должна быть объявлена у провайдера ---
+  # Ссылка на модель бывает двух видов:
+  #   provider/model      — обычная роль (chat, utility, vision)
+  #   model-с-префиксом   — embedding, где provider задаётся отдельно
+  #                         (например timeweb/bge-m3 при provider=openai-compatible)
+  # Поэтому сначала ищем как provider/model, затем — как точный id у любого провайдера.
+  model_declared() {
+    local ref="$1" prov model
+    prov="${ref%%/*}"; model="${ref#*/}"
+    if [[ -n "$prov" && -n "$model" && "$prov" != "$ref" ]]; then
+      if jq -e --arg p "$prov" --arg m "$model" \
+           '.models.providers[$p].models[]? | select(.id==$m)' "$cfg" >/dev/null 2>&1; then
+        return 0
+      fi
+    fi
+    jq -e --arg m "$ref" \
+      '[.models.providers // {} | .[].models[]? | select(.id==$m)] | length > 0' \
+      "$cfg" >/dev/null 2>&1
+  }
+
+  local ref bad=0
+  for ref in "$chat" "$util" "$vision" "$emb"; do
+    [[ -n "$ref" ]] || continue
+    if model_declared "$ref"; then
+      :
+    else
+      rep warn MODELS "модель не объявлена у провайдера: ${ref}" \
+        "добавить в models.providers.<provider>.models"
+      bad=$((bad+1))
+    fi
+  done
+  (( bad == 0 )) && rep ok MODELS "все роли ссылаются на объявленные модели"
+
+  # --- vision-модель обязана объявлять input: image ---
+  # Именно на этом ловятся «молчаливые» fallback'и: OpenClaw пропускает
+  # модель без image-модальности и берёт следующую по цепочке.
+  if [[ -n "$vision" ]]; then
+    local vp="${vision%%/*}" vm="${vision#*/}" modes
+    modes=$(jq -r --arg p "$vp" --arg m "$vm" \
+      '.models.providers[$p].models[]? | select(.id==$m) | (.input // []) | join(",")' \
+      "$cfg" 2>/dev/null | head -1)
+    if [[ "$modes" == *image* ]]; then
+      rep ok MODELS "vision-модель объявляет image input"
+    else
+      rep warn MODELS "vision-модель ${vm} не объявляет input: image" \
+        "OpenClaw молча уйдёт в fallback"
+    fi
+  fi
+
+  # --- modelPolicy.allow ---
+  local -a allow=()
+  while IFS= read -r a; do
+    [[ -n "$a" ]] && allow+=("$a")
+  done < <(jq -r '.agents.defaults.modelPolicy.allow[]?' "$cfg" 2>/dev/null || true)
+
+  if (( ${#allow[@]} == 0 )); then
+    rep skip MODELS "modelPolicy.allow не задан (разрешено всё)"
+  else
+    local denied=0
+    for ref in "$chat" "$util" "$vision"; do
+      [[ -n "$ref" ]] || continue
+      local prov="${ref%%/*}" okp=0 pat
+      for pat in "${allow[@]}"; do
+        case "$pat" in
+          "*") okp=1; break ;;
+          "${prov}/*") okp=1; break ;;
+          "$ref") okp=1; break ;;
+        esac
+      done
+      if (( okp == 0 )); then
+        rep err MODELS "модель вне modelPolicy.allow: ${ref}" \
+          "добавить \"${prov}/*\" в agents.defaults.modelPolicy.allow"
+        denied=$((denied+1))
+      fi
+    done
+    (( denied == 0 )) && rep ok MODELS "все роли проходят modelPolicy (${allow[*]})"
+  fi
+
+  # --- compat: учёт токенов у основной chat-модели ---
+  # Без supportsUsageInStreaming провайдер не присылает usage,
+  # и расход по диалогам остаётся невидимым.
+  if [[ -n "$chat" ]]; then
+    local cp="${chat%%/*}" cm="${chat#*/}" cusage
+    cusage=$(jq -r --arg p "$cp" --arg m "$cm" \
+      '.models.providers[$p].models[]? | select(.id==$m) | (.compat.supportsUsageInStreaming // false)' \
+      "$cfg" 2>/dev/null | head -1)
+    if [[ "$cusage" == "true" ]]; then
+      rep ok MODELS "chat-модель отдаёт usage (supportsUsageInStreaming)"
+    else
+      rep skip MODELS "chat-модель без supportsUsageInStreaming — расход не виден"
+    fi
+  fi
+
+  # --- Ollama ---
+  if systemctl is-active --quiet ollama 2>/dev/null; then
+    local models
+    models=$( { curl -s -m 4 http://127.0.0.1:11434/api/tags 2>/dev/null || true; } \
+      | jq -r '.models[]?.name' 2>/dev/null | tr '\n' ' ')
+    rep ok MODELS "Ollama активен: ${models:-нет моделей}"
+  elif have ollama; then
+    rep warn MODELS "Ollama установлен, но не активен" "systemctl start ollama"
+  else
+    rep skip MODELS "Ollama не установлен"
+  fi
+}
+
+# ============================================================
+# OPENCLAW › MEMORY
+# ============================================================
+doctor_openclaw_memory() {
+  group_header "OPENCLAW › MEMORY" || return 0
+
+  local cfg="$(oc_state)/openclaw.json"
+  if [[ ! -f "$cfg" ]]; then
+    rep skip MEMORY "конфиг не найден"
+    return 0
+  fi
+
+  local provider dims
+  provider=$(jq -r '.memory.search.provider // empty' "$cfg" 2>/dev/null || true)
+  dims=$(jq -r '
+    .memory.search.outputDimensionality //
+    .memory.search.dimensions //
+    .memory.search.embeddingDimensions //
+    (.models.providers // {} | to_entries[]
+      | select(.key | test("embed|bge|ollama"; "i"))
+      | .value.outputDimensionality) //
+    empty' "$cfg" 2>/dev/null | head -1)
+
+  [[ -n "$provider" ]] && rep ok MEMORY "provider: ${provider}" || rep warn MEMORY "provider не задан"
+  if [[ -n "$dims" ]]; then
+    rep ok MEMORY "dims: ${dims}"
+  else
+    rep skip MEMORY "dims не заданы (провайдер определяет сам)"
+  fi
+
+  # индекс
+  local db="$(oc_state)/state/openclaw.sqlite"
+  if [[ -f "$db" ]]; then
+    if have sqlite3; then
+      local res
+      res=$( { sqlite3 "file:${db}?mode=ro&immutable=1" 'PRAGMA quick_check;' 2>/dev/null || true; } | head -1)
+      if [[ "$res" == "ok" ]]; then
+        rep ok MEMORY "state/openclaw.sqlite: ok"
+      else
+        rep err MEMORY "state/openclaw.sqlite: ${res:-ошибка}" "проверить бэкап"
+      fi
+    else
+      rep skip MEMORY "sqlite3 не установлен"
+    fi
+  else
+    rep skip MEMORY "state/openclaw.sqlite не найден"
+  fi
+}
+
+# ============================================================
+# OPENCLAW › MCP
+# ============================================================
+doctor_openclaw_mcp() {
+  group_header "OPENCLAW › MCP" || return 0
+
+  local cfg="$(oc_state)/openclaw.json"
+  if [[ ! -f "$cfg" ]]; then
+    rep skip MCP "конфиг не найден"
+    return 0
+  fi
+
+  local servers
+  servers=$(jq -r '.mcp.servers // {} | keys[]' "$cfg" 2>/dev/null || true)
+  if [[ -z "$servers" ]]; then
+    rep skip MCP "MCP-серверы не настроены"
+    return 0
+  fi
+
+  local s
+  while IFS= read -r s; do
+    [[ -n "$s" ]] || continue
+    local url
+    url=$(jq -r --arg s "$s" '.mcp.servers[$s].url // .mcp.servers[$s].command // empty' "$cfg" 2>/dev/null || true)
+    if [[ "$url" == http* ]]; then
+      local code token="" hdr varname
+      # токен берём из заголовка конфига: "Authorization": "Bearer ${GHOSTDESK_MCP_TOKEN}"
+      hdr=$(jq -r --arg s "$s" '.mcp.servers[$s].headers.Authorization // empty' "$cfg" 2>/dev/null || true)
+      varname=$( { printf '%s' "$hdr" | grep -oE '\$\{[A-Z_][A-Z0-9_]*\}' || true; } | tr -d '${}' | head -1)
+      if [[ -n "$varname" ]]; then
+        token=$(env_get "$GATEWAY_ENV" "$varname" || true)
+      elif [[ -n "$hdr" ]]; then
+        token="${hdr#Bearer }"
+      fi
+      code=$(http_probe "$url" "$token" 4)
+      # 405/406/400 — нормальная реакция MCP на GET; 401 — живой, но нужен токен
+      if [[ "$code" == "200" || "$code" == "405" || "$code" == "406" || "$code" == "400" ]]; then
+        rep ok MCP "${s}: HTTP ${code}"
+      elif [[ "$code" == "401" || "$code" == "403" ]]; then
+        rep warn MCP "${s}: HTTP ${code} (нужен токен)" "bash /root/application-stack.sh --ghostdesk-token-status"
+      else
+        rep warn MCP "${s}: HTTP ${code}" "bash /root/application-stack.sh --ghostdesk-token-status"
+      fi
+    else
+      rep skip MCP "${s}: локальный, проверка не поддерживается"
+    fi
+  done <<< "$servers"
+
+  # GhostDesk: сверка токена
+  if systemctl is-active --quiet docker 2>/dev/null && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx ghostdesk; then
+    rep ok MCP "ghostdesk: контейнер запущен"
+  elif docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx ghostdesk; then
+    rep warn MCP "ghostdesk: контейнер есть, но не запущен" "docker start ghostdesk"
+  fi
+}
+
+# ============================================================
+# SECRETS
+# ============================================================
+doctor_secrets() {
+  group_header "SECRETS" || return 0
+
+  # store читаем от имени openclaw: он владелец ~/.openclaw и SQLite store
+  local out
+  # oc_cli принимает полную команду, включая имя бинарника
+  out=$(oc_cli openclaw secrets store list 2>/dev/null || true)
+  if [[ -z "$out" ]]; then
+    rep skip SECRETS "secrets store недоступен"
+    return 0
+  fi
+
+  local total
+  total=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
+  rep ok SECRETS "store: ${total} записей"
+
+  local -a names=()
+  local n
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && names+=("$n")
+  done < <(printf '%s\n' "$out" | awk '{print $1}' | sort -u)
+
+  has_secret() {
+    local want="$1" n
+    for n in "${names[@]:-}"; do
+      [[ "$n" == "$want" ]] && return 0
+    done
+    return 1
+  }
+
+  # --- ожидаемые ключи ---
+  local -a missing=()
+  local want
+  for want in TIMEWEB_AI_KEY GROQ_API_KEY GHOSTDESK_MCP_TOKEN OPENCLAW_GATEWAY_TOKEN; do
+    has_secret "$want" || missing+=("$want")
+  done
+  if (( ${#missing[@]} == 0 )); then
+    rep ok SECRETS "ключевые секреты на месте"
+  else
+    rep warn SECRETS "нет в store: ${missing[*]}" "openclaw secrets store set <NAME> --kind secret --value-file -"
+  fi
+
+  # --- веб-поиск: провайдер и состояние ---
+  local cfgw
+  cfgw="$(oc_state)/openclaw.json"
+  if [[ -f "$cfgw" ]]; then
+    local wprov wenabled
+    wenabled=$(jq -r '.tools.web.search.enabled // false' "$cfgw" 2>/dev/null || true)
+    wprov=$(jq -r '.tools.web.search.provider // empty' "$cfgw" 2>/dev/null || true)
+
+    if [[ "$wenabled" != "true" ]]; then
+      rep skip SECRETS "веб-поиск выключен (tools.web.search.enabled=false)"
+    elif [[ -n "$wprov" ]]; then
+      rep ok SECRETS "веб-поиск: провайдер ${wprov}"
+    else
+      rep skip SECRETS "веб-поиск включён без provider — выбор по ключам"
+    fi
+
+    # Tavily: где именно взят ключ
+    if has_secret TAVILY_API_KEY; then
+      local tavily_plugin apikind envkey
+      tavily_plugin=$(jq -r '.plugins.entries // {} | keys[] | select(test("tavily"; "i"))' \
+        "$cfgw" 2>/dev/null | head -1 || true)
+
+      apikind=$(jq -r '
+        .plugins.entries.tavily.config.webSearch.apiKey
+        | if type == "object" and .source == "store" then "store-ref"
+          elif type == "string" and length > 0 then "plain"
+          else "none" end' "$cfgw" 2>/dev/null || echo "none")
+      envkey=$(env_get "$GATEWAY_ENV" TAVILY_API_KEY 2>/dev/null || true)
+
+      if [[ -z "$tavily_plugin" ]]; then
+        rep skip SECRETS "TAVILY_API_KEY в store; плагин tavily не установлен" \
+          "openclaw plugins install @openclaw/tavily-plugin"
+      elif [[ "$wprov" != "tavily" ]]; then
+        rep warn SECRETS "плагин tavily установлен, но провайдер не выбран" \
+          "openclaw config set tools.web.search.provider tavily"
+      elif [[ "$apikind" == "store-ref" ]]; then
+        # SecretRef внутри plugin config: CLI резолвит локально, а gateway
+        # отвечает "unknown target id" и провайдер считается невалидным.
+        local logwarn
+        logwarn=$( { tail -n 2000 "$(oc_state)/logs/openclaw-$(date +%Y-%m-%d).log" 2>/dev/null || true; } \
+          | grep -c 'WEB_SEARCH_PROVIDER_INVALID_AUTODETECT' 2>/dev/null || true)
+        if [[ "${logwarn:-0}" -gt 0 ]]; then
+          rep warn SECRETS "tavily: SecretRef в plugin config не резолвится gateway" \
+            "перенести ключ в TAVILY_API_KEY (/etc/openclaw-gateway.env) — см. docs/web-search.md"
+        else
+          rep ok SECRETS "tavily: ключ через SecretRef, провайдер выбран"
+        fi
+      elif [[ "$apikind" == "plain" ]]; then
+        rep warn SECRETS "tavily: ключ записан в конфиг открытым текстом" \
+          "заменить на SecretRef или env"
+      elif [[ -n "$envkey" ]]; then
+        rep ok SECRETS "tavily: ключ из env (TAVILY_API_KEY)"
+      else
+        rep skip SECRETS "tavily: провайдер выбран, ключ не подключён" \
+          "SecretRef в plugins.entries.tavily.config.webSearch.apiKey"
+      fi
+    fi
+  fi
+
+  # --- секреты, на которые ссылается конфиг, должны существовать ---
+  local cfg2 refs ref bad=0
+  cfg2="$(oc_state)/openclaw.json"
+  if [[ -f "$cfg2" ]]; then
+    while IFS= read -r ref; do
+      [[ -n "$ref" ]] || continue
+      if ! has_secret "$ref"; then
+        rep err SECRETS "конфиг ссылается на отсутствующий секрет: ${ref}" \
+          "openclaw secrets store set ${ref} --kind secret --value-file -"
+        bad=$((bad+1))
+      fi
+    done < <(jq -r '
+      [.. | objects | select(.source=="store" and .provider=="store") | .id]
+      | unique[]?' "$cfg2" 2>/dev/null || true)
+    (( bad == 0 )) && rep ok SECRETS "все SecretRef из конфига разрешаются"
+  fi
+}
+
+# ============================================================
+# DATA
+# ============================================================
+doctor_data() {
+  group_header "DATA" || return 0
+
+  if [[ ! -r "$BACKUP_ENV" ]]; then
+    rep skip DATA "env бэкапа не найден"
+    return 0
+  fi
+
+  local endpoint bucket prefix
+  endpoint=$(env_get "$BACKUP_ENV" S3_ENDPOINT || true)
+  bucket=$(env_get "$BACKUP_ENV" S3_BUCKET || true)
+  prefix=$(env_get "$BACKUP_ENV" S3_PREFIX || echo "openclaw/backups")
+
+  if [[ -z "$endpoint" || -z "$bucket" ]]; then
+    rep warn DATA "S3 не настроен полностью"
+    return 0
+  fi
+
+  # последний run через rclone
+  if have rclone; then
+    local access secret region
+    access=$(env_get "$BACKUP_ENV" S3_ACCESS_KEY || true)
+    secret=$(env_get "$BACKUP_ENV" S3_SECRET_KEY || true)
+    region=$(env_get "$BACKUP_ENV" S3_RCLONE_REGION || true)
+    [[ -n "$region" && "$region" != "auto" ]] || region=""
+
+    local -a envs=(env
+      RCLONE_CONFIG_D_TYPE=s3
+      RCLONE_CONFIG_D_PROVIDER=Other
+      "RCLONE_CONFIG_D_ENDPOINT=${endpoint}"
+      "RCLONE_CONFIG_D_ACCESS_KEY_ID=${access}"
+      "RCLONE_CONFIG_D_SECRET_ACCESS_KEY=${secret}"
+      RCLONE_CONFIG_D_FORCE_PATH_STYLE=true)
+    if [[ -n "$region" ]]; then
+      envs+=("RCLONE_CONFIG_D_REGION=${region}")
+    fi
+
+    local runs last
+    runs=$("${envs[@]}" rclone lsf "d:${bucket}/${prefix}" --dirs-only \
+      --s3-no-check-bucket --max-depth 1 --retries 2 2>/dev/null | sed 's#/$##' | sort || true)
+    last=$(printf '%s\n' "$runs" | tail -1)
+
+    if [[ -z "$last" ]]; then
+      rep warn DATA "бэкапов в S3 не найдено"
+    else
+      local ts now age_h
+      ts=$( { printf '%s' "$last" | grep -oE '[0-9]{8}-[0-9]{6}' || true; } | head -1)
+      if [[ -n "$ts" ]]; then
+        now=$(date +%s)
+        local rt
+        rt=$(date -d "${ts:0:4}-${ts:4:2}-${ts:6:2} ${ts:9:2}:${ts:11:2}:${ts:13:2}" +%s 2>/dev/null || echo "$now")
+        age_h=$(( (now - rt) / 3600 ))
+        if (( age_h > 48 )); then
+          rep err DATA "последний бэкап ${age_h}ч назад" "bash /root/application-stack.sh --backup-s3-run"
+        elif (( age_h > 26 )); then
+          rep warn DATA "последний бэкап ${age_h}ч назад"
+        else
+          rep ok DATA "последний бэкап ${age_h}ч назад (${last})"
+        fi
+      else
+        rep ok DATA "последний run: ${last}"
+      fi
+
+      # home-secrets в последнем run
+      if "${envs[@]}" rclone lsf "d:${bucket}/${prefix}/${last}/secrets/" \
+           --s3-no-check-bucket --retries 2 2>/dev/null | grep -q 'home-secrets'; then
+        rep ok DATA "home-secrets в последнем бэкапе"
+      else
+        rep warn DATA "home-secrets отсутствует в последнем бэкапе"
+      fi
+    fi
+  else
+    rep skip DATA "rclone не установлен"
+  fi
+}
+
+# ============================================================
+# FIX
+# ============================================================
+doctor_fix() {
+  local what="${1:-}"
+  case "$what" in
+    timesync)
+      if have timedatectl; then
+        systemctl restart systemd-timesyncd 2>/dev/null \
+          || systemctl restart chronyd 2>/dev/null \
+          || systemctl restart chrony 2>/dev/null \
+          || { echo "не удалось перезапустить службу времени" >&2; return 1; }
+        echo "служба времени перезапущена"
+      fi
+      ;;
+    "")
+      echo "Укажи, что исправить: timesync" >&2
+      return 1
+      ;;
+    *)
+      echo "Неизвестное исправление: $what" >&2
+      return 1
+      ;;
+  esac
+}
+
+# ============================================================
+# ENTRY
+# ============================================================
+doctor_run() {
+  local fix_target=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --json) JSON_MODE=1; shift ;;
+      --group) GROUP_FILTER="${2:?--group требует имя}"; shift 2 ;;
+      --notify) DOCTOR_NOTIFY=1; shift ;;
+      --fix)
+        fix_target="${2:-}"
+        if [[ -n "$fix_target" && "$fix_target" != --* ]]; then shift; fi
+        shift
+        doctor_fix "$fix_target"
+        return $?
+        ;;
+      *) echo "Неизвестный аргумент: $1" >&2; return 1 ;;
+    esac
+  done
+
+  if [[ "$JSON_MODE" != "1" ]]; then
+    local who
+    who=$(id -un)
+    if [[ "$who" == "root" ]]; then
+      printf '%bзапуск: root%b %b(проверки сервиса идут от пользователя %s)%b\n' \
+        "$C_DIM" "$C_RESET" "$C_DIM" "$(oc_user)" "$C_RESET"
+    else
+      printf '%bзапуск: %s%b %b(часть проверок недоступна без root)%b\n' \
+        "$C_YELLOW" "$who" "$C_RESET" "$C_DIM" "$C_RESET"
+    fi
+  fi
+
+  doctor_host
+  doctor_edge
+  doctor_vpn
+  doctor_openclaw_core
+  doctor_openclaw_models
+  doctor_openclaw_memory
+  doctor_openclaw_mcp
+  doctor_secrets
+  doctor_data
+
+  if [[ "$JSON_MODE" == "1" ]]; then
+    local IFS=,
+    printf '{"ok":%d,"warn":%d,"fail":%d,"skip":%d,"items":[%s]}\n' \
+      "$DOCTOR_OK" "$DOCTOR_WARN" "$DOCTOR_FAIL" "$DOCTOR_SKIP" "${JSON_ITEMS[*]}"
+  else
+    echo
+    printf '%b────────────────────────────────────────────────────%b\n' "$C_DIM" "$C_RESET"
+    local total=$((DOCTOR_OK+DOCTOR_WARN+DOCTOR_FAIL+DOCTOR_SKIP))
+    local word
+    case $(( total % 10 )) in
+      1) [[ $(( total % 100 )) -eq 11 ]] && word="проверок" || word="проверка" ;;
+      2|3|4) [[ $(( total % 100 )) -ge 12 && $(( total % 100 )) -le 14 ]] && word="проверок" || word="проверки" ;;
+      *) word="проверок" ;;
+    esac
+    printf '  %d %s · %b%d ошибок%b · %b%d предупреждений%b · %d пропущено\n' \
+      "$total" "$word" \
+      "$C_RED" "$DOCTOR_FAIL" "$C_RESET" \
+      "$C_YELLOW" "$DOCTOR_WARN" "$C_RESET" \
+      "$DOCTOR_SKIP"
+    echo
+  fi
+
+  (( DOCTOR_FAIL > 0 )) && return 1
+  (( DOCTOR_WARN > 0 )) && return 2
+  return 0
+}

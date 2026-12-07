@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# install.sh — установка appstack из подписанного релиза.
+#
+#   bash install.sh
+#   bash install.sh --url https://.../releases/latest/download
+#   bash install.sh --prefix /opt/appstack
+#   bash install.sh --allow-unsigned      # только для отладки
+#
+# Проверяет подпись SHA256SUMS (minisign), затем контрольную сумму tarball.
+set -Eeuo pipefail
+
+APPSTACK_PREFIX="${APPSTACK_PREFIX:-/opt/appstack}"
+APPSTACK_TRUST_DIR="${APPSTACK_TRUST_DIR:-/etc/appstack/trust}"
+APPSTACK_UPDATE_URL="${APPSTACK_UPDATE_URL:-}"
+ALLOW_UNSIGNED="${APPSTACK_ALLOW_UNSIGNED:-0}"
+ASSUME_YES=0
+
+# Публичный ключ minisign. Заполняется при релизе:
+#   minisign -G -p appstack.pub -s appstack.key
+#   затем вставь содержимое appstack.pub сюда.
+MINISIGN_PUBKEY=''
+
+usage() {
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --url)            APPSTACK_UPDATE_URL="${2:?--url требует адрес}"; shift 2 ;;
+    --prefix)         APPSTACK_PREFIX="${2:?--prefix требует путь}"; shift 2 ;;
+    --allow-unsigned) ALLOW_UNSIGNED=1; shift ;;
+    --yes|-y)         ASSUME_YES=1; shift ;;
+    -h|--help)        usage; exit 0 ;;
+    *) echo "неизвестный аргумент: $1" >&2; exit 1 ;;
+  esac
+done
+
+[[ "$(id -u)" -eq 0 ]] || { echo "нужен root" >&2; exit 1; }
+command -v curl >/dev/null 2>&1 || { echo "нужен curl" >&2; exit 1; }
+command -v tar  >/dev/null 2>&1 || { echo "нужен tar" >&2; exit 1; }
+
+if [[ -z "$APPSTACK_UPDATE_URL" ]]; then
+  echo "не задан адрес релиза." >&2
+  echo "  bash install.sh --url https://github.com/OWNER/appstack/releases/latest/download" >&2
+  exit 1
+fi
+
+echo "== appstack installer =="
+echo "источник: ${APPSTACK_UPDATE_URL}"
+echo "префикс:  ${APPSTACK_PREFIX}"
+
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/appstack-install.XXXXXX")
+trap 'rm -rf "$TMP"' EXIT
+
+BASE="${APPSTACK_UPDATE_URL%/}"
+for f in SHA256SUMS appstack.tar.gz; do
+  printf '  загрузка %s... ' "$f"
+  if curl -fsSL --max-time 180 -o "${TMP}/${f}" "${BASE}/${f}"; then
+    echo "ok"
+  else
+    echo "ОШИБКА"
+    exit 1
+  fi
+done
+
+# подпись опциональна: её отсутствие ловится проверкой ниже
+printf '  загрузка %s... ' "SHA256SUMS.minisig"
+if curl -fsSL --max-time 60 -o "${TMP}/SHA256SUMS.minisig" "${BASE}/SHA256SUMS.minisig" 2>/dev/null; then
+  echo "ok"
+else
+  echo "нет (релиз без подписи)"
+  rm -f "${TMP}/SHA256SUMS.minisig"
+fi
+
+# --- подпись ---
+echo "== проверка подписи =="
+SIGNED=0
+if [[ -n "$MINISIGN_PUBKEY" ]]; then
+  mkdir -p "$APPSTACK_TRUST_DIR"
+  printf '%s\n' "$MINISIGN_PUBKEY" > "${APPSTACK_TRUST_DIR}/minisign.pub"
+  chmod 0644 "${APPSTACK_TRUST_DIR}/minisign.pub"
+fi
+
+if [[ -f "${APPSTACK_TRUST_DIR}/minisign.pub" ]]; then
+  if command -v minisign >/dev/null 2>&1; then
+    if minisign -Vm "${TMP}/SHA256SUMS" -p "${APPSTACK_TRUST_DIR}/minisign.pub" >/dev/null 2>&1; then
+      echo "  ✓ подпись верна"
+      SIGNED=1
+    else
+      echo "  ✗ ПОДПИСЬ НЕВЕРНА — установка отменена" >&2
+      exit 1
+    fi
+  else
+    echo "  ⚠ minisign не установлен"
+    echo "    apt-get install -y minisign   (или скачать с jedisct1.github.io/minisign)"
+  fi
+fi
+
+if [[ "$SIGNED" != "1" ]]; then
+  if [[ "$ALLOW_UNSIGNED" != "1" ]]; then
+    echo "  ✗ подпись не проверена — установка отменена" >&2
+    echo "    осознанно: --allow-unsigned" >&2
+    exit 1
+  fi
+  echo "  ⚠ подпись не проверена (--allow-unsigned)"
+fi
+
+# --- контрольная сумма ---
+echo "== проверка контрольной суммы =="
+if ! ( cd "$TMP" && grep ' appstack.tar.gz$' SHA256SUMS | sha256sum -c --quiet - ); then
+  echo "  ✗ сумма не совпадает" >&2
+  exit 1
+fi
+echo "  ✓ сумма совпадает"
+
+# --- распаковка ---
+echo "== установка =="
+VERSION=$(tar -xOzf "${TMP}/appstack.tar.gz" appstack/VERSION 2>/dev/null | head -1 || true)
+[[ -n "$VERSION" ]] || VERSION=$(date +%Y%m%d-%H%M%S)
+RELEASES="${APPSTACK_PREFIX}/releases"
+STAGE="${RELEASES}/${VERSION}"
+
+mkdir -p "$RELEASES"
+if [[ -d "$STAGE" ]]; then
+  echo "  версия ${VERSION} уже установлена, переустанавливаю"
+  rm -rf "$STAGE"
+fi
+mkdir -p "$STAGE"
+tar -xzf "${TMP}/appstack.tar.gz" -C "$STAGE" --strip-components=1
+chown -R root:root "$STAGE" 2>/dev/null || true
+chmod +x "${STAGE}/appstack" 2>/dev/null || true
+
+if [[ -f "${STAGE}/MANIFEST.sha256" ]]; then
+  if ( cd "$STAGE" && sha256sum -c --quiet MANIFEST.sha256 >/dev/null 2>&1 ); then
+    echo "  ✓ дерево релиза цело"
+  else
+    echo "  ✗ дерево релиза повреждено" >&2
+    rm -rf "$STAGE"
+    exit 1
+  fi
+fi
+
+CURRENT="${APPSTACK_PREFIX}/current"
+PREV=""
+[[ -L "$CURRENT" ]] && PREV=$(readlink "$CURRENT")
+ln -sfn "$STAGE" "$CURRENT"
+[[ -n "$PREV" ]] && printf '%s\n' "$PREV" > "${APPSTACK_PREFIX}/.previous"
+
+if [[ -w /usr/local/bin ]]; then
+  ln -sfn "${CURRENT}/appstack" /usr/local/bin/appstack
+  LINK_OK=1
+else
+  LINK_OK=0
+fi
+
+echo
+echo "установлено: ${VERSION}"
+echo "  ${CURRENT} → ${STAGE}"
+if [[ "${LINK_OK:-0}" == "1" ]]; then
+  echo "  /usr/local/bin/appstack → ${CURRENT}/appstack"
+else
+  echo "  ⚠ /usr/local/bin недоступен для записи, симлинк не создан"
+  echo "    ln -sfn ${CURRENT}/appstack /usr/local/bin/appstack"
+fi
+echo
+echo "проверка:"
+"${CURRENT}/appstack" version || true
+echo
+echo "дальше: appstack doctor"

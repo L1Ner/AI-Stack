@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# appstack — точка входа.
+set -Eeuo pipefail
+
+APPSTACK_VERSION="0.1.0-dev"
+
+# Разрешаем симлинк: /usr/local/bin/appstack → /opt/appstack/appstack.
+# Без этого APPSTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
+appstack_resolve_self() {
+  local src="${BASH_SOURCE[0]}" dir
+  while [[ -L "$src" ]]; do
+    dir=$(cd -P "$(dirname "$src")" && pwd)
+    src=$(readlink "$src")
+    [[ "$src" == /* ]] || src="${dir}/${src}"
+  done
+  cd -P "$(dirname "$src")" && pwd
+}
+APPSTACK_ROOT="$(appstack_resolve_self)"
+if [[ -f "${APPSTACK_ROOT}/VERSION" ]]; then
+  APPSTACK_VERSION=$(head -n1 "${APPSTACK_ROOT}/VERSION" 2>/dev/null || true)
+  [[ -n "$APPSTACK_VERSION" ]] || APPSTACK_VERSION="0.0.0-unknown"
+fi
+
+JSON_MODE=0
+GROUP_FILTER=""
+DOCTOR_NOTIFY=0
+
+# shellcheck source=lib/core.sh
+source "${APPSTACK_ROOT}/lib/core.sh"
+# shellcheck source=lib/doctor.sh
+source "${APPSTACK_ROOT}/lib/doctor.sh"
+# shellcheck source=lib/self.sh
+source "${APPSTACK_ROOT}/lib/self.sh"
+
+usage() {
+  cat <<'USAGE'
+appstack — обслуживание личного application-сервера
+
+Использование:
+  appstack <команда> [опции]
+
+Команды:
+  doctor                 диагностика сервера
+  self bundle [FILE]     собрать standalone-скрипт
+  self verify [DIR]      проверить контрольные суммы и подпись
+  self manifest [DIR]    пересобрать MANIFEST.sha256
+  self update [--url U]  скачать, проверить, установить
+  self rollback          вернуться на предыдущий релиз
+  self list              список установленных релизов
+  doctor --fix <what>    безопасное исправление (timesync)
+  doctor --group <name>  только одна группа
+  doctor --json          машиночитаемый вывод
+  doctor --notify        отправить итог в Telegram
+  version                версия
+  help                   эта справка
+
+Группы doctor:
+  HOST, EDGE, VPN, CORE, MODELS, MEMORY, MCP, DATA
+
+Коды возврата:
+  0 — всё в порядке
+  1 — есть ошибки
+  2 — только предупреждения
+USAGE
+}
+
+require_root() {
+  [[ "$(id -u)" -eq 0 ]] || { echo "нужен root" >&2; exit 1; }
+}
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  doctor)
+    doctor_run "$@"
+    exit $?
+    ;;
+  self)
+    self_dispatch "$@"
+    exit $?
+    ;;
+  version|--version|-V)
+    echo "appstack ${APPSTACK_VERSION}"
+    exit 0
+    ;;
+  help|--help|-h)
+    usage
+    exit 0
+    ;;
+  "")
+    usage
+    exit 0
+    ;;
+  *)
+    echo "Неизвестная команда: ${cmd}" >&2
+    echo "Справка: appstack help" >&2
+    exit 1
+    ;;
+esac

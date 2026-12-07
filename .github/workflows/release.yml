@@ -1,0 +1,88 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: 'Подписать релиз (нужен секрет MINISIGN_SECRET_KEY)'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить minisign
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq minisign
+
+      - name: Версия
+        id: ver
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          if [ -z "$V" ] || [ "$V" = "$GITHUB_REF_NAME" ]; then
+            V="0.0.0-$(date +%Y%m%d)-${GITHUB_SHA::7}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Подготовить ключ подписи
+        id: key
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          if [ -n "${MINISIGN_SECRET_KEY:-}" ]; then
+            printf '%s' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/appstack.key"
+            chmod 600 "$RUNNER_TEMP/appstack.key"
+            echo "path=$RUNNER_TEMP/appstack.key" >> "$GITHUB_OUTPUT"
+            echo "signed=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=0" >> "$GITHUB_OUTPUT"
+            echo "::warning::MINISIGN_SECRET_KEY не задан — релиз будет без подписи"
+          fi
+
+      - name: Сборка и подпись
+        id: build
+        run: |
+          KEY_ARGS=""
+          if [ "${{ steps.key.outputs.signed }}" = "1" ]; then
+            KEY_ARGS="--key ${{ steps.key.outputs.path }}"
+          fi
+          bash scripts/release.sh "${{ steps.ver.outputs.version }}" $KEY_ARGS
+          echo "sha=$(cut -d' ' -f1 dist/SHA256SUMS)" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke-тест собранного
+        run: |
+          mkdir -p /tmp/x && tar -xzf dist/appstack.tar.gz -C /tmp/x
+          bash -n /tmp/x/appstack/appstack
+          /tmp/x/appstack/appstack version
+
+      - name: Публикация релиза
+        uses: softprops/action-gh-release@v2
+        with:
+          name: v${{ steps.ver.outputs.version }}
+          draft: false
+          prerelease: ${{ contains(steps.ver.outputs.version, '-') }}
+          files: |
+            dist/appstack.tar.gz
+            dist/SHA256SUMS
+            dist/SHA256SUMS.minisig
+          fail_on_unmatched_files: false
+          body: |
+            ## appstack ${{ steps.ver.outputs.version }}
+
+            Установка:
+
+            ```bash
+            bash <(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh) \
+              --url https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}
+            ```
+
+            SHA-256: `${{ steps.build.outputs.sha }}`

@@ -24,11 +24,11 @@ plain_choose() { local t="$1"; shift; local -a it=("$@"); local i a
 # --- ЭТАП A: подготовка (единый экран, без перерисовки) ---------------------
 stage_prep() {
   local -a results=()
-  local step=0 total=7
+  local step=0 total=8
 
   if have_gum; then
     gum style --border rounded --padding "0 2" --foreground 212 --margin "0 1" \
-      "Application Stack" "Подготовка · 7 проверок"
+      "Application Stack" "Подготовка · 8 проверок"
     gum style --foreground 240 "$(printf '━%.0s' $(seq 1 52))"
   else
     printf '\n=== Application Stack · подготовка ===\n'
@@ -78,6 +78,16 @@ stage_prep() {
   check "сеть до GitHub"
   if curl -sS -o /dev/null --max-time 5 https://github.com 2>/dev/null; then done_line "✓ github.com"; else done_line "⚠ github недоступен"; fi
 
+  check "страна сервера"
+  local country
+  country=$(curl -sS --max-time 6 https://ipinfo.io/country 2>/dev/null | tr -d '\n' || true)
+  [[ -n "$country" ]] || country="?"
+  case "$country" in
+    RU) done_line "✓ страна: RU (конфигурация для России)" ;;
+    \?) done_line "⚠ страна: не определена" ;;
+    *)  done_line "✓ страна: $country (международная конфигурация)" ;;
+  esac
+
   check "gum"
   if command -v gum >/dev/null 2>&1; then done_line "✓ gum $(gum --version 2>/dev/null | awk '{print $3}')"; else done_line "⚠ gum нет — текстовый режим"; fi
 
@@ -87,9 +97,7 @@ stage_prep() {
   printf '\n'
   if have_gum; then
     gum style --foreground 240 "$(printf '━%.0s' $(seq 1 52))"
-    gum confirm "Перейти к настройке?" || exit 0
-  else
-    read -r -p "Перейти к настройке? [y/N] " a || true; [[ "${a:-n}" == "y" ]] || exit 0
+    gum style --foreground 245 "Сервер проверен. Выберите, что установить."
   fi
 }
 

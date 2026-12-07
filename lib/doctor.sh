@@ -122,6 +122,23 @@ doctor_edge() {
     rep skip EDGE "Caddy не установлен"
   fi
 
+  # SSH: вход по паролю при наличии ключей — лишняя поверхность атаки.
+  if [[ -f /etc/ssh/sshd_config ]]; then
+    local pwa keys
+    pwa=$( { awk 'tolower($1)=="passwordauthentication"{print tolower($2); exit}' /etc/ssh/sshd_config 2>/dev/null || true; } )
+    [[ -n "$pwa" ]] || pwa="yes"
+    keys=$( { cat /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys 2>/dev/null || true; } | grep -c '^ssh-' || true)
+    if [[ "$pwa" == "yes" && "${keys:-0}" -gt 0 ]]; then
+      rep warn HOST "вход по паролю включён, хотя ключей ${keys} — можно отключить" \
+        "PasswordAuthentication no в /etc/ssh/sshd_config.d/"
+    elif [[ "$pwa" == "yes" && "${keys:-0}" -eq 0 ]]; then
+      rep warn HOST "вход по паролю включён и SSH-ключей нет" \
+        "сначала добавь ключ, потом отключай пароль"
+    else
+      rep ok HOST "SSH: только по ключам"
+    fi
+  fi
+
   # WPP 3.x (reserve_hysteria_port) требует, чтобы файл начинался с "{":
   # re.match(r"\s*\{") не пропускает комментарии.
   if [[ -f "$CADDYFILE" ]]; then

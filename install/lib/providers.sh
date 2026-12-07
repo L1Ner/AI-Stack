@@ -105,3 +105,52 @@ providers_verify_roles() {
   done
   (( bad == 0 ))
 }
+
+# providers_choose_role <id> <role> [key]
+# Печатает выбранную модель. С фильтром по типу роли.
+# Если передан ключ — добавляет пункт «показать весь живой каталог».
+providers_choose_role() {
+  local id="$1" role="$2" key="${3:-}" kind model i n
+  case "$role" in
+    chat|utility) kind="chat" ;;
+    vision)       kind="vision" ;;
+    embedding)    kind="embedding" ;;
+    rerank)       kind="rerank" ;;
+    *)            kind="chat" ;;
+  esac
+  local -a items=()
+  while IFS= read -r m; do [[ -n "$m" ]] && items+=("$m"); done < <(providers_recommended_by_kind "$id" "$kind")
+  (( ${#items[@]} > 0 )) || while IFS= read -r m; do [[ -n "$m" ]] && items+=("$m"); done < <(providers_recommended "$id")
+
+  printf '\nРоль %s — рекомендованные (%s):\n' "$role" "$kind" >&2
+  n=${#items[@]}
+  for ((i=0; i<n; i++)); do printf '  %2d) %s\n' "$((i+1))" "${items[$i]}" >&2; done
+  if [[ -n "$key" ]]; then
+    printf '  %2d) показать весь живой каталог\n' "$((n+1))" >&2
+  fi
+  local default; default=$(providers_role "$id" "$role")
+  [[ -n "$default" ]] && printf 'Enter — оставить %s\n' "$default" >&2
+
+  local ans
+  read -r -p "Выбор: " ans || true
+  if [[ -z "$ans" ]]; then printf '%s' "$default"; return 0; fi
+  if [[ -n "$key" && "$ans" == "$((n+1))" ]]; then
+    printf '\nЖивой каталог:\n' >&2
+    local -a live=()
+    while IFS= read -r m; do [[ -n "$m" ]] && live+=("$m"); done < <(providers_catalog_live "$id" "$key")
+    n=${#live[@]}
+    for ((i=0; i<n; i++)); do printf '  %3d) %s\n' "$((i+1))" "${live[$i]}" >&2; done
+    read -r -p "Номер модели: " ans || true
+    [[ "$ans" =~ ^[0-9]+$ ]] && (( ans >= 1 && ans <= n )) && printf '%s' "${live[$((ans-1))]}"
+    return 0
+  fi
+  if [[ "$ans" =~ ^[0-9]+$ ]] && (( ans >= 1 && ans <= n )); then
+    printf '%s' "${items[$((ans-1))]}"; return 0
+  fi
+  printf '%s' "$ans"
+}
+
+# Фрагмент compat для объявления модели: учёт токенов в стриме.
+providers_compat_json() {
+  printf '%s' '{"supportsUsageInStreaming":true}'
+}

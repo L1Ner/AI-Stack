@@ -58,7 +58,7 @@ collect_state() {
   ram=$(awk '/MemTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   avail=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   swap=$(awk '/SwapTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
-  local swaptxt="${C_RED}swap нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}swap ${swap}МБ${C_R}"
+  local swaptxt="${C_RED}SWAP нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}SWAP ${swap}МБ${C_R}"
   # Диск: свободно/занято + тип носителя
   local dfree dpct rota dtype
   read -r dfree dpct <<<"$(df -Ph / 2>/dev/null | awk 'NR==2{print $4, $5}')"
@@ -99,7 +99,7 @@ draw_state() {
 }
 
 draw_tree() {
-  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-STATUS_H-1)) r i
+  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
   put $top 1 "${C_CYN}┌─ ЧТО УСТАНОВИТЬ ${C_R}"; hline $top $((cols-20)) 20; put $top $cols "${C_CYN}┐${C_R}"
   for ((r=top+1; r<bottom; r++)); do
     i=$((r-top-1)); local t=""

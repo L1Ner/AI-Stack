@@ -19,8 +19,7 @@ tree=(
  "I|Web Panel Proxy|1|wpp"
  "G|AI-сервисы|0|ai"
  "I|OpenClaw|1|openclaw"
- "R|Рабочий стол: браузер|2|desk|1"
- "R|Рабочий стол: GhostDesk|2|desk|0"
+ "H|Рабочий стол|2|desk|0"
  "I|Провайдеры и модели|2|models"
  "I|Память|2|memory"
  "I|Веб-поиск|2|search"
@@ -35,8 +34,8 @@ tree=(
  "G|Резервное копирование|0|backup"
  "I|S3 + restic|1|s3"
 )
-sel=(1 1 1 1 1 0 1 0 0 1 0 0 1 1 0 0 0 1 1)
-collapsed=(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
+sel=(1 1 1 1 1 0 1 0 0 1 0 0 1 1 0 0 0 1)
+collapsed=(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
 cur=1
 STATUS=""
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
@@ -110,6 +109,15 @@ draw_tree() {
       if [[ "$kind" == "G" ]]; then
         local arrow="▾"; (( ${collapsed[$i]} )) && arrow="▸"
         t="${C_MAG}${C_B}${indent}${arrow} ${label}${C_R}"
+      elif [[ "$kind" == "H" ]]; then
+        local -a hopt=("Браузер" "GhostDesk" "Android (позже)")
+        local hi chosen="${sel[$i]}" htxt=""
+        for ((hi=0; hi<${#hopt[@]}; hi++)); do
+          if (( hi == chosen )); then htxt+="${C_GRN}(•)${C_R} ${hopt[$hi]}   "
+          else htxt+="${C_D}( )${C_R} ${hopt[$hi]}   "; fi
+        done
+        local hptr="${indent}  "; (( i == cur )) && hptr="${C_CYN}${indent}> ${C_R}"
+        t="${hptr}${label}: ${htxt}"
       elif [[ "$kind" == "R" ]]; then
         local rmark="${C_D}( )${C_R}"; (( ${sel[$i]} )) && rmark="${C_GRN}(•)${C_R}"
         local rptr="${indent}  "; (( i == cur )) && rptr="${C_CYN}${indent}> ${C_R}"
@@ -173,12 +181,26 @@ while :; do
            case "$e" in
              "[A") ((cur>0)) && cur=$((cur-1)) ;;
              "[B") ((cur<${#tree[@]}-1)) && cur=$((cur+1)) ;;
-             "[C") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "G" ]] && collapsed[$cur]=0 ;;
-             "[D") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"; [[ "$kind" == "G" ]] && collapsed[$cur]=1 ;;
+             "[C") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"
+                    [[ "$kind" == "G" ]] && collapsed[$cur]=0
+                    [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 1) % 3 )) ;;
+             "[D") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"
+                    [[ "$kind" == "G" ]] && collapsed[$cur]=1
+                    [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 2) % 3 )) ;;
            esac ;;
     " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
          if [[ "$kind" == "I" ]]; then sel[$cur]=$(( 1 - ${sel[$cur]} ))
-         elif [[ "$kind" == "R" ]]; then
+         elif [[ "$kind" == "H" ]]; then sel[$cur]=$(( (${sel[$cur]} + 1) % 3 ))
+         elif [[ "$kind" == "H" ]]; then
+        local -a hopt=("Браузер" "GhostDesk" "Android (позже)")
+        local hi chosen="${sel[$i]}" htxt=""
+        for ((hi=0; hi<${#hopt[@]}; hi++)); do
+          if (( hi == chosen )); then htxt+="${C_GRN}(•)${C_R} ${hopt[$hi]}   "
+          else htxt+="${C_D}( )${C_R} ${hopt[$hi]}   "; fi
+        done
+        local hptr="${indent}  "; (( i == cur )) && hptr="${C_CYN}${indent}> ${C_R}"
+        t="${hptr}${label}: ${htxt}"
+      elif [[ "$kind" == "R" ]]; then
            local j; for ((j=0;j<${#tree[@]};j++)); do
              IFS='|' read -r k2 _ _ g2 _ <<<"${tree[$j]}"
              [[ "$k2" == "R" && "$g2" == "$gkey" ]] && sel[$j]=0

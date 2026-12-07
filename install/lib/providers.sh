@@ -83,13 +83,47 @@ providers_catalog_live() {
   local rc=$?; rm -f "$tmp"; return $rc
 }
 
-# Проверка, что модель существует у провайдера.
-# 0 — есть, 1 — нет/каталог недоступен.
-providers_verify_model() {
-  local id="$1" model="$2" key="${3:-}" have
-  have=$(providers_catalog_live "$id" "$key" 2>/dev/null) || return 1
-  printf '%s\n' "$have" | grep -qxF "$model"
+# Проверка «по существу», с учётом роли модели.
+# GET /v1/models содержит только чат-модели: эмбеддинги и реранкеры в нём
+# отсутствуют, поэтому их проверяем реальным запросом.
+# providers_probe_model <id> <model> <key> <role>
+providers_probe_model() {
+  local id="$1" model="$2" key="${3:-}" role="${4:-chat}" base url code tmp
+  base=$(providers_base_url "$id")
+  [[ -n "$base" ]] || return 1
+  base="${base%/}"
+
+  case "$role" in
+    embedding)
+      tmp=$(mktemp)
+      code=$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 30 \
+        -H "Authorization: Bearer ${key}" -H 'Content-Type: application/json' \
+        -d "$(jq -n --arg m "$model" '{model:$m, input:"ping"}')" \
+        "${base}/embeddings" 2>/dev/null || echo 000)
+      local n=0
+      [[ "$code" == "200" ]] && n=$(jq -r '(.data[0].embedding // []) | length' "$tmp" 2>/dev/null || echo 0)
+      rm -f "$tmp"
+      (( n > 0 ))
+      ;;
+    rerank)
+      tmp=$(mktemp)
+      code=$(curl -sS -o "$tmp" -w '%{http_code}' --max-time 30 \
+        -H "Authorization: Bearer ${key}" -H 'Content-Type: application/json' \
+        -d "$(jq -n --arg m "$model" '{model:$m, query:"ping", documents:["a","b"]}')" \
+        "${base}/rerank" 2>/dev/null || echo 000)
+      rm -f "$tmp"
+      [[ "$code" == "200" ]]
+      ;;
+    *)
+      local have
+      have=$(providers_catalog_live "$id" "$key" 2>/dev/null) || return 1
+      printf '%s\n' "$have" | grep -qxF "$model"
+      ;;
+  esac
 }
+
+# Совместимость: проверка без роли — как chat.
+providers_verify_model() { providers_probe_model "$1" "$2" "${3:-}" chat; }
 
 # Проверка выбранных ролей: каждая модель должна быть в каталоге.
 providers_verify_roles() {
@@ -181,7 +215,7 @@ build_models_from_registry() {
   printf 'Проверяю модели живым каталогом…\n' >&2
   local bad=0
   for m in "${uniq[@]}"; do
-    if providers_verify_model "$id" "$m" "$key"; then
+    if providers_probe_model "$id" "$m" "$key" "$role_of_model"; then
       printf '  ✓ %s\n' "$m" >&2
     else
       printf '  ✗ %s — нет в каталоге провайдера\n' "$m" >&2

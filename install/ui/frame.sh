@@ -10,7 +10,7 @@ STATE_H=5; STATUS_H=1; LOG_H=6
 
 C_R=$'\e[0m'; C_B=$'\e[1m'; C_D=$'\e[2m'
 C_GRN=$'\e[32m'; C_YEL=$'\e[33m'; C_RED=$'\e[31m'; C_CYN=$'\e[36m'; C_MAG=$'\e[35m'
-C_BG=$'\e[48;5;236m'; C_W=$'\e[97m'
+C_BG=$'\e[48;5;236m'; C_REV=$'\e[7m'; C_W=$'\e[97m'
 
 # дерево: G|заголовок | I|метка | D|глубина | K|ключ
 # группы сворачиваются стрелкой вправо
@@ -29,7 +29,7 @@ tree=(
  "G|Другие сервисы|0|other"
  "R|Edge: Caddy|1|edge|1"
  "R|Edge: Nginx|1|edge|0"
- "I|N8N|1|n8n"
+ "I|N8N  [docker]|1|n8n"
  "I|Telegram Web Proxy|1|tgproxy"
  "G|Резервное копирование|0|backup"
  "I|S3 + restic|1|s3"
@@ -58,7 +58,7 @@ collect_state() {
   ram=$(awk '/MemTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   avail=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   swap=$(awk '/SwapTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
-  local swaptxt="${C_RED}нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}есть${C_R}"
+  local swaptxt="${C_RED}swap нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}swap ${swap}МБ${C_R}"
   # Диск: свободно/занято + тип носителя
   local dfree dpct rota dtype
   read -r dfree dpct <<<"$(df -Ph / 2>/dev/null | awk 'NR==2{print $4, $5}')"
@@ -67,9 +67,9 @@ collect_state() {
   dline="Диск / ${dfree} своб (${dpct}) · ${dtype}"
   # Порт 443 — единственный, который важен
   if ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ':443$'; then
-    port443="${C_YEL}443 занят${C_R}"
+    port443="${C_YEL}:443 занят${C_R}"
   else
-    port443="${C_GRN}443 своб${C_R}"
+    port443="${C_GRN}:443 своб${C_R}"
   fi
   # TUN/TAP
   if [[ -c /dev/net/tun ]] && { : <>/dev/net/tun; } 2>/dev/null; then tun="${C_GRN}туннели${C_R}"; else tun="${C_RED}туннели нет${C_R}"; fi
@@ -84,7 +84,7 @@ collect_state() {
   arch=$(uname -m)
   arm=""; [[ "$arch" != "x86_64" ]] && arm="  ${C_RED}✗ WPP${C_R} (только x86_64)"
 
-  STATE_LINES+=("  ${C_GRN}✓${C_R} ⚙ ${cpu} · ◉${cores}C · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · swap ${swap}МБ ${swaptxt}")
+  STATE_LINES+=("  ${C_GRN}✓${C_R} ⚙ ${cpu} · ◉${cores} · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · ${swaptxt}")
   STATE_LINES+=("  ${C_GRN}✓${C_R} ${dline}    ${port443}    ${insttxt}    ${tun}${arm}")
 }
 
@@ -128,7 +128,11 @@ draw_tree() {
         t="${ptr}${mark} ${label}"
       fi
     fi
-    put $r 1 "${C_CYN}│${C_R}"; put $r 2 "$(printf '%-*s' $((cols-3)) "$t")"; put $r $cols "${C_CYN}│${C_R}"
+    if (( i == cur )); then
+      put $r 1 "${C_CYN}│${C_R}"; put $r 2 "${C_REV}$(printf '%-*s' $((cols-3)) "$t")${C_R}"; put $r $cols "${C_CYN}│${C_R}"
+    else
+      put $r 1 "${C_CYN}│${C_R}"; put $r 2 "$(printf '%-*s' $((cols-3)) "$t")"; put $r $cols "${C_CYN}│${C_R}"
+    fi
   done
   put $bottom 1 "${C_CYN}└${C_R}"; hline $bottom $((cols-2)) 2; put $bottom $cols "${C_CYN}┘${C_R}"
 }

@@ -58,7 +58,7 @@ collect_state() {
     port443="${C_GRN}443 своб${C_R}"
   fi
   # TUN/TAP
-  if [[ -c /dev/net/tun ]] && { : <>/dev/net/tun; } 2>/dev/null; then tun="${C_GRN}VPN-модуль${C_R}"; else tun="${C_RED}VPN-модуль нет${C_R}"; fi
+  if [[ -c /dev/net/tun ]] && { : <>/dev/net/tun; } 2>/dev/null; then tun="${C_GRN}туннели${C_R}"; else tun="${C_RED}туннели нет${C_R}"; fi
   # Чистый сервер
   inst=""
   [[ -d /opt/openclaw ]] && inst+="openclaw "
@@ -70,7 +70,7 @@ collect_state() {
   arch=$(uname -m)
   arm=""; [[ "$arch" != "x86_64" ]] && arm="  ${C_RED}✗ WPP${C_R} (только x86_64)"
 
-  STATE_LINES+=("  ${C_GRN}✓${C_R} ${cpu} · ${cores}C · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · swap ${swap}МБ ${swaptxt}")
+  STATE_LINES+=("  ${C_GRN}✓${C_R} ⚙ ${cpu} · ◉${cores}C · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · swap ${swap}МБ ${swaptxt}")
   STATE_LINES+=("  ${C_GRN}✓${C_R} ${dline}    ${port443}    ${insttxt}    ${tun}${arm}")
 }
 

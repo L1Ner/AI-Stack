@@ -10,7 +10,7 @@ STATE_H=6; STATUS_H=1; LOG_H=6
 
 C_R=$'\e[0m'; C_B=$'\e[1m'; C_D=$'\e[2m'
 C_GRN=$'\e[32m'; C_YEL=$'\e[33m'; C_RED=$'\e[31m'; C_CYN=$'\e[36m'; C_MAG=$'\e[35m'
-C_BG=$'\e[44m'; C_W=$'\e[97m'
+C_BG=$'\e[48;5;236m'; C_W=$'\e[97m'
 
 # дерево: 1 = группа, 2 = пункт, префикс отображения
 tree=(
@@ -66,7 +66,9 @@ draw_tree() {
 
 draw_status() {
   local r=$((rows-LOG_H))
-  put $r 1 "${C_BG}${C_W}$(pad "$cols" "${STATUS:- ↑/↓ выбор · пробел отметить · Enter установить}")${C_R}"
+  # без цветной плашки: тонкая линия-разделитель + акцентный текст
+  put $r 1 "${C_CYN}$(pad "$cols" "─")${C_R}"
+  put $r 1 "${C_B}${C_CYN} ▶ ${C_R}${STATUS:-↑/↓ выбор · пробел отметить · Enter установить}${C_R}"
 }
 
 draw_logs() {

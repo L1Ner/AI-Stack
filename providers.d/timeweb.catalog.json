@@ -1,0 +1,527 @@
+{
+ "provider": "timeweb",
+ "capturedAt": "2026-12-07",
+ "source": "openclaw config (польский сервер)",
+ "models": [
+  {
+   "id": "openai/gpt-5.1",
+   "name": "openai/gpt-5.1"
+  },
+  {
+   "id": "dashscope/qwen3.8-max",
+   "name": "dashscope/qwen3.8-max"
+  },
+  {
+   "id": "yandex/yandexgpt-pro-5.1",
+   "name": "yandex/yandexgpt-pro-5.1"
+  },
+  {
+   "id": "moonshot/kimi-k2.7-code",
+   "name": "moonshot/kimi-k2.7-code"
+  },
+  {
+   "id": "anthropic/claude-opus-5-5",
+   "name": "anthropic/claude-opus-5-5"
+  },
+  {
+   "id": "timeweb/kimi-k2.6",
+   "name": "timeweb/kimi-k2.6"
+  },
+  {
+   "id": "yandex/yandexgpt-lite",
+   "name": "yandex/yandexgpt-lite"
+  },
+  {
+   "id": "openai/gpt-5.4",
+   "name": "openai/gpt-5.4"
+  },
+  {
+   "id": "openai/text-embedding-3-small",
+   "name": "openai/text-embedding-3-small"
+  },
+  {
+   "id": "openai/gpt-5.2",
+   "name": "openai/gpt-5.2"
+  },
+  {
+   "id": "dashscope/qwen3.5-plus",
+   "name": "dashscope/qwen3.5-plus"
+  },
+  {
+   "id": "anthropic/claude-sonnet-5",
+   "name": "anthropic/claude-sonnet-5"
+  },
+  {
+   "id": "timeweb/gpt-oss-120b",
+   "name": "timeweb/gpt-oss-120b"
+  },
+  {
+   "id": "deepseek/deepseek-v4-pro",
+   "name": "deepseek/deepseek-v4-pro"
+  },
+  {
+   "id": "xai/grok-4.6",
+   "name": "xai/grok-4.6"
+  },
+  {
+   "id": "zai/glm-5.4",
+   "name": "zai/glm-5.4"
+  },
+  {
+   "id": "openai/gpt-6.1-sol",
+   "name": "openai/gpt-6.1-sol"
+  },
+  {
+   "id": "timeweb/whisper-large-v3",
+   "name": "timeweb/whisper-large-v3"
+  },
+  {
+   "id": "openai/gpt-5.4-nano",
+   "name": "openai/gpt-5.4-nano"
+  },
+  {
+   "id": "timeweb/bge-multilingual-gemma2",
+   "name": "timeweb/bge-multilingual-gemma2"
+  },
+  {
+   "id": "anthropic/claude-fable-5",
+   "name": "anthropic/claude-fable-5"
+  },
+  {
+   "id": "dashscope/text-embedding-v4",
+   "name": "dashscope/text-embedding-v4"
+  },
+  {
+   "id": "timeweb/qwen3-asr-1.7b",
+   "name": "timeweb/qwen3-asr-1.7b"
+  },
+  {
+   "id": "gemini/gemini-embedding-2",
+   "name": "gemini/gemini-embedding-2"
+  },
+  {
+   "id": "timeweb/bge-m3",
+   "name": "timeweb/bge-m3"
+  },
+  {
+   "id": "zai/glm-5.3",
+   "name": "zai/glm-5.3"
+  },
+  {
+   "id": "black_forest_labs/flux-2-max",
+   "name": "black_forest_labs/flux-2-max"
+  },
+  {
+   "id": "timeweb/gigaam-v3",
+   "name": "timeweb/gigaam-v3"
+  },
+  {
+   "id": "anthropic/claude-fable-5-1",
+   "name": "anthropic/claude-fable-5-1"
+  },
+  {
+   "id": "anthropic/claude-opus-5",
+   "name": "anthropic/claude-opus-5"
+  },
+  {
+   "id": "openai/text-embedding-3-large",
+   "name": "openai/text-embedding-3-large"
+  },
+  {
+   "id": "anthropic/claude-haiku-4-5",
+   "name": "anthropic/claude-haiku-4-5"
+  },
+  {
+   "id": "timeweb/qwen3-tts-1.7b-custom-voice",
+   "name": "timeweb/qwen3-tts-1.7b-custom-voice"
+  },
+  {
+   "id": "gemini/gemini-3.7-flash",
+   "name": "gemini/gemini-3.7-flash"
+  },
+  {
+   "id": "anthropic/claude-opus-4-6",
+   "name": "anthropic/claude-opus-4-6"
+  },
+  {
+   "id": "zai/glm-5.2",
+   "name": "zai/glm-5.2"
+  },
+  {
+   "id": "anthropic/claude-haiku-5-5",
+   "name": "anthropic/claude-haiku-5-5"
+  },
+  {
+   "id": "dashscope/qwen3.7-plus",
+   "name": "dashscope/qwen3.7-plus"
+  },
+  {
+   "id": "timeweb/bge-reranker-v2-m3",
+   "name": "timeweb/bge-reranker-v2-m3"
+  },
+  {
+   "id": "openai/gpt-image-2",
+   "name": "openai/gpt-image-2"
+  },
+  {
+   "id": "minimax/h3_max",
+   "name": "minimax/h3_max"
+  },
+  {
+   "id": "dashscope/qwen3.6-flash",
+   "name": "dashscope/qwen3.6-flash"
+  },
+  {
+   "id": "yandex/text-embeddings-v2-doc",
+   "name": "yandex/text-embeddings-v2-doc"
+  },
+  {
+   "id": "dashscope/qwen3.6-plus",
+   "name": "dashscope/qwen3.6-plus"
+  },
+  {
+   "id": "timeweb/bge-reranker-v2-gemma",
+   "name": "timeweb/bge-reranker-v2-gemma"
+  },
+  {
+   "id": "minimax/hailuo3",
+   "name": "minimax/hailuo3"
+  },
+  {
+   "id": "xai/grok-4.5",
+   "name": "xai/grok-4.5"
+  },
+  {
+   "id": "openai/gpt-4o-mini-transcribe",
+   "name": "openai/gpt-4o-mini-transcribe"
+  },
+  {
+   "id": "kling_ai/klingO3_pro",
+   "name": "kling_ai/klingO3_pro"
+  },
+  {
+   "id": "kling_ai/kling2.5_turbo_pro",
+   "name": "kling_ai/kling2.5_turbo_pro"
+  },
+  {
+   "id": "yandex/text-embeddings-v2-query",
+   "name": "yandex/text-embeddings-v2-query"
+  },
+  {
+   "id": "kling_ai/kling3.0_4k",
+   "name": "kling_ai/kling3.0_4k"
+  },
+  {
+   "id": "kling_ai/kling3.0_pro",
+   "name": "kling_ai/kling3.0_pro"
+  },
+  {
+   "id": "kling_ai/kling3.0_standard",
+   "name": "kling_ai/kling3.0_standard"
+  },
+  {
+   "id": "kling_ai/klingO3_4k",
+   "name": "kling_ai/klingO3_4k"
+  },
+  {
+   "id": "kling_ai/klingO3_standard",
+   "name": "kling_ai/klingO3_standard"
+  },
+  {
+   "id": "dashscope/qwen3.8-flash",
+   "name": "dashscope/qwen3.8-flash"
+  },
+  {
+   "id": "gemini/text-embedding-005",
+   "name": "gemini/text-embedding-005"
+  },
+  {
+   "id": "moonshot/kimi-k3",
+   "name": "moonshot/kimi-k3"
+  },
+  {
+   "id": "gemini/gemini-3.5-flash-lite",
+   "name": "gemini/gemini-3.5-flash-lite"
+  },
+  {
+   "id": "anthropic/claude-opus-4-7",
+   "name": "anthropic/claude-opus-4-7"
+  },
+  {
+   "id": "openai/gpt-5.4-mini",
+   "name": "openai/gpt-5.4-mini"
+  },
+  {
+   "id": "bytedance/seedance2",
+   "name": "bytedance/seedance2"
+  },
+  {
+   "id": "bytedance/seedream5_lite",
+   "name": "bytedance/seedream5_lite"
+  },
+  {
+   "id": "anthropic/claude-sonnet-4-6",
+   "name": "anthropic/claude-sonnet-4-6"
+  },
+  {
+   "id": "dashscope/qwen3.5-flash",
+   "name": "dashscope/qwen3.5-flash"
+  },
+  {
+   "id": "dashscope/qwen3.7-max",
+   "name": "dashscope/qwen3.7-max"
+  },
+  {
+   "id": "zai/glm-4.7",
+   "name": "zai/glm-4.7"
+  },
+  {
+   "id": "anthropic/claude-opus-4-8",
+   "name": "anthropic/claude-opus-4-8"
+  },
+  {
+   "id": "anthropic/claude-sonnet-5-5",
+   "name": "anthropic/claude-sonnet-5-5"
+  },
+  {
+   "id": "bytedance/seedance2_5",
+   "name": "bytedance/seedance2_5"
+  },
+  {
+   "id": "bytedance/seedance2_fast",
+   "name": "bytedance/seedance2_fast"
+  },
+  {
+   "id": "bytedance/seedance2_mini",
+   "name": "bytedance/seedance2_mini"
+  },
+  {
+   "id": "bytedance/seedream5_pro",
+   "name": "bytedance/seedream5_pro"
+  },
+  {
+   "id": "google/veo3.1",
+   "name": "google/veo3.1"
+  },
+  {
+   "id": "google/veo3.1_fast",
+   "name": "google/veo3.1_fast"
+  },
+  {
+   "id": "xiaomi/mimo-v2.6-pro",
+   "name": "xiaomi/mimo-v2.6-pro"
+  },
+  {
+   "id": "gemini/gemini-3.1-flash-lite",
+   "name": "gemini/gemini-3.1-flash-lite"
+  },
+  {
+   "id": "gemini/gemini-3.5-flash",
+   "name": "gemini/gemini-3.5-flash"
+  },
+  {
+   "id": "moonshot/kimi-k3.1-pro",
+   "name": "moonshot/kimi-k3.1-pro"
+  },
+  {
+   "id": "openai/gpt-4.1",
+   "name": "openai/gpt-4.1"
+  },
+  {
+   "id": "alibaba/wan3",
+   "name": "alibaba/wan3"
+  },
+  {
+   "id": "openai/gpt-5.6-sol",
+   "name": "openai/gpt-5.6-sol"
+  },
+  {
+   "id": "alibaba/wan3_prime",
+   "name": "alibaba/wan3_prime"
+  },
+  {
+   "id": "gemini/gemini-4-argon",
+   "name": "gemini/gemini-4-argon"
+  },
+  {
+   "id": "moonshot/kimi-k2.6",
+   "name": "moonshot/kimi-k2.6"
+  },
+  {
+   "id": "xiaomi/mimo-v2.6-flash",
+   "name": "xiaomi/mimo-v2.6-flash"
+  },
+  {
+   "id": "gemini/gemini-3.1-pro-preview",
+   "name": "gemini/gemini-3.1-pro-preview"
+  },
+  {
+   "id": "gemini/gemini-nano-banana-2.1",
+   "name": "gemini/gemini-nano-banana-2.1"
+  },
+  {
+   "id": "xai/grok-4.3",
+   "name": "xai/grok-4.3"
+  },
+  {
+   "id": "xiaomi/mimo-v2.6-pro-ultraspeed",
+   "name": "xiaomi/mimo-v2.6-pro-ultraspeed"
+  },
+  {
+   "id": "gemini/gemini-3.8-flash",
+   "name": "gemini/gemini-3.8-flash"
+  },
+  {
+   "id": "yandex/aliceai-llm-latest",
+   "name": "yandex/aliceai-llm-latest"
+  },
+  {
+   "id": "zai/glm-4.7-flashx",
+   "name": "zai/glm-4.7-flashx"
+  },
+  {
+   "id": "black_forest_labs/flux-2-klein-9b",
+   "name": "black_forest_labs/flux-2-klein-9b"
+  },
+  {
+   "id": "black_forest_labs/flux-2-pro",
+   "name": "black_forest_labs/flux-2-pro"
+  },
+  {
+   "id": "zai/glm-5.3-flash",
+   "name": "zai/glm-5.3-flash"
+  },
+  {
+   "id": "openai/gpt-image-2.5-flare",
+   "name": "openai/gpt-image-2.5-flare"
+  },
+  {
+   "id": "openai/gpt-image-2.5-sunburst",
+   "name": "openai/gpt-image-2.5-sunburst"
+  },
+  {
+   "id": "gemini/gemini-3-pro-image",
+   "name": "gemini/gemini-3-pro-image"
+  },
+  {
+   "id": "openai/gpt-6-luna",
+   "name": "openai/gpt-6-luna"
+  },
+  {
+   "id": "deepseek/deepseek-flash",
+   "name": "deepseek/deepseek-flash"
+  },
+  {
+   "id": "openai/gpt-5.6-terra",
+   "name": "openai/gpt-5.6-terra"
+  },
+  {
+   "id": "openai/gpt-5.6-luna",
+   "name": "openai/gpt-5.6-luna"
+  },
+  {
+   "id": "openai/gpt-4o-transcribe",
+   "name": "openai/gpt-4o-transcribe"
+  },
+  {
+   "id": "timeweb/glm-5.3",
+   "name": "timeweb/glm-5.3"
+  },
+  {
+   "id": "timeweb/gemma4:31b",
+   "name": "timeweb/gemma4:31b"
+  },
+  {
+   "id": "openai/gpt-6-astra",
+   "name": "openai/gpt-6-astra"
+  },
+  {
+   "id": "xai/grok-4.7",
+   "name": "xai/grok-4.7"
+  },
+  {
+   "id": "runway/gen4.5",
+   "name": "runway/gen4.5"
+  },
+  {
+   "id": "runway/gen4_turbo",
+   "name": "runway/gen4_turbo"
+  },
+  {
+   "id": "runway/gen4_image",
+   "name": "runway/gen4_image"
+  },
+  {
+   "id": "runway/gen4_image_turbo",
+   "name": "runway/gen4_image_turbo"
+  },
+  {
+   "id": "openai/gpt-4.1-mini",
+   "name": "openai/gpt-4.1-mini"
+  },
+  {
+   "id": "openai/gpt-4o",
+   "name": "openai/gpt-4o"
+  },
+  {
+   "id": "openai/gpt-5.5",
+   "name": "openai/gpt-5.5"
+  },
+  {
+   "id": "openai/gpt-5.3-codex",
+   "name": "openai/gpt-5.3-codex"
+  },
+  {
+   "id": "openai/gpt-6-sol",
+   "name": "openai/gpt-6-sol"
+  },
+  {
+   "id": "anthropic/claude-fable-5-2",
+   "name": "anthropic/claude-fable-5-2"
+  },
+  {
+   "id": "gemini/gemini-4-hydrogen",
+   "name": "gemini/gemini-4-hydrogen"
+  },
+  {
+   "id": "gemini/gemini-4-carbon",
+   "name": "gemini/gemini-4-carbon"
+  },
+  {
+   "id": "moonshot/kimi-k3.1-pro-highspeed",
+   "name": "moonshot/kimi-k3.1-pro-highspeed"
+  },
+  {
+   "id": "openai/gpt-6.1-terra",
+   "name": "openai/gpt-6.1-terra"
+  },
+  {
+   "id": "dashscope/qwen4-max",
+   "name": "dashscope/qwen4-max"
+  },
+  {
+   "id": "openai/gpt-4o-mini-tts",
+   "name": "openai/gpt-4o-mini-tts"
+  },
+  {
+   "id": "openai/gpt-6.2-sol",
+   "name": "openai/gpt-6.2-sol"
+  },
+  {
+   "id": "openai/gpt-6.2-astra",
+   "name": "openai/gpt-6.2-astra"
+  },
+  {
+   "id": "perplexity/sonar",
+   "name": "perplexity/sonar"
+  },
+  {
+   "id": "gemini/gemini-4-neon",
+   "name": "gemini/gemini-4-neon"
+  },
+  {
+   "id": "jev-latest",
+   "name": "jev-latest"
+  }
+ ]
+}

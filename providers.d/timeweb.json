@@ -1,0 +1,49 @@
+{
+  "id": "timeweb",
+  "name": "Timeweb AI",
+  "kind": "openai-compatible",
+  "baseUrl": "https://api.timeweb.ai/v1",
+  "api": "openai-completions",
+  "catalog": {
+    "path": "/models",
+    "requiresKey": true,
+    "ttlHours": 24,
+    "snapshot": "timeweb.catalog.json"
+  },
+  "key": {
+    "secretName": "TIMEWEB_AI_KEY",
+    "delivery": "store"
+  },
+  "roles": {
+    "chat": "deepseek/deepseek-flash",
+    "utility": "dashscope/qwen3.5-flash",
+    "vision": "anthropic/claude-haiku-5-5",
+    "embedding": "bge-m3",
+    "rerank": "bge-reranker-v2-m3"
+  },
+  "recommended": [
+    "deepseek/deepseek-flash",
+    "deepseek/deepseek-v4-pro",
+    "dashscope/qwen3.5-flash",
+    "dashscope/qwen3.6-flash",
+    "dashscope/qwen3.8-flash",
+    "dashscope/qwen3.5-plus",
+    "dashscope/qwen3.8-max",
+    "xiaomi/mimo-v2.6-flash",
+    "xiaomi/mimo-v2.6-pro",
+    "anthropic/claude-haiku-5-5",
+    "anthropic/claude-haiku-4-5",
+    "anthropic/claude-sonnet-5",
+    "anthropic/claude-opus-5",
+    "gemini/gemini-3.1-flash-lite",
+    "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-3.7-flash",
+    "zai/glm-5.3",
+    "openai/gpt-5.4-nano",
+    "bge-m3",
+    "bge-reranker-v2-m3"
+  ],
+  "limits": {
+    "maxModelsInConfig": 20
+  }
+}

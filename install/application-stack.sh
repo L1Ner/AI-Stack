@@ -1386,6 +1386,18 @@ openclaw_cli() {
   fi
 }
 
+# Без этого блока любой SecretRef вида {source:store} ломает старт gateway:
+# "SecretProviderResolutionError: Secret provider \"store\" is not configured".
+# На чистой установке его нет, а шаги моделей/памяти создают такие ссылки.
+ensure_store_secret_provider() {
+  local cur
+  cur=$(openclaw_cli config get secrets.providers.store --json 2>/dev/null || true)
+  [[ -n "$cur" && "$cur" != "null" ]] && return 0
+  oc_config_mutate config set secrets.providers.store '{"source":"store"}' --strict-json --merge >/dev/null 2>&1 \
+    && ok "secrets.providers.store включён." \
+    || warn "Не удалось включить secrets.providers.store."
+}
+
 # Мутация конфига с офлайн-фолбэком. CLI может не пройти авторизацию на
 # gateway ("gateway token mismatch"), хотя тот же токен лежит в GATEWAY_ENV.
 # Тогда останавливаем gateway, пишем конфиг офлайн и поднимаем обратно.
@@ -2238,6 +2250,8 @@ step_3() {
     log "Провайдер модели не задан: создаю baseline-конфигурацию без модели."
     run_as_openclaw "$OPENCLAW_BIN" setup --baseline || die "openclaw setup --baseline завершился ошибкой."
   fi
+
+  ensure_store_secret_provider
 
   if (( gw_was_active )); then
     openclaw_service_start || warn "Gateway не поднялся после onboarding — проверь openclaw-gateway.service."

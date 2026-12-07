@@ -45,6 +45,7 @@ for _i in "${!tree[@]}"; do
   collapsed[$_i]=0
 done
 cur=1
+scroll=0
 STATUS=""
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
@@ -109,8 +110,11 @@ draw_state() {
 draw_tree() {
   local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
   put $top 1 "${C_CYN}┌─ ЧТО УСТАНОВИТЬ ${C_R}"; hline $top $((cols-20)) 20; put $top $cols "${C_CYN}┐${C_R}"
+  local h=$((bottom-top-1))
+  (( cur < scroll )) && scroll=$cur
+  (( cur >= scroll + h )) && scroll=$((cur - h + 1))
   for ((r=top+1; r<bottom; r++)); do
-    i=$((r-top-1)); local t=""
+    i=$((scroll + r - top - 1)); local t=""
     if (( i < ${#tree[@]} )); then
       IFS='|' read -r kind label depth key <<<"${tree[$i]}"
       local indent=""; local d; for ((d=0; d<depth; d++)); do indent+="  "; done
@@ -219,7 +223,12 @@ while :; do
            done
            sel[$cur]=1
          fi ;;
-    "") sim_install; break ;;
+    "") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"
+         if [[ "$kind" == "G" ]]; then
+           collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
+         else
+           sim_install; break
+         fi ;;
   esac
   draw
 done

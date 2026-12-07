@@ -5,6 +5,7 @@ LOG=/tmp/appstack-frame.log; : > "$LOG"
 
 rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80)
 (( rows < 18 )) && rows=18
+rows=$((rows-1))
 (( cols < 60 )) && cols=60
 STATE_H=5; STATUS_H=1; LOG_H=6
 
@@ -47,6 +48,7 @@ done
 cur=1
 scroll=0
 STATUS=""
+hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 2;; *) echo 1;; esac; }
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
 cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
@@ -60,14 +62,16 @@ collect_state() {
   STATE_LINES=()
   local cpu cores virt ram avail swap dline port443 tun arm inst arch
   # CPU: короткая модель + ядра + тип виртуализации
-  cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^ *//' | awk '{print $1}' | cut -c1-14)
+  cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null \
+    | sed -e 's/^ *//' -e 's/Intel(R) //g' -e 's/AMD //g' -e 's/(R)//g' -e 's/(TM)//g' \
+          -e 's/CPU //g' -e 's/@.*//' -e 's/ *$//' | cut -c1-22)
   cores=$(nproc 2>/dev/null || echo "?")
   virt=$(systemd-detect-virt 2>/dev/null || echo "?")
   # RAM и swap (swap — только факт наличия)
   ram=$(awk '/MemTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   avail=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   swap=$(awk '/SwapTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
-  local swaptxt="${C_RED}SWAP нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}SWAP ${swap}МБ${C_R}"
+  local swaptxt="${C_D}SWAP нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}SWAP ${swap}МБ${C_R}"
   # Диск: свободно/занято + тип носителя
   local dfree dpct rota dtype
   read -r dfree dpct <<<"$(df -Ph / 2>/dev/null | awk 'NR==2{print $4, $5}')"
@@ -116,13 +120,19 @@ draw_tree() {
   for ((r=top+1; r<bottom; r++)); do
     i=$((scroll + r - top - 1)); local t=""
     if (( i < ${#tree[@]} )); then
-      IFS='|' read -r kind label depth key <<<"${tree[$i]}"
+      IFS='|' read -r kind label depth key _ <<<"${tree[$i]}"
       local indent=""; local d; for ((d=0; d<depth; d++)); do indent+="  "; done
       if [[ "$kind" == "G" ]]; then
         local arrow="▾"; (( ${collapsed[$i]} )) && arrow="▸"
         t="${C_MAG}${C_B}${indent}${arrow} ${label}${C_R}"
       elif [[ "$kind" == "H" ]]; then
-        local -a hopt=("Браузер" "GhostDesk" "Android (позже)")
+        local -a hopt
+        case "$key" in
+          desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
+          prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
+          embed) hopt=("Удалённые" "Локальные") ;;
+          *)     hopt=("—") ;;
+        esac
         local hi chosen="${sel[$i]}" htxt=""
         for ((hi=0; hi<${#hopt[@]}; hi++)); do
           if (( hi == chosen )); then htxt+="${C_GRN}(•)${C_R} ${hopt[$hi]}   "
@@ -197,18 +207,24 @@ while :; do
            case "$e" in
              "[A") ((cur>0)) && cur=$((cur-1)) ;;
              "[B") ((cur<${#tree[@]}-1)) && cur=$((cur+1)) ;;
-             "[C") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"
+             "[C") IFS='|' read -r kind _ _ key _ <<<"${tree[$cur]}"
                     [[ "$kind" == "G" ]] && collapsed[$cur]=0
-                    [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 1) % 3 )) ;;
-             "[D") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"
+                    [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 1) % $(hcount "$key") )) ;;
+             "[D") IFS='|' read -r kind _ _ key _ <<<"${tree[$cur]}"
                     [[ "$kind" == "G" ]] && collapsed[$cur]=1
                     [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 2) % 3 )) ;;
            esac ;;
     " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
          if [[ "$kind" == "I" ]]; then sel[$cur]=$(( 1 - ${sel[$cur]} ))
-         elif [[ "$kind" == "H" ]]; then sel[$cur]=$(( (${sel[$cur]} + 1) % 3 ))
+         elif [[ "$kind" == "H" ]]; then sel[$cur]=$(( (${sel[$cur]} + 1) % $(hcount "$key") ))
          elif [[ "$kind" == "H" ]]; then
-        local -a hopt=("Браузер" "GhostDesk" "Android (позже)")
+        local -a hopt
+        case "$key" in
+          desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
+          prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
+          embed) hopt=("Удалённые" "Локальные") ;;
+          *)     hopt=("—") ;;
+        esac
         local hi chosen="${sel[$i]}" htxt=""
         for ((hi=0; hi<${#hopt[@]}; hi++)); do
           if (( hi == chosen )); then htxt+="${C_GRN}(•)${C_R} ${hopt[$hi]}   "
@@ -223,7 +239,7 @@ while :; do
            done
            sel[$cur]=1
          fi ;;
-    "") IFS='|' read -r kind _ _ _ <<<"${tree[$cur]}"
+    "") IFS='|' read -r kind _ _ key _ <<<"${tree[$cur]}"
          if [[ "$kind" == "G" ]]; then
            collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
          else

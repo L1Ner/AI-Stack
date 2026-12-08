@@ -340,14 +340,14 @@ sim_install() {
   while :; do
     st=$(tail -n 1 "$est/status" 2>/dev/null || true)
     [[ -n "$st" ]] && STATUS=" $st"
-    draw_status; draw_logs
+    draw_logs
     if grep -q "Установка завершена" "$est/status" 2>/dev/null; then break; fi
     if ! pgrep -f "engine.sh" >/dev/null 2>&1 && [[ -s "$est/status" ]]; then break; fi
     sleep 1
   done
   tmux kill-session -t appstack-engine 2>/dev/null || true
   STATUS=" ✓ Установка завершена · лог: $est/engine.log"
-  draw_status; draw_logs
+  draw_logs
 }
 
 rm -f /tmp/appstack-engine/progress

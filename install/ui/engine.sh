@@ -94,7 +94,18 @@ task_cmd() {
       command -v openclaw >/dev/null 2>&1 && ocb="openclaw"
       [[ -z "$ocb" && -x /opt/openclaw/bin/openclaw ]] && ocb="/opt/openclaw/bin/openclaw"
       if [[ -z "$ocb" ]]; then log "✗ OpenClaw не установлен"; return 1; fi
-      log "openclaw: $($ocb --version 2>&1 | head -1)" ;;
+      log "openclaw: $($ocb --version 2>&1 | head -1)"
+      # onboarding: создаёт gateway-юнит и базовый конфиг
+      if ! systemctl --user -M openclaw@ list-unit-files openclaw-gateway.service >/dev/null 2>&1; then
+        log "onboarding OpenClaw…"
+        su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "⚠ onboard вернул ошибку"
+        loginctl enable-linger openclaw >>"$LOG" 2>&1 || true
+      fi
+      if systemctl --user -M openclaw@ is-active openclaw-gateway >/dev/null 2>&1; then
+        log "gateway: active"
+      else
+        log "⚠ gateway не активен после onboard"
+      fi ;;
     wpp)
       export DEBIAN_FRONTEND=noninteractive
       apt-get install -y -qq nftables curl tar unzip git ca-certificates util-linux >>"$LOG" 2>&1 || true

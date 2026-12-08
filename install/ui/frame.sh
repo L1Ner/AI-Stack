@@ -304,7 +304,8 @@ draw_logs() {
   prog=$(cat /tmp/appstack-engine/progress 2>/dev/null || echo "0/0")
   done=${prog%%/*}; total=${prog##*/}
   if (( ${total:-0} > 0 )); then pct=$(( ${done:-0} * 100 / total )); fi
-  local stxt="${STATUS//$'\e'*/}"
+  local lastlog; lastlog=$(tail -n 1 /tmp/appstack-engine/engine.log 2>/dev/null | cut -c1-48)
+  local stxt="${lastlog:-${STATUS//$'\e'*/}}"
   local left="┌─ ${stxt:0:34} "
   local barw=16 fill pctxt=" ${pct}% "
   fill=$(( pct * barw / 100 ))
@@ -382,7 +383,17 @@ load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
   SPIN_IDX=$((SPIN_IDX+1))
-  IFS= read -rsn1 -t 0.15 k || k=""
+  if IFS= read -rsn1 -t 0.15 k; then
+    :
+  else
+    rc=$?
+    if (( rc > 128 )); then
+      if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
+      draw_logs
+      continue
+    fi
+    k=""
+  fi
   if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
   draw_logs
   case "$k" in

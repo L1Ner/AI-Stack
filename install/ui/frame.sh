@@ -67,6 +67,31 @@ trap cleanup EXIT
 pad() { printf '%-*s' "$1" "$2"; }
 
 
+
+# --- восстановление выбора из профиля ---------------------------------------
+load_profile() {
+  local p="${PROFILE_FILE:-/etc/appstack/profile.yaml}"
+  [[ -r "$p" ]] || return 0
+  local wpp oc n8n tgp bk i k l d key _
+  wpp=$(awk '/^  vpn:/{f=1} f&&/enabled:/{print $2; exit}' "$p")
+  oc=$(awk '/^  openclaw:/{f=1} f&&/enabled:/{print $2; exit}' "$p")
+  n8n=$(awk '/^    n8n:/{print $2; exit}' "$p")
+  tgp=$(awk '/^    tgproxy:/{print $2; exit}' "$p")
+  bk=$(awk '/^  backup:/{f=1} f&&/enabled:/{print $2; exit}' "$p")
+  for ((i=0;i<${#tree[@]};i++)); do
+    IFS='|' read -r k l d key _ <<<"${tree[$i]}"
+    [[ "$k" != "I" ]] && continue
+    case "$key" in
+      wpp) [[ "$wpp" == "true" ]] && sel[$i]=1 || sel[$i]=0 ;;
+      openclaw) [[ "$oc" == "true" ]] && sel[$i]=1 || sel[$i]=0 ;;
+      n8n) [[ "$n8n" == "true" ]] && sel[$i]=1 || sel[$i]=0 ;;
+      tgproxy) [[ "$tgp" == "true" ]] && sel[$i]=1 || sel[$i]=0 ;;
+      s3) [[ "$bk" == "true" ]] && sel[$i]=1 || sel[$i]=0 ;;
+    esac
+  done
+  log_profile_loaded=1
+}
+
 # --- реальные проверки для панели состояния (3 строки) ----------------------
 STATE_LINES=()
 collect_state() {
@@ -259,6 +284,7 @@ sim_install() {
 
 rm -f /tmp/appstack-engine/progress
 collect_state
+load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
   IFS= read -rsn1 k || k=""

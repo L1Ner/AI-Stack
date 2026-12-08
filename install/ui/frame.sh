@@ -73,31 +73,6 @@ pad() { printf '%-*s' "$1" "$2"; }
 
 
 
-
-# --- подтверждение перед установкой -----------------------------------------
-confirm_install() {
-  local i k l d key _ list=""
-  for ((i=0;i<${#tree[@]};i++)); do
-    IFS='|' read -r k l d key _ <<<"${tree[$i]}"
-    [[ "$k" == "I" ]] || continue
-    (( sel[$i] )) || continue
-    list+="  ✓ ${l}"$'\n'
-  done
-  [[ -z "$list" ]] && list="  (ничего не выбрано)"$'\n'
-  local body="Будет установлено:"$'\n
-'"${list}"$'\n'"Действия: apt-get, systemd, docker."$'\n'"Это займёт 20–30 минут."
-  if command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; then
-    tput rmcup 2>/dev/null || true
-    printf '%s\n' "$body" | gum style --border rounded --padding "1 2" --foreground 212 --margin "1"
-    if gum confirm "Начать установку?"; then tput smcup 2>/dev/null || true; return 0; fi
-    tput smcup 2>/dev/null || true
-    return 1
-  fi
-  printf '\n%s\n' "$body" >&2
-  local a; read -r -p "Начать установку? [y/N] " a || true
-  [[ "${a:-n}" == "y" ]]
-}
-
 # --- восстановление выбора из профиля ---------------------------------------
 load_profile() {
   local p="${PROFILE_FILE:-/etc/appstack/profile.yaml}"
@@ -222,29 +197,19 @@ draw_settings() {
   local -a lines=(
     "  Домены       panel: ${PANEL_DOMAIN:-vpn.example.com}"
     "               vpn:   ${VPN_DOMAIN:-node.example.com}"
-    "               ⓘ Caddy различает сервисы по имени в TLS (SNI)"
     "  ACME email   ${ACME_EMAIL:-admin@example.com}"
     ""
-    "  Провайдер    основной:  (•) Timeweb   ( ) RouterAI   ( ) Свой"
-    "               резерв:    (•) Нет       ( ) OpenRouter   ( ) Свой"
-    "               ⓘ резерв нужен, если основной провайдер недоступен"
-    ""
-    "  Модели       (•) Экономный  ( ) Сбалансированный  ( ) Максимум"
-    "               ⓘ набор моделей под роли: chat, utility, vision, embedding"
-    ""
-    "  Эмбеддинги   (•) Удалённые  ( ) Удалённые + Ollama  ( ) Только локальные"
-    "               ⓘ память агента: чем искать по прошлым разговорам"
+    "  Провайдер    (•) Timeweb   ( ) RouterAI   ( ) Свой"
+    "  Модели       (•) Экономный ( ) Сбалансированный ( ) Максимум"
+    "  Эмбеддинги   (•) Удалённые  ( ) Удалённые + Ollama ( ) Локальные"
     ""
     "  Бэкап        (•) S3        ( ) Нет"
-    "               ⓘ S3-бакет и ключи — на следующем шаге, после установки"
-    "  Бэкап время  03:00 ежедневно · хранить 7 дн / 4 нед / 6 мес"
+    "  Бэкап время  03:00 ежедневно"
     ""
-    "  SSH          (•) ключи + fail2ban   ( ) пароль   ( ) + port knocking"
-    "               ⓘ вход по паролю проще, но подбирается ботами"
-    "  Сеть         (•) всё через edge    ( ) панели только через Tailscale"
-    "               ⓘ Tailscale прячет панели из интернета совсем"
+    "  SSH          (•) ключи + fail2ban ( ) пароль ( ) + port knocking"
+    "  Сеть         (•) всё через edge   ( ) панели только Tailscale"
     ""
-    "  ⏱ изменения пишутся в профиль и применяются после установки"
+    "  ⏱ изменения сохраняются в профиль и применяются после установки"
   )
   for ((r=top; r<bottom; r++)); do
     i=$((r-top))
@@ -479,8 +444,7 @@ while :; do
          if [[ "$kind" == "G" ]]; then
            collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
          else
-           if confirm_install; then sim_install || true; fi
-           continue
+           sim_install || true; break
          fi ;;
   esac
   draw

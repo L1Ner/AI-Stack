@@ -3,7 +3,8 @@
 set -Eeuo pipefail
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
-: > "$LOG"; : > "$DONE"; : > "$STATUS"
+PROG="$STATE/progress"; ERRS="$STATE/errors"
+: > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; echo "0/${#TASKS[@]}" > "$PROG"
 
 log() { echo "[$(date +%H:%M:%S)] $*" >> "$LOG"; }
 status() { echo "$1" >> "$STATUS"; }
@@ -45,8 +46,14 @@ run_task() {
   local name="$1" desc="$2"
   log "▶ $desc — начало"
   status "● $desc"
-  task_cmd "$name"
+  if ! task_cmd "$name"; then
+    echo "$name" >> "$ERRS"
+    log "✗ $desc — ОШИБКА"
+    echo "✗ $desc — ошибка" >> "$STATUS"
+    return 1
+  fi
   mark_done "$name"
+  echo "$(wc -l < "$DONE")/${#TASKS[@]}" > "$PROG"
   log "✓ $desc — готово"
 }
 
@@ -67,7 +74,8 @@ main() {
     log "· $desc поставлена в очередь"
   done
   wait
-  status "✓ Установка завершена"
+  if [[ -s "$ERRS" ]]; then status "✗ Завершено с ошибками: $(tr '\n' ' ' < "$ERRS")"
+  else status "✓ Установка завершена"; fi
   log "все задачи выполнены"
 }
 main "$@"

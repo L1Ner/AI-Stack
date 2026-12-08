@@ -177,9 +177,19 @@ draw_tree() {
 
 draw_status() {
   local r=$((rows-LOG_H))
+  local prog pct=0 done=0 total=0 bar=""
+  prog=$(cat /tmp/appstack-engine/progress 2>/dev/null || echo "0/0")
+  done=${prog%%/*}; total=${prog##*/}
+  if (( total > 0 )); then
+    pct=$(( done * 100 / total ))
+    local fill=$(( pct * 12 / 100 )) i
+    bar="["
+    for ((i=0;i<12;i++)); do (( i < fill )) && bar+="█" || bar+="░"; done
+    bar+="] ${pct}%  "
+  fi
   # без цветной плашки: тонкая линия-разделитель + акцентный текст
   put $r 1 "${C_CYN}$(pad "$cols" "─")${C_R}"
-  put $r 1 "${C_B}${C_CYN} ▶ ${C_R}${STATUS:-↑/↓ выбор · пробел отметить · Enter установить}${C_R}"
+  put $r 1 "${C_B}${C_CYN} ▶ ${C_R}${bar}${STATUS:-↑/↓ выбор · пробел отметить · Enter установить}${C_R}"
 }
 
 draw_logs() {

@@ -16,7 +16,7 @@ DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
 PROG="$STATE/progress"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"; STOP="$STATE/stopped"
-SEL="$STATE/selected"; QUEUE="$STATE/queue"; : > "$QUEUE"
+SEL="$STATE/selected"; QUEUE="$STATE/queue"; RUNNING="$STATE/running"; : > "$QUEUE"; : > "$RUNNING"
 : > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; : > "$SKIP"; : > "$STOP"
 
 log() { echo "[$(date +%H:%M:%S)] $*" >> "$LOG"; }
@@ -349,7 +349,7 @@ oc_config_mutate() {
 
 run_task() {
   local name="$1" desc="$2" crit="$3"
-  log "▶ $desc — начало"; status "● $desc"
+  log "▶ $desc — начало"; status "● $desc"; echo "$name" >> "$RUNNING"
   if ! task_cmd "$name"; then
     echo "$name" >> "$ERRS"; log "✗ $desc — ОШИБКА"
     if [[ "$crit" == "1" ]]; then
@@ -362,6 +362,7 @@ run_task() {
   echo "$name" >> "$DONE"
   local qn; qn=$(head -n1 "$QUEUE" 2>/dev/null || true)
   if [[ -n "$qn" ]]; then sed -i '1d' "$QUEUE"; echo "$qn" >> "$SEL"; fi
+  sed -i "/^$name\$/d" "$RUNNING" 2>/dev/null || true
   echo "$(wc -l < "$DONE")/${#TASKS[@]}" > "$PROG"
   log "✓ $desc — готово"
 }

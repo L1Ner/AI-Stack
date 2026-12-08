@@ -46,6 +46,8 @@ done
 cur=1
 scroll=0
 STATUS=""
+SPIN=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
+SPIN_IDX=0
 
 build_vis() {
   vis=(); local i sd=-1 k l d key _
@@ -192,7 +194,7 @@ draw_tree() {
         local est=/tmp/appstack-engine
         if [[ -s "$est/done" ]] && grep -qx "$key" "$est/done" 2>/dev/null; then st="✓"
         elif [[ -s "$est/errors" ]] && grep -qx "$key" "$est/errors" 2>/dev/null; then st="✗"
-        elif [[ -s "$est/running" ]] && grep -qx "$key" "$est/running" 2>/dev/null; then st="●"; fi
+        elif [[ -s "$est/running" ]] && grep -qx "$key" "$est/running" 2>/dev/null; then st="${C_YEL}${SPIN[$((SPIN_IDX % 10))]}${C_R}"; fi
         t="${ptr}${st}${mark} ${label}"
       fi
     fi
@@ -292,8 +294,9 @@ collect_state
 load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
-  IFS= read -rsn1 -t 1 k || k=""
-  draw_status; draw_logs
+  SPIN_IDX=$((SPIN_IDX+1))
+  IFS= read -rsn1 -t 0.15 k || k=""
+  draw_tree; draw_status; draw_logs
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in

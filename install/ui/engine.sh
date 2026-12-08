@@ -93,7 +93,10 @@ task_cmd() {
       rm -rf /etc/web-proxy-panel 2>/dev/null || true
       curl -fsSL https://raw.githubusercontent.com/POLESNIESOVETI12/web-panel-proxy/main/install.sh -o /tmp/wpp.sh >>"$LOG" 2>&1
       if [[ ! -s /tmp/wpp.sh ]]; then log "✗ не удалось скачать installer"; return 1; fi
-      script -qec 'timeout 600 bash /tmp/wpp.sh' /dev/null >>"$LOG" 2>&1 || log "⚠ installer завершился с ошибкой/таймаутом"
+      export WEB_PANEL_PROXY_DOMAIN="${WPP_DOMAIN:-vpn.example.com}"
+      export WEB_PANEL_PROXY_ACME_EMAIL="${ACME_EMAIL:-admin@example.com}"
+      printf '%s\n%s\n' "$WEB_PANEL_PROXY_DOMAIN" "$WEB_PANEL_PROXY_ACME_EMAIL" | \
+        script -qec 'timeout 900 bash /tmp/wpp.sh' /dev/null >>"$LOG" 2>&1 || log "⚠ installer завершился с ошибкой/таймаутом"
       pkill -f 'web-panel-proxy' 2>/dev/null || true
       local bad=""
       local u

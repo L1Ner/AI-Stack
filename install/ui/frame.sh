@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Каркас: цветной полноэкранный интерфейс, дерево выбора, статус, живые логи.
 set -Eeuo pipefail
-LOG=/tmp/appstack-frame.log; : > "$LOG"
+LOG=/tmp/appstack-engine/engine.log
 
 rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80)
 (( rows < 18 )) && rows=18
@@ -196,22 +196,27 @@ draw_logs() {
 draw() { draw_state; draw_tree; draw_status; draw_logs; }
 
 sim_install() {
-  local -a q=("База ОС" "Web Panel Proxy" "OpenClaw" "Модели" "Память" "Бэкап" "Проверка")
-  local n=${#q[@]} i=0 t
-  for t in "${q[@]}"; do
-    i=$((i+1))
-    STATUS=" ● $t · $i из $n · $((i*100/n))%"
-    echo "[$(date +%H:%M:%S)] $t — начало" >> "$LOG"; draw_status; draw_logs
+  local est=/tmp/appstack-engine
+  rm -rf "$est"; mkdir -p "$est"
+  : > "$est/engine.log"
+  local eng; eng="$(dirname "$0")/engine.sh"
+  if command -v tmux >/dev/null 2>&1; then
+    tmux new-session -d -s appstack-engine "bash '$eng'" 2>/dev/null || bash "$eng" &
+  else
+    bash "$eng" &
+  fi
+  local st last=""
+  while :; do
+    st=$(tail -n 1 "$est/status" 2>/dev/null || true)
+    [[ -n "$st" ]] && STATUS=" $st"
+    draw_status; draw_logs
+    if grep -q "Установка завершена" "$est/status" 2>/dev/null; then break; fi
+    if ! pgrep -f "engine.sh" >/dev/null 2>&1 && [[ -s "$est/status" ]]; then break; fi
     sleep 1
-    if [[ "$t" == "OpenClaw" ]]; then
-      ( sleep 1; echo "[$(date +%H:%M:%S)] ↳ параллельно: каталог моделей" >> "$LOG" ) &
-      ( sleep 2; echo "[$(date +%H:%M:%S)] ↳ параллельно: проверка ключей" >> "$LOG" ) &
-    fi
-    echo "[$(date +%H:%M:%S)] $t — готово" >> "$LOG"; draw_logs
-    wait 2>/dev/null || true
   done
-  STATUS=" ✓ Установка завершена · профиль /tmp/appstack-frame-profile.yaml"
-  echo "[$(date +%H:%M:%S)] завершено" >> "$LOG"; draw_status; draw_logs
+  tmux kill-session -t appstack-engine 2>/dev/null || true
+  STATUS=" ✓ Установка завершена · лог: $est/engine.log"
+  draw_status; draw_logs
 }
 
 collect_state

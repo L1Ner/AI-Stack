@@ -140,7 +140,59 @@ task_cmd() {
 JSON
       su - openclaw -c "openclaw config patch --file /tmp/oc-models.json" >>"$LOG" 2>&1 || { log "✗ config patch не применился"; return 1; }
       log "модели Timeweb записаны" ;;
-    memory|channels|tgproxy|compose|backup|verify) sleep 1; log "$1: будет реализовано следующим шагом" ;;
+    memory)
+      local sch; sch=$(schema_snapshot) || return 1
+      schema_has "memory.search" "$sch" || { log "⚠ схема memory.search изменилась — пропускаю"; return 0; }
+      cat > /tmp/p-mem.json <<'JSON'
+{"memory":{"search":{"enabled":true}}}
+JSON
+      su - openclaw -c "openclaw config patch --file /tmp/p-mem.json" >>"$LOG" 2>&1 || { log "⚠ патч memory не применился"; return 0; }
+      log "memory: патч применён" ;;
+    channels)
+      local sch; sch=$(schema_snapshot) || return 1
+      schema_has "channels.telegram" "$sch" || { log "⚠ схема channels.telegram изменилась"; return 0; }
+      if [[ -z "${TELEGRAM_BOT_TOKEN:-}" ]]; then
+        log "⚠ TELEGRAM_BOT_TOKEN не задан — канал пропущен"; return 0
+      fi
+      printf '%s\n' "$TELEGRAM_BOT_TOKEN" | su - openclaw -c "openclaw secrets store set TELEGRAM_BOT_TOKEN --kind secret" >>"$LOG" 2>&1 || log "⚠ не удалось сохранить токен"
+      cat > /tmp/p-tg.json <<'JSON'
+{"channels":{"telegram":{"enabled":true,"botToken":{"source":"store","provider":"store","id":"TELEGRAM_BOT_TOKEN"}}}}
+JSON
+      su - openclaw -c "openclaw config patch --file /tmp/p-tg.json" >>"$LOG" 2>&1 || { log "⚠ патч channels не применился"; return 0; }
+      log "channels: Telegram настроен" ;;
+    tgproxy)
+      command -v caddy >/dev/null || { log "✗ нет caddy"; return 1; }
+      mkdir -p /etc/caddy/appstack
+      printf '%s {\n    reverse_proxy 127.0.0.1:8082\n}\n' "${TG_DOMAIN:-tg.example.com}" > /etc/caddy/appstack/tg.caddy
+      grep -q 'import /etc/caddy/appstack' /etc/caddy/Caddyfile || echo 'import /etc/caddy/appstack/*.caddy' >> /etc/caddy/Caddyfile
+      caddy validate --config /etc/caddy/Caddyfile >>"$LOG" 2>&1 || { log "✗ Caddyfile невалиден"; return 1; }
+      systemctl reload caddy >>"$LOG" 2>&1
+      log "tgproxy: блок ${TG_DOMAIN:-tg.example.com} добавлен" ;;
+    compose)
+      mkdir -p /opt/appstack/services
+      cat > /opt/appstack/services/compose.yaml <<'YAML'
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:5678:5678"]
+    volumes: ["n8n_data:/home/node/.n8n"]
+volumes:
+  n8n_data:
+YAML
+      docker compose -f /opt/appstack/services/compose.yaml up -d >>"$LOG" 2>&1 || { log "⚠ compose не поднялся"; return 0; }
+      log "compose: $(docker ps --format '{{.Names}}' | tr '\n' ' ')" ;;
+    backup)
+      command -v restic >/dev/null || apt-get install -y -qq restic >>"$LOG" 2>&1
+      mkdir -p /var/backups/appstack
+      log "backup: restic $(restic version 2>/dev/null | head -1)" ;;
+    verify)
+      local bad=""
+      local u
+      for u in caddy docker; do systemctl is-active --quiet "$u" || bad+="$u "; done
+      command -v openclaw >/dev/null || bad+="openclaw "
+      if [[ -n "$bad" ]]; then log "⚠ проблемы: $bad"; else log "verify: все базовые службы в порядке"; fi ;;
+
   esac
 }
 

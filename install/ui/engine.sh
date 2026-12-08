@@ -11,7 +11,21 @@ log() { echo "[$(date +%H:%M:%S)] $*" >> "$LOG"; }
 status() { echo "$1" >> "$STATUS"; }
 is_done() { grep -qx "$1" "$DONE" 2>/dev/null; }
 is_bad() { grep -qx "$1" "$ERRS" "$SKIP" 2>/dev/null; }
-want() { [[ ! -s "$SEL" ]] && return 0; grep -qx "$1" "$SEL"; }
+# базовые задачи выполняются всегда; остальные — если выбраны или нужны как зависимость
+want() {
+  case "$1" in packages|harden|edge) return 0 ;; esac
+  [[ ! -s "$SEL" ]] && return 0
+  grep -qx "$1" "$SEL" && return 0
+  # автоматически тянем зависимости выбранного
+  local e n d c ds x
+  for e in "${TASKS[@]}"; do
+    IFS='|' read -r n d c ds <<<"$e"
+    grep -qx "$n" "$SEL" || continue
+    IFS=',' read -ra ds <<<"$d"
+    for x in "${ds[@]}"; do [[ "$x" == "$1" ]] && return 0; done
+  done
+  return 1
+}
 
 # имя | зависимости | критично | описание
 TASKS=(

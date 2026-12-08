@@ -73,6 +73,31 @@ pad() { printf '%-*s' "$1" "$2"; }
 
 
 
+
+# --- подтверждение перед установкой -----------------------------------------
+confirm_install() {
+  local i k l d key _ list=""
+  for ((i=0;i<${#tree[@]};i++)); do
+    IFS='|' read -r k l d key _ <<<"${tree[$i]}"
+    [[ "$k" == "I" ]] || continue
+    (( sel[$i] )) || continue
+    list+="  ✓ ${l}"$'\n'
+  done
+  [[ -z "$list" ]] && list="  (ничего не выбрано)"$'\n'
+  local body="Будет установлено:"$'\n
+'"${list}"$'\n'"Действия: apt-get, systemd, docker."$'\n'"Это займёт 20–30 минут."
+  if command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; then
+    tput rmcup 2>/dev/null || true
+    printf '%s\n' "$body" | gum style --border rounded --padding "1 2" --foreground 212 --margin "1"
+    if gum confirm "Начать установку?"; then tput smcup 2>/dev/null || true; return 0; fi
+    tput smcup 2>/dev/null || true
+    return 1
+  fi
+  printf '\n%s\n' "$body" >&2
+  local a; read -r -p "Начать установку? [y/N] " a || true
+  [[ "${a:-n}" == "y" ]]
+}
+
 # --- восстановление выбора из профиля ---------------------------------------
 load_profile() {
   local p="${PROFILE_FILE:-/etc/appstack/profile.yaml}"
@@ -454,7 +479,8 @@ while :; do
          if [[ "$kind" == "G" ]]; then
            collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
          else
-           sim_install || true; break
+           if confirm_install; then sim_install || true; fi
+           continue
          fi ;;
   esac
   draw

@@ -16,7 +16,7 @@ DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
 PROG="$STATE/progress"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"; STOP="$STATE/stopped"
-SEL="$STATE/selected"
+SEL="$STATE/selected"; QUEUE="$STATE/queue"; : > "$QUEUE"
 : > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; : > "$SKIP"; : > "$STOP"
 
 log() { echo "[$(date +%H:%M:%S)] $*" >> "$LOG"; }
@@ -360,6 +360,8 @@ run_task() {
     return 1
   fi
   echo "$name" >> "$DONE"
+  local qn; qn=$(head -n1 "$QUEUE" 2>/dev/null || true)
+  if [[ -n "$qn" ]]; then sed -i '1d' "$QUEUE"; echo "$qn" >> "$SEL"; fi
   echo "$(wc -l < "$DONE")/${#TASKS[@]}" > "$PROG"
   log "✓ $desc — готово"
 }
@@ -378,6 +380,7 @@ wait_deps() {
   done
 }
 
+queue_len() { grep -c . "$QUEUE" 2>/dev/null || echo 0; }
 main() {
   oc_detect_offline_flag
   local entry name deps crit desc

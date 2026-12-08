@@ -188,7 +188,12 @@ draw_tree() {
       else
         local mark="${C_D}[ ]${C_R}"; (( ${sel[$i]} )) && mark="${C_GRN}[x]${C_R}"
         local ptr="${indent}  "; (( i == cur )) && ptr="${C_CYN}${indent}> ${C_R}"
-        t="${ptr}${mark} ${label}"
+        local st="○"
+        local est=/tmp/appstack-engine
+        if [[ -s "$est/done" ]] && grep -qx "$key" "$est/done" 2>/dev/null; then st="✓"
+        elif [[ -s "$est/errors" ]] && grep -qx "$key" "$est/errors" 2>/dev/null; then st="✗"
+        elif [[ -s "$est/running" ]] && grep -qx "$key" "$est/running" 2>/dev/null; then st="●"; fi
+        t="${ptr}${st}${mark} ${label}"
       fi
     fi
     if (( i == cur )); then
@@ -287,7 +292,8 @@ collect_state
 load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
-  IFS= read -rsn1 k || k=""
+  IFS= read -rsn1 -t 1 k || k=""
+  draw_status; draw_logs
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in

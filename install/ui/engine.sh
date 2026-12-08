@@ -155,7 +155,7 @@ JSON
       local sch; sch=$(schema_snapshot) || return 1
       schema_has "memory.search" "$sch" || { log "⚠ схема memory.search изменилась — пропускаю"; return 0; }
       cat > /tmp/p-mem.json <<'JSON'
-{"memory":{"search":{"enabled":true}}}
+{"memory":{"search":{"enabled":true,"provider":"timeweb","model":"bge-m3","outputDimensionality":1024,"fallback":{"enabled":true}}}}
 JSON
       oc_config_mutate /tmp/p-mem.json || { log "⚠ патч memory не применился"; return 0; }
       log "memory: патч применён" ;;

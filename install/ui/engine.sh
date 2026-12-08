@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Движок задач: выбор из дерева, зависимости, параллельность, ошибки.
 set -Eeuo pipefail
+DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
 PROG="$STATE/progress"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"; STOP="$STATE/stopped"
@@ -46,6 +47,7 @@ TASKS=(
 echo "0/${#TASKS[@]}" > "$PROG"
 
 task_cmd() {
+  if (( DRY )); then log "[dry-run] $1: команды не выполняются"; sleep 0.3; return 0; fi
   case "$1" in
     packages) sleep 3; log "пакеты установлены" ;;
     harden)   sleep 2; log "SSH-уровень 3, ufw включён" ;;

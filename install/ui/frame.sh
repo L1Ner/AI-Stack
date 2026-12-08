@@ -209,6 +209,25 @@ sim_install() {
   local est=/tmp/appstack-engine
   rm -rf "$est"; mkdir -p "$est"
   : > "$est/engine.log"
+  local est2=/tmp/appstack-engine
+  : > "$est2/selected"
+  local i k l d key _
+  for ((i=0;i<${#tree[@]};i++)); do
+    IFS='|' read -r k l d key _ <<<"${tree[$i]}"
+    [[ "$k" != "I" ]] && continue
+    (( sel[$i] )) || continue
+    case "$key" in
+      wpp) echo wpp >> "$est2/selected" ;;
+      openclaw) echo openclaw >> "$est2/selected" ;;
+      models) echo models >> "$est2/selected" ;;
+      memory) echo memory >> "$est2/selected" ;;
+      search) : ;;
+      tg) echo channels >> "$est2/selected" ;;
+      n8n) echo compose >> "$est2/selected" ;;
+      tgproxy) echo tgproxy >> "$est2/selected" ;;
+      s3) echo backup >> "$est2/selected" ;;
+    esac
+  done
   local eng; eng="$(dirname "$0")/engine.sh"
   if command -v tmux >/dev/null 2>&1; then
     tmux new-session -d -s appstack-engine "bash '$eng'" 2>/dev/null || bash "$eng" &

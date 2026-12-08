@@ -48,6 +48,7 @@ scroll=0
 STATUS=""
 SPIN=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
 SPIN_IDX=0
+TAB=0
 
 build_vis() {
   vis=(); local i sd=-1 k l d key _
@@ -149,9 +150,47 @@ draw_state() {
   put $STATE_H 1 "${C_CYN}└${C_R}"; hline $STATE_H $((cols-2)) 2; put $STATE_H $cols "${C_CYN}┘${C_R}"
 }
 
+draw_tabs() {
+  local r=$((STATE_H+1)) t0 t1
+  if (( TAB == 0 )); then t0="${C_REV} Установка ${C_R}"; t1="${C_D} Настройки ${C_R}"
+  else t0="${C_D} Установка ${C_R}"; t1="${C_REV} Настройки ${C_R}"; fi
+  local title="┌─ ${t0} │ ${t1} "
+  put $r 1 "${C_CYN}${title}"
+  local used=$(( 8 + 12 + 13 ))
+  hline $r $((cols-used)) $((used+1))
+  put $r $cols "${C_CYN}┐${C_R}"
+}
+
+draw_settings() {
+  local top=$((STATE_H+2)) bottom=$((rows-LOG_H-1)) r i
+  local -a lines=(
+    "  Домены       panel: ${PANEL_DOMAIN:-vpn.example.com}"
+    "               vpn:   ${VPN_DOMAIN:-node.example.com}"
+    "  ACME email   ${ACME_EMAIL:-admin@example.com}"
+    ""
+    "  Провайдер    (•) Timeweb   ( ) RouterAI   ( ) Свой"
+    "  Модели       (•) Экономный ( ) Сбалансированный ( ) Максимум"
+    "  Эмбеддинги   (•) Удалённые  ( ) Удалённые + Ollama ( ) Локальные"
+    ""
+    "  Бэкап        (•) S3        ( ) Нет"
+    "  Бэкап время  03:00 ежедневно"
+    ""
+    "  SSH          (•) ключи + fail2ban ( ) пароль ( ) + port knocking"
+    "  Сеть         (•) всё через edge   ( ) панели только Tailscale"
+    ""
+    "  ⏱ изменения сохраняются в профиль и применяются после установки"
+  )
+  for ((r=top; r<bottom; r++)); do
+    i=$((r-top))
+    put $r 1 "${C_CYN}│${C_R}"
+    put $r 2 "$(printf '%-*s' $((cols-3)) "${lines[$i]:-}")"
+    put $r $cols "${C_CYN}│${C_R}"
+  done
+}
+
 draw_tree() {
-  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
-  put $top 1 "${C_CYN}┌─ ЧТО УСТАНОВИТЬ ${C_R}"; hline $top $((cols-20)) 20; put $top $cols "${C_CYN}┐${C_R}"
+  local top=$((STATE_H+2)) bottom=$((rows-LOG_H-1)) r i
+  draw_tabs
   build_vis
   local h=$((bottom-top-1))
   local cpos; cpos=$(vis_pos "$cur"); (( cpos < 0 )) && cpos=0
@@ -296,7 +335,8 @@ tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
   SPIN_IDX=$((SPIN_IDX+1))
   IFS= read -rsn1 -t 0.15 k || k=""
-  draw_tree; draw_status; draw_logs
+  if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
+  draw_status; draw_logs
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in
@@ -309,6 +349,7 @@ while :; do
                     [[ "$kind" == "G" ]] && collapsed[$cur]=1
                     [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 2) % 3 )) ;;
            esac ;;
+    $'\t') TAB=$(( 1 - TAB )) ;;
     " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
          if [[ "$kind" == "I" ]]; then sel[$cur]=$(( 1 - ${sel[$cur]} ))
          elif [[ "$kind" == "G" ]]; then collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))

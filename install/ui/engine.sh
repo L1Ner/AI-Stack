@@ -48,7 +48,8 @@ want() {
 # имя | зависимости | критично | описание
 TASKS=(
  "packages||1|Базовые пакеты"
- "harden|packages|1|SSH и firewall"
+ "upgrade|packages|0|Полное обновление системы"
+ "harden|packages,upgrade|1|SSH и firewall"
  "edge|packages|1|Edge"
  "openclaw|packages|1|OpenClaw"
  "wpp|edge|1|Web Panel Proxy"
@@ -69,8 +70,23 @@ task_cmd() {
     packages)
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -qq >>"$LOG" 2>&1
+      # gum первым — чтобы поля ввода заработали как можно раньше
+      if ! command -v gum >/dev/null 2>&1; then
+        curl -sSL https://github.com/charmbracelet/gum/releases/latest/download/gum_2.0.2_Linux_x86_64.tar.gz -o /tmp/gum.tgz >>"$LOG" 2>&1 \
+          && (cd /tmp && rm -rf gx && mkdir gx && tar xzf gum.tgz -C gx && find gx -type f -name gum -exec install -m0755 {} /usr/local/bin/gum \;) >>"$LOG" 2>&1 \
+          && log "gum установлен: $(gum --version 2>/dev/null)"
+      fi
       apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip >>"$LOG" 2>&1
       log "пакеты установлены: $(dpkg -l curl jq ufw fail2ban 2>/dev/null | awk '/^ii/{print $2}' | tr '\n' ' ')" ;;
+    upgrade)
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get upgrade -y -qq >>"$LOG" 2>&1 && log "система обновлена" || log "⚠ обновление не удалось"
+      [[ -f /var/run/reboot-required ]] && log "⚠ требуется перезагрузка"
+      # после пакетов доступен curl — дописываем страну и сеть в диагностику
+      local c n
+      c=$(curl -sS --max-time 5 https://ipinfo.io/country 2>/dev/null || echo "?")
+      n=$(curl -sS -o /dev/null --max-time 5 https://github.com 2>/dev/null && echo "ok" || echo "нет")
+      log "диагностика: страна $c · сеть $n" ;;
     harden)
       ufw --force reset >>"$LOG" 2>&1
       ufw default deny incoming >>"$LOG" 2>&1

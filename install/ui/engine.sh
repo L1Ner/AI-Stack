@@ -3,9 +3,9 @@
 set -Eeuo pipefail
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
-PROG="$STATE/progress"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"
+PROG="$STATE/progress"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"; STOP="$STATE/stopped"
 SEL="$STATE/selected"
-: > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; : > "$SKIP"
+: > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; : > "$SKIP"; : > "$STOP"
 
 log() { echo "[$(date +%H:%M:%S)] $*" >> "$LOG"; }
 status() { echo "$1" >> "$STATUS"; }
@@ -67,7 +67,12 @@ run_task() {
   local name="$1" desc="$2" crit="$3"
   log "▶ $desc — начало"; status "● $desc"
   if ! task_cmd "$name"; then
-    echo "$name" >> "$ERRS"; log "✗ $desc — ОШИБКА"; status "✗ $desc — ошибка"
+    echo "$name" >> "$ERRS"; log "✗ $desc — ОШИБКА"
+    if [[ "$crit" == "1" ]]; then
+      echo "$name" >> "$STOP"; status "✗ Критическая ошибка: $desc — установка остановлена"
+    else
+      status "⚠ $desc — ошибка, продолжаю"
+    fi
     return 1
   fi
   echo "$name" >> "$DONE"
@@ -81,7 +86,10 @@ wait_deps() {
   if [[ -n "$deps" ]]; then IFS=',' read -ra arr <<<"$deps"; fi
   for d in ${arr[@]+"${arr[@]}"}; do
     if [[ -z "$d" ]]; then continue; fi
-    while ! is_done "$d" && ! is_bad "$d"; do sleep 0.2; done
+    while ! is_done "$d" && ! is_bad "$d"; do
+      if [[ -s "$STOP" ]]; then return 1; fi
+      sleep 0.2
+    done
     if is_bad "$d"; then return 1; fi
   done
 }
@@ -99,7 +107,8 @@ main() {
       run_task "$name" "$desc" "$crit" || exit 1 ) &
   done
   wait || true
-  if [[ -s "$ERRS" ]]; then status "✗ Завершено с ошибками: $(tr '\n' ' ' < "$ERRS")"
+  if [[ -s "$STOP" ]]; then log "остановлено критической ошибкой"
+  elif [[ -s "$ERRS" ]]; then status "⚠ Завершено с предупреждениями: $(tr '\n' ' ' < "$ERRS")"
   elif [[ -s "$SKIP" ]]; then status "✓ Завершено, пропущено: $(tr '\n' ' ' < "$SKIP")"
   else status "✓ Установка завершена"; fi
   log "движок завершён"

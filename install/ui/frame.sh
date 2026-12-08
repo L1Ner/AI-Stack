@@ -207,7 +207,7 @@ draw() { draw_state; draw_tree; draw_status; draw_logs; }
 
 sim_install() {
   local est=/tmp/appstack-engine
-  rm -rf "$est"; mkdir -p "$est"
+  rm -rf "$est"; mkdir -p "$est"; echo "0/13" > "$est/progress"
   : > "$est/engine.log"
   local est2=/tmp/appstack-engine
   : > "$est2/selected"
@@ -248,6 +248,7 @@ sim_install() {
   draw_status; draw_logs
 }
 
+rm -f /tmp/appstack-engine/progress
 collect_state
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do

@@ -15,14 +15,14 @@ is_bad() { grep -qx "$1" "$ERRS" "$SKIP" 2>/dev/null; }
 want() {
   case "$1" in packages|harden|edge) return 0 ;; esac
   [[ ! -s "$SEL" ]] && return 0
-  grep -qx "$1" "$SEL" && return 0
+  if grep -qx "$1" "$SEL"; then return 0; fi
   # автоматически тянем зависимости выбранного
   local e n d c ds x
   for e in "${TASKS[@]}"; do
     IFS='|' read -r n d c ds <<<"$e"
     grep -qx "$n" "$SEL" || continue
-    IFS=',' read -ra ds <<<"$d"
-    for x in "${ds[@]}"; do [[ "$x" == "$1" ]] && return 0; done
+    IFS=',' read -ra need <<<"$d"
+    for x in "${need[@]}"; do if [[ "$x" == "$1" ]]; then return 0; fi; done
   done
   return 1
 }

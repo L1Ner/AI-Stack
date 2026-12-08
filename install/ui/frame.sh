@@ -65,7 +65,7 @@ build_vis() {
 vis_pos() { local i; for i in "${!vis[@]}"; do [[ "${vis[$i]}" == "$1" ]] && { echo "$i"; return; }; done; echo -1; }
 
 hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 3;; edge) echo 2;; *) echo 1;; esac; }
-put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
+put() { printf '\e[%d;%dH%s\e[K' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
 cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
 trap cleanup EXIT
@@ -215,9 +215,9 @@ draw_settings() {
     i=$((r-top))
     put $r 1 "${C_CYN}│${C_R}"
     if (( i == SCUR )); then
-      put $r 2 "${C_REV}$(printf '%-*s' $((cols-3)) "${lines[$i]:-}")${C_R}"
+      local _w=$((cols-3)); local _t="${lines[$i]:0:$_w}"; put $r 2 "${C_REV}$(printf '%-*s' $_w "$_t")${C_R}"
     else
-      put $r 2 "$(printf '%-*s' $((cols-3)) "${lines[$i]:-}")"
+      local _w=$((cols-3)); local _t="${lines[$i]:0:$_w}"; put $r 2 "$(printf '%-*s' $_w "$_t")"
     fi
     put $r $cols "${C_CYN}│${C_R}"
   done
@@ -275,7 +275,7 @@ draw_tree() {
     if (( i == cur )); then
       put $r 1 "${C_CYN}│${C_R}"; put $r 2 "${C_REV}$(printf '%-*s' $((cols-3)) "$t")${C_R}"; put $r $cols "${C_CYN}│${C_R}"
     else
-      put $r 1 "${C_CYN}│${C_R}"; put $r 2 "$(printf '%-*s' $((cols-3)) "$t")"; put $r $cols "${C_CYN}│${C_R}"
+      put $r 1 "${C_CYN}│${C_R}"; local _w=$((cols-3)); local _t="${t:0:$_w}"; put $r 2 "$(printf '%-*s' $_w "$_t")"; put $r $cols "${C_CYN}│${C_R}"
     fi
   done
   put $bottom 1 "${C_CYN}└${C_R}"; hline $bottom $((cols-2)) 2; put $bottom $cols "${C_CYN}┘${C_R}"

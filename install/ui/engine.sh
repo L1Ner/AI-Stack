@@ -4,7 +4,7 @@ set -Eeuo pipefail
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
 PROG="$STATE/progress"; ERRS="$STATE/errors"
-: > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; echo "0/${#TASKS[@]}" > "$PROG"
+: > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; : > "$PROG"
 
 log() { echo "[$(date +%H:%M:%S)] $*" >> "$LOG"; }
 status() { echo "$1" >> "$STATUS"; }

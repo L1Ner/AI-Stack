@@ -253,12 +253,42 @@ UNIT
         && log "таймер: $(systemctl is-active appstack-backup.timer), следующий запуск: $(systemctl list-timers appstack-backup.timer --no-pager 2>/dev/null | awk 'NR==2{print $1,$2,$3}')" \
         || log "⚠ таймер не включён" ;;
     verify)
-      local bad=""
+      local ok=0 bad=0 line=""
+      chk() { if eval "$2" >/dev/null 2>&1; then log "✓ $1"; ok=$((ok+1)); else log "⚠ $1"; bad=$((bad+1)); fi; }
+      # службы
       local u
-      for u in caddy docker; do systemctl is-active --quiet "$u" || bad+="$u "; done
-      command -v openclaw >/dev/null || bad+="openclaw "
-      if [[ -n "$bad" ]]; then log "⚠ проблемы: $bad"; else log "verify: все базовые службы в порядке"; fi ;;
-
+      for u in caddy docker; do chk "служба $u" "systemctl is-active --quiet $u"; done
+      for u in tproxy-panel tproxy-server mtproxy web-proxy-panel-firewall; do
+        systemctl list-unit-files "$u.service" >/dev/null 2>&1 && chk "служба $u" "systemctl is-active --quiet $u"
+      done
+      # порты
+      local p
+      for p in 80 443; do chk "порт $p" "ss -ltn | awk '{print \$4}' | grep -q ':$p\$'"; done
+      chk "порт 5678 (n8n)" "ss -ltn | awk '{print \$4}' | grep -q ':5678\$'"
+      # HTTP локально
+      chk "HTTP 127.0.0.1:5678" "curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5678"
+      # OpenClaw
+      chk "openclaw CLI" "command -v openclaw"
+      chk "gateway status" "timeout 15 su - openclaw -c 'openclaw gateway status'"
+      # Telegram
+      if [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]]; then
+        chk "telegram getMe" "curl -fsS --max-time 8 'https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe' | grep -q '\"ok\":true'"
+      fi
+      # Docker-контейнеры
+      chk "контейнеры running" "[[ -n \"\$(docker ps -q 2>/dev/null)\" ]]"
+      # TLS домена панели
+      local d="${PANEL_DOMAIN:-}"
+      if [[ -n "$d" ]]; then
+        chk "HTTPS $d" "curl -fsS -o /dev/null --max-time 10 https://$d"
+        local days
+        days=$(echo | timeout 10 openssl s_client -servername "$d" -connect "$d:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+        if [[ -n "$days" ]]; then
+          local left=$(( ( $(date -d "$days" +%s) - $(date +%s) ) / 86400 ))
+          (( left > 7 )) && log "✓ TLS $d — $left дней" || log "⚠ TLS $d — $left дней"
+        fi
+      fi
+      log "итог: $ok прошло, $bad предупреждений"
+      (( bad == 0 )) || return 0 ;;
   esac
 }
 

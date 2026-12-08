@@ -77,9 +77,10 @@ run_task() {
 
 wait_deps() {
   local deps="$1" d
-  IFS=',' read -ra arr <<<"$deps"
-  for d in "${arr[@]}"; do
-    [[ -z "$d" ]] && continue
+  local -a arr=()
+  if [[ -n "$deps" ]]; then IFS=',' read -ra arr <<<"$deps"; fi
+  for d in ${arr[@]+"${arr[@]}"}; do
+    if [[ -z "$d" ]]; then continue; fi
     while ! is_done "$d" && ! is_bad "$d"; do sleep 0.2; done
     if is_bad "$d"; then return 1; fi
   done

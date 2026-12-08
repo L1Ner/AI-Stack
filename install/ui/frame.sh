@@ -146,7 +146,7 @@ draw_tree() {
         case "$key" in
           desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
           prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
-          embed) hopt=("Удалённые" "Локальные" "Локальные + fallback") ;;
+          embed) hopt=("Удалённые" "Удалённые + Ollama" "Только локальные") ;;
           *)     hopt=("—") ;;
         esac
         local hi chosen="${sel[$i]}" htxt=""
@@ -239,7 +239,7 @@ while :; do
         case "$key" in
           desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
           prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
-          embed) hopt=("Удалённые" "Локальные" "Локальные + fallback") ;;
+          embed) hopt=("Удалённые" "Удалённые + Ollama" "Только локальные") ;;
           *)     hopt=("—") ;;
         esac
         local hi chosen="${sel[$i]}" htxt=""

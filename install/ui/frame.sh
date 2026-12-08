@@ -49,6 +49,8 @@ STATUS=""
 SPIN=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
 SPIN_IDX=0
 TAB=0
+SCUR=0
+SET_N=13
 
 build_vis() {
   vis=(); local i sd=-1 k l d key _
@@ -169,6 +171,26 @@ draw_tabs() {
   hline $r $((cols-used)) $((used+1))
   put $r $cols "${C_CYN}┐${C_R}"
 }
+
+set_edit() {
+  local key="$1" cur="$2" title="$3" v
+  if have_gum_tty; then
+    v=$(gum input --header "$title" --value "$cur" 2>/dev/null) || return 1
+  else
+    printf '\n%s [%s]: ' "$title" "$cur" >&2; read -r v || return 1
+  fi
+  [[ -z "$v" ]] && return 1
+  case "$key" in
+    panel) PANEL_DOMAIN="$v" ;;
+    vpn)   VPN_DOMAIN="$v" ;;
+    email) ACME_EMAIL="$v" ;;
+  esac
+  local prof; prof="$(dirname "$0")/profile.sh"
+  ( source "$prof"; profile_write "" "$PANEL_DOMAIN" "$VPN_DOMAIN" "$ACME_EMAIL" \
+      "browser" "timeweb" "remote" "caddy" ) 2>/dev/null || true
+  return 0
+}
+have_gum_tty() { command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; }
 
 draw_settings() {
   local top=$((STATE_H+2)) bottom=$((rows-LOG_H-1)) r i

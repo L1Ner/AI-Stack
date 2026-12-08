@@ -201,10 +201,10 @@ SCHEMA_DIR="/etc/appstack/schema"
 schema_snapshot() {
   mkdir -p "$SCHEMA_DIR"
   local ver out
-  ver=$(su - openclaw -c "openclaw --version" 2>/dev/null | awk '{print $2}')
+  ver=$(openclaw --version 2>/dev/null | awk '{print $2}')
   out="$SCHEMA_DIR/openclaw-${ver:-unknown}.json"
   if [[ ! -s "$out" ]]; then
-    su - openclaw -c "openclaw config schema" > "$out" 2>/dev/null || { log "✗ не удалось получить схему"; return 1; }
+    openclaw config schema > "$out" 2>/dev/null || { log "✗ не удалось получить схему"; return 1; }
     log "схема сохранена: $out"
   fi
   printf '%s' "$out"

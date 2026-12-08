@@ -49,19 +49,37 @@ echo "0/${#TASKS[@]}" > "$PROG"
 task_cmd() {
   if (( DRY )); then log "[dry-run] $1: команды не выполняются"; sleep 0.3; return 0; fi
   case "$1" in
-    packages) sleep 3; log "пакеты установлены" ;;
-    harden)   sleep 2; log "SSH-уровень 3, ufw включён" ;;
-    edge)     sleep 2; log "edge установлен, ACME настроен" ;;
-    openclaw) sleep 4; log "OpenClaw установлен" ;;
-    wpp)      sleep 3; log "WPP установлен, панель на localhost" ;;
-    docker)   sleep 3; log "Docker установлен" ;;
-    models)   sleep 2; log "провайдеры и модели записаны" ;;
-    memory)   sleep 2; log "эмбеддинги настроены" ;;
-    channels) sleep 2; log "Telegram канал настроен" ;;
-    tgproxy)  sleep 2; log "Telegram web proxy поднят" ;;
-    compose)  sleep 3; log "Docker-сервисы подняты" ;;
-    backup)   sleep 2; log "restic инициализирован" ;;
-    verify)   sleep 2; log "проверки пройдены" ;;
+    packages)
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq >>"$LOG" 2>&1
+      apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip >>"$LOG" 2>&1
+      log "пакеты установлены: $(dpkg -l curl jq ufw fail2ban 2>/dev/null | awk '/^ii/{print $2}' | tr '\n' ' ')" ;;
+    harden)
+      ufw --force reset >>"$LOG" 2>&1
+      ufw default deny incoming >>"$LOG" 2>&1
+      ufw default allow outgoing >>"$LOG" 2>&1
+      ufw allow 22/tcp >>"$LOG" 2>&1
+      ufw allow 80/tcp >>"$LOG" 2>&1
+      ufw allow 443/tcp >>"$LOG" 2>&1
+      ufw --force enable >>"$LOG" 2>&1
+      systemctl enable --now fail2ban >>"$LOG" 2>&1
+      log "ufw: $(ufw status | head -1), fail2ban: $(systemctl is-active fail2ban)" ;;
+    edge)
+      if ! command -v caddy >/dev/null 2>&1; then
+        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg >>"$LOG" 2>&1
+        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+        apt-get update -qq >>"$LOG" 2>&1
+        apt-get install -y -qq caddy >>"$LOG" 2>&1
+      fi
+      systemctl enable --now caddy >>"$LOG" 2>&1
+      log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)" ;;
+    openclaw) sleep 1; log "OpenClaw: будет установлен следующим шагом" ;;
+    wpp) sleep 1; log "WPP: будет установлен следующим шагом" ;;
+    docker)
+      apt-get install -y -qq docker.io >>"$LOG" 2>&1
+      systemctl enable --now docker >>"$LOG" 2>&1
+      log "docker: $(docker --version 2>/dev/null), служба: $(systemctl is-active docker)" ;;
+    models|memory|channels|tgproxy|compose|backup|verify) sleep 1; log "$1: будет реализовано следующим шагом" ;;
   esac
 }
 

@@ -99,7 +99,7 @@ load_profile() {
 STATE_LINES=()
 collect_state() {
   STATE_LINES=()
-  local cpu cores virt ram avail swap dline port443 tun arm inst arch
+  local cpu cores virt ram avail swap dline port443 tun arm inst arch clock net dpct dtype
   # CPU: короткая модель + ядра + тип виртуализации
   cpu=$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null \
     | sed -e 's/^ *//' -e 's/Intel(R) //g' -e 's/AMD //g' -e 's/(R)//g' -e 's/(TM)//g' \
@@ -110,9 +110,11 @@ collect_state() {
   ram=$(awk '/MemTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   avail=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
   swap=$(awk '/SwapTotal/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+  clock=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo "?")
+  net=$(curl -sS -o /dev/null --max-time 4 https://api.timeweb.ai 2>/dev/null && echo ok || echo нет)
   local swaptxt="${C_D}SWAP нет${C_R}"; (( swap > 0 )) && swaptxt="${C_GRN}SWAP ${swap}МБ${C_R}"
   # Диск: свободно/занято + тип носителя
-  local dfree dpct rota dtype
+  local dfree rota
   read -r dfree dpct <<<"$(df -Ph / 2>/dev/null | awk 'NR==2{print $4, $5}')"
   rota=$(lsblk -dno ROTA 2>/dev/null | head -1)
   case "$rota" in 0) dtype="SSD";; 1) dtype="HDD";; *) dtype="?";; esac

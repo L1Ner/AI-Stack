@@ -256,19 +256,22 @@ draw_tree() {
       elif [[ "$kind" == "H" ]]; then
         local -a hopt
         case "$key" in
-          desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
+          desk)  hopt=("Браузер" "GhostDesk" "Android") ;;
           prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
           embed) hopt=("Удалённые" "Удалённые + Ollama" "Только локальные") ;;
           edge)  hopt=("Caddy" "Nginx") ;;
           *)     hopt=("—") ;;
         esac
-        local hi chosen="${sel[$i]}" htxt=""
+        local hi chosen="${sel[$i]}" plaintxt=""
         for ((hi=0; hi<${#hopt[@]}; hi++)); do
-          if (( hi == chosen )); then htxt+="${C_GRN}(•)${C_R} ${hopt[$hi]}   "
-          else htxt+="${C_D}( )${C_R} ${hopt[$hi]}   "; fi
+          if (( hi == chosen )); then plaintxt+="(*) ${hopt[$hi]}   "
+          else plaintxt+="( ) ${hopt[$hi]}   "; fi
         done
-        local hptr="${indent}  "; (( i == cur )) && hptr="${C_CYN}${indent}> ${C_R}"
-        t="${hptr}${label}: ${htxt}"
+        # обрезаем ДО раскраски, чтобы не резать escape-последовательности
+        local full="${indent}${label}: ${plaintxt}"
+        local w=$((cols-6))
+        full="${full:0:$w}"
+        if (( i == cur )); then t="${C_CYN}${full}${C_R}"; else t="$full"; fi
       elif [[ "$kind" == "R" ]]; then
         local rmark="${C_D}( )${C_R}"; (( ${sel[$i]} )) && rmark="${C_GRN}(•)${C_R}"
         local rptr="${indent}  "; (( i == cur )) && rptr="${C_CYN}${indent}> ${C_R}"

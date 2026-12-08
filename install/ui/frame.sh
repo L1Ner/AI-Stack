@@ -222,8 +222,8 @@ while :; do
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in
-             "[A") build_vis; local cp; cp=$(vis_pos "$cur"); (( cp > 0 )) && cur=${vis[$((cp-1))]} ;;
-             "[B") build_vis; local cp; cp=$(vis_pos "$cur"); (( cp < ${#vis[@]}-1 )) && cur=${vis[$((cp+1))]} ;;
+             "[A") build_vis; cp=$(vis_pos "$cur"); if (( cp > 0 )); then cur=${vis[$((cp-1))]}; fi ;;
+             "[B") build_vis; cp=$(vis_pos "$cur"); if (( cp < ${#vis[@]}-1 )); then cur=${vis[$((cp+1))]}; fi ;;
              "[C") IFS='|' read -r kind _ _ key _ <<<"${tree[$cur]}"
                     [[ "$kind" == "G" ]] && collapsed[$cur]=0
                     [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 1) % $(hcount "$key") )) ;;

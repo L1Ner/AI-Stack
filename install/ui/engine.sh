@@ -134,7 +134,7 @@ task_cmd() {
       su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY '$key'" >>"$LOG" 2>&1 || log "не удалось сохранить ключ"
       cat > /tmp/oc-models.json <<'JSON'
 {"secrets":{"providers":{"store":{"source":"store"}}},
- "models":{"providers":{"timeweb":{"baseUrl":"https://api.timeweb.ai/v1","apiKey":{"source":"store","name":"TIMEWEB_AI_KEY"}}}},
+ "models":{"providers":{"timeweb":{"baseUrl":"https://api.timeweb.ai/v1","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}},
  "agents":{"defaults":{"model":{"primary":"timeweb/deepseek/deepseek-flash","fallbacks":["timeweb/dashscope/qwen3.5-flash"]},
  "models":{"timeweb/deepseek/deepseek-flash":{},"timeweb/dashscope/qwen3.5-flash":{},"timeweb/anthropic/claude-haiku-5-5":{}}}}}
 JSON

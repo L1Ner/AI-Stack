@@ -73,7 +73,17 @@ task_cmd() {
       fi
       systemctl enable --now caddy >>"$LOG" 2>&1
       log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)" ;;
-    openclaw) sleep 1; log "OpenClaw: будет установлен следующим шагом" ;;
+    openclaw)
+      id -u openclaw >/dev/null 2>&1 || useradd -m -s /bin/bash openclaw >>"$LOG" 2>&1
+      if ! command -v openclaw >/dev/null 2>&1 && [[ ! -x /opt/openclaw/bin/openclaw ]]; then
+        curl -fsSL https://openclaw.ai/install.sh -o /tmp/oc-install.sh >>"$LOG" 2>&1
+        bash /tmp/oc-install.sh >>"$LOG" 2>&1 || log "установщик вернул ошибку"
+      fi
+      local ocb=""
+      command -v openclaw >/dev/null 2>&1 && ocb="openclaw"
+      [[ -z "$ocb" && -x /opt/openclaw/bin/openclaw ]] && ocb="/opt/openclaw/bin/openclaw"
+      if [[ -z "$ocb" ]]; then log "✗ OpenClaw не установлен"; return 1; fi
+      log "openclaw: $($ocb --version 2>&1 | head -1)" ;;
     wpp) sleep 1; log "WPP: будет установлен следующим шагом" ;;
     docker)
       apt-get install -y -qq docker.io >>"$LOG" 2>&1

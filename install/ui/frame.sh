@@ -214,7 +214,11 @@ draw_settings() {
   for ((r=top; r<bottom; r++)); do
     i=$((r-top))
     put $r 1 "${C_CYN}│${C_R}"
-    put $r 2 "$(printf '%-*s' $((cols-3)) "${lines[$i]:-}")"
+    if (( i == SCUR )); then
+      put $r 2 "${C_REV}$(printf '%-*s' $((cols-3)) "${lines[$i]:-}")${C_R}"
+    else
+      put $r 2 "$(printf '%-*s' $((cols-3)) "${lines[$i]:-}")"
+    fi
     put $r $cols "${C_CYN}│${C_R}"
   done
 }
@@ -383,6 +387,13 @@ while :; do
   draw_logs
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
+           if (( TAB == 1 )); then
+             case "$e" in
+               "[A") (( SCUR > 0 )) && SCUR=$((SCUR-1)) ;;
+               "[B") (( SCUR < SET_N-1 )) && SCUR=$((SCUR+1)) ;;
+             esac
+             continue
+           fi
            case "$e" in
              "[A") build_vis; cp=$(vis_pos "$cur"); if (( cp > 0 )); then cur=${vis[$((cp-1))]}; fi ;;
              "[B") build_vis; cp=$(vis_pos "$cur"); if (( cp < ${#vis[@]}-1 )); then cur=${vis[$((cp+1))]}; fi ;;
@@ -421,7 +432,15 @@ while :; do
            done
            sel[$cur]=1
          fi ;;
-    "") IFS='|' read -r kind _ _ key _ <<<"${tree[$cur]}"
+    "") if (( TAB == 1 )); then
+           case "$SCUR" in
+             0) set_edit panel "${PANEL_DOMAIN:-vpn.example.com}" "Домен панели" ;;
+             2) set_edit vpn "${VPN_DOMAIN:-node.example.com}" "Домен VPN-узла" ;;
+             4) set_edit email "${ACME_EMAIL:-admin@example.com}" "ACME email" ;;
+           esac
+           continue
+         fi
+         IFS='|' read -r kind _ _ key _ <<<"${tree[$cur]}"
          if [[ "$kind" == "G" ]]; then
            collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
          else

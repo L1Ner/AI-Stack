@@ -30,8 +30,7 @@ tree=(
  "I|Hermes Agent|1|hermes"
  "I|OpenJarvis (позже)|1|jarvis"
  "G|Другие сервисы|0|other"
- "R|Edge: Caddy|1|edge|1"
- "R|Edge: Nginx|1|edge|0"
+ "H|Edge|1|edge|0"
  "I|N8N  [docker]|1|n8n"
  "I|Telegram Web Proxy|1|tgproxy"
  "G|Резервное копирование|0|backup"
@@ -60,7 +59,7 @@ build_vis() {
 }
 vis_pos() { local i; for i in "${!vis[@]}"; do [[ "${vis[$i]}" == "$1" ]] && { echo "$i"; return; }; done; echo -1; }
 
-hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 3;; *) echo 1;; esac; }
+hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 3;; edge) echo 2;; *) echo 1;; esac; }
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
 cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
@@ -147,6 +146,7 @@ draw_tree() {
           desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
           prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
           embed) hopt=("Удалённые" "Удалённые + Ollama" "Только локальные") ;;
+          edge)  hopt=("Caddy" "Nginx") ;;
           *)     hopt=("—") ;;
         esac
         local hi chosen="${sel[$i]}" htxt=""
@@ -255,6 +255,7 @@ while :; do
           desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
           prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
           embed) hopt=("Удалённые" "Удалённые + Ollama" "Только локальные") ;;
+          edge)  hopt=("Caddy" "Nginx") ;;
           *)     hopt=("—") ;;
         esac
         local hi chosen="${sel[$i]}" htxt=""
@@ -275,7 +276,7 @@ while :; do
          if [[ "$kind" == "G" ]]; then
            collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
          else
-           sim_install; break
+           sim_install || true; break
          fi ;;
   esac
   draw

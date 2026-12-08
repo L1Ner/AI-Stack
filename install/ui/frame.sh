@@ -25,7 +25,6 @@ tree=(
  "H|Провайдер|3|prov|0"
  "G|Память|2|memory"
  "H|Эмбеддинги|3|embed|0"
- "I|Ollama как fallback|3|fb"
  "I|Веб-поиск|2|search"
  "I|Каналы: Telegram|2|tg"
  "I|Hermes Agent|1|hermes"
@@ -61,7 +60,7 @@ build_vis() {
 }
 vis_pos() { local i; for i in "${!vis[@]}"; do [[ "${vis[$i]}" == "$1" ]] && { echo "$i"; return; }; done; echo -1; }
 
-hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 2;; *) echo 1;; esac; }
+hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 3;; *) echo 1;; esac; }
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
 cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
@@ -147,7 +146,7 @@ draw_tree() {
         case "$key" in
           desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
           prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
-          embed) hopt=("Удалённые" "Локальные") ;;
+          embed) hopt=("Удалённые" "Локальные" "Локальные + fallback") ;;
           *)     hopt=("—") ;;
         esac
         local hi chosen="${sel[$i]}" htxt=""
@@ -240,7 +239,7 @@ while :; do
         case "$key" in
           desk)  hopt=("Браузер" "GhostDesk" "Android (позже)") ;;
           prov)  hopt=("Timeweb" "RouterAI" "Свой") ;;
-          embed) hopt=("Удалённые" "Локальные") ;;
+          embed) hopt=("Удалённые" "Локальные" "Локальные + fallback") ;;
           *)     hopt=("—") ;;
         esac
         local hi chosen="${sel[$i]}" htxt=""

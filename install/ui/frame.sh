@@ -56,7 +56,7 @@ build_vis() {
     (( sd >= 0 && d > sd )) && continue
     sd=-1
     vis+=("$i")
-    [[ "$k" == "G" && ${collapsed[$i]} -eq 1 ]] && sd=$d
+    if [[ "$k" == "G" && ${collapsed[$i]} -eq 1 ]]; then sd=$d; fi
   done
 }
 vis_pos() { local i; for i in "${!vis[@]}"; do [[ "${vis[$i]}" == "$1" ]] && { echo "$i"; return; }; done; echo -1; }
@@ -130,12 +130,12 @@ draw_tree() {
   build_vis
   local h=$((bottom-top-1))
   local cpos; cpos=$(vis_pos "$cur"); (( cpos < 0 )) && cpos=0
-  (( cpos < scroll )) && scroll=$cpos
-  (( cpos >= scroll + h )) && scroll=$((cpos - h + 1))
+  if (( cpos < scroll )); then scroll=$cpos; fi
+  if (( cpos >= scroll + h )); then scroll=$((cpos - h + 1)); fi
   for ((r=top+1; r<bottom; r++)); do
     local vi=$((scroll + r - top - 1))
     i=-1; local t=""
-    (( vi < ${#vis[@]} )) && i=${vis[$vi]}
+    if (( vi < ${#vis[@]} )); then i=${vis[$vi]}; fi
     if (( i >= 0 )); then
       IFS='|' read -r kind label depth key _ <<<"${tree[$i]}"
       local indent=""; local d; for ((d=0; d<depth; d++)); do indent+="  "; done

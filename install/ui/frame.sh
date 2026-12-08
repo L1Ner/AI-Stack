@@ -228,6 +228,15 @@ sim_install() {
       s3) echo backup >> "$est2/selected" ;;
     esac
   done
+  local prof; prof="$(dirname "$0")/profile.sh"
+  local svc="" i k l d key _
+  for ((i=0;i<${#tree[@]};i++)); do
+    IFS='|' read -r k l d key _ <<<"${tree[$i]}"
+    [[ "$k" == "I" ]] && (( sel[$i] )) && svc+="$key "
+  done
+  bash "$prof" 2>/dev/null || true
+  ( source "$prof"; profile_write "$svc" "${PANEL_DOMAIN:-vpn.example.com}" "${VPN_DOMAIN:-node.example.com}" \
+      "${ACME_EMAIL:-admin@example.com}" "browser" "timeweb" "remote" "caddy" ) 2>/dev/null || true
   local eng; eng="$(dirname "$0")/engine.sh"
   if command -v tmux >/dev/null 2>&1; then
     tmux new-session -d -s appstack-engine "bash '$eng'" 2>/dev/null || bash "$eng" &

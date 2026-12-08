@@ -86,19 +86,18 @@ task_cmd() {
       log "openclaw: $($ocb --version 2>&1 | head -1)" ;;
     wpp)
       export DEBIAN_FRONTEND=noninteractive
-      if [[ ! -d /opt/tproxy-panel ]]; then
-        curl -fsSL https://raw.githubusercontent.com/POLESNIESOVETI12/web-panel-proxy/main/install.sh -o /tmp/wpp.sh >>"$LOG" 2>&1
-        if [[ -s /tmp/wpp.sh ]]; then
-          bash /tmp/wpp.sh >>"$LOG" 2>&1 || log "⚠ установщик WPP вернул ошибку"
-        else
-          log "✗ не удалось скачать install.sh"; return 1
-        fi
+      pkill -f 'web-panel-proxy' 2>/dev/null || true
+      rm -f /run/lock/web-panel-proxy.lock
+      rm -rf /var/tmp/web-panel-proxy-install.* 2>/dev/null || true
+      rm -rf /etc/web-proxy-panel 2>/dev/null || true
+      curl -fsSL https://raw.githubusercontent.com/POLESNIESOVETI12/web-panel-proxy/main/install.sh -o /tmp/wpp.sh >>"$LOG" 2>&1
+      if [[ ! -s /tmp/wpp.sh ]]; then log "✗ не удалось скачать installer"; return 1; fi
+      script -qec 'timeout 600 bash /tmp/wpp.sh' /dev/null >>"$LOG" 2>&1 || log "⚠ installer завершился с ошибкой/таймаутом"
+      pkill -f 'web-panel-proxy' 2>/dev/null || true
+      if [[ ! -x /opt/web-panel-proxy/xray/xray ]]; then
+        log "✗ WPP не установлен (нет /opt/web-panel-proxy/xray/xray)"; return 1
       fi
-      if [[ -d /opt/tproxy-panel ]]; then
-        log "WPP установлен: $(ls /opt/tproxy-panel 2>/dev/null | head -3 | tr '\n' ' ')"
-      else
-        log "✗ WPP не установлен"; return 1
-      fi ;;
+      log "WPP установлен, порты: $(ss -ltn 2>/dev/null | awk '{print $4}' | grep -oE ':(8080|8443|2087|2096)$' | sort -u | tr '\n' ' ')" ;;
     openclaw.onboard|onboard)
       su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "onboard вернул ошибку"
       log "onboard выполнен" ;;

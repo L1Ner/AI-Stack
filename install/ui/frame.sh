@@ -7,7 +7,7 @@ rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 
 (( rows < 18 )) && rows=18
 rows=$((rows-1))
 (( cols < 60 )) && cols=60
-STATE_H=4; STATUS_H=1; LOG_H=6
+STATE_H=2; STATUS_H=1; LOG_H=6
 
 C_R=$'\e[0m'; C_B=$'\e[1m'; C_D=$'\e[2m'
 C_GRN=$'\e[32m'; C_YEL=$'\e[33m'; C_RED=$'\e[31m'; C_CYN=$'\e[36m'; C_MAG=$'\e[35m'
@@ -66,6 +66,11 @@ vis_pos() { local i; for i in "${!vis[@]}"; do [[ "${vis[$i]}" == "$1" ]] && { e
 
 hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 3;; edge) echo 2;; *) echo 1;; esac; }
 put() { printf '\e[%d;%dH%s\e[K' "$1" "$2" "$3"; }
+vis_cut() {
+  local t="$1" w="$2"
+  t=$(printf '%s' "$t" | sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g')
+  printf '%s' "${t:0:$w}"
+}
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
 cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
 trap cleanup EXIT
@@ -152,13 +157,11 @@ collect_state() {
 }
 
 draw_state() {
-  put 1 1 "${C_CYN}┌─ СОСТОЯНИЕ СЕРВЕРА ${C_R}"; hline 1 $((cols-23)) 23; put 1 $cols "${C_CYN}┐${C_R}"
-  local -a L=("${STATE_LINES[@]:-}")
-  local r
-  for ((r=2; r<STATE_H; r++)); do
-    put $r 1 "${C_CYN}│${C_R}"; put $r 2 "$(printf '%-*s' $((cols-3)) "${L[$((r-2))]:-}")"; put $r $cols "${C_CYN}│${C_R}"
+  # Панели нет: две строки диагностики печатаются как обычный текст
+  local r=1 i
+  for ((i=0; i<${#STATE_LINES[@]}; i++)); do
+    put $((r+i)) 1 "${STATE_LINES[$i]}"
   done
-  put $STATE_H 1 "${C_CYN}└${C_R}"; hline $STATE_H $((cols-2)) 2; put $STATE_H $cols "${C_CYN}┘${C_R}"
 }
 
 draw_tabs() {
@@ -193,7 +196,7 @@ set_edit() {
 have_gum_tty() { command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; }
 
 draw_settings() {
-  local top=$((STATE_H+2)) bottom=$((rows-LOG_H-1)) r i
+  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
   local -a lines=(
     "  Домены       panel: ${PANEL_DOMAIN:-vpn.example.com}"
     "               vpn:   ${VPN_DOMAIN:-node.example.com}"
@@ -224,7 +227,7 @@ draw_settings() {
 }
 
 draw_tree() {
-  local top=$((STATE_H+2)) bottom=$((rows-LOG_H-1)) r i
+  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
   draw_tabs
   build_vis
   local h=$((bottom-top-1))
@@ -305,7 +308,7 @@ draw_logs() {
   done=${prog%%/*}; total=${prog##*/}
   if (( ${total:-0} > 0 )); then pct=$(( ${done:-0} * 100 / total )); fi
   local stage; stage=$(grep -v '^[[:space:]]*$' /tmp/appstack-engine/status 2>/dev/null | tail -n 1 | cut -c1-40)
-  local stxt="${stage:-${STATUS//$'\e'*/}↑/↓ выбор · пробел отметить · Enter установить}"
+  local stxt="${stage:-Готов к установке}"
   local left="┌─ ${stxt:0:34} "
   local barw=16 fill pctxt=" ${pct}% "
   fill=$(( pct * barw / 100 ))

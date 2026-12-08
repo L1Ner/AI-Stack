@@ -101,6 +101,9 @@ task_cmd() {
         su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "⚠ onboard вернул ошибку"
         loginctl enable-linger openclaw >>"$LOG" 2>&1 || true
       fi
+      # установить и запустить службу gateway (создаёт systemd-юнит)
+      su - openclaw -c "openclaw gateway install" >>"$LOG" 2>&1 || log "⚠ gateway install вернул ошибку"
+      sleep 5
       if systemctl --user -M openclaw@ is-active openclaw-gateway >/dev/null 2>&1; then
         log "gateway: active"
       else

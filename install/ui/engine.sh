@@ -126,6 +126,9 @@ task_cmd() {
       systemctl enable --now docker >>"$LOG" 2>&1
       log "docker: $(docker --version 2>/dev/null), служба: $(systemctl is-active docker)" ;;
     models)
+      local sch; sch=$(schema_snapshot) || return 1
+      schema_has "models.providers" "$sch" || { log "✗ схема models.providers изменилась"; return 1; }
+      schema_has "secrets.providers" "$sch" || { log "✗ схема secrets.providers изменилась"; return 1; }
       local key="${TIMEWEB_AI_KEY:-}"
       if [[ -z "$key" ]]; then log "✗ TIMEWEB_AI_KEY не задан"; return 1; fi
       su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY '$key'" >>"$LOG" 2>&1 || log "не удалось сохранить ключ"
@@ -139,6 +142,23 @@ JSON
       log "модели Timeweb записаны" ;;
     memory|channels|tgproxy|compose|backup|verify) sleep 1; log "$1: будет реализовано следующим шагом" ;;
   esac
+}
+
+# --- схема OpenClaw: читаем по факту, а не по памяти ------------------------
+SCHEMA_DIR="/etc/appstack/schema"
+schema_snapshot() {
+  mkdir -p "$SCHEMA_DIR"
+  local ver out
+  ver=$(su - openclaw -c "openclaw --version" 2>/dev/null | awk '{print $2}')
+  out="$SCHEMA_DIR/openclaw-${ver:-unknown}.json"
+  if [[ ! -s "$out" ]]; then
+    su - openclaw -c "openclaw config schema" > "$out" 2>/dev/null || { log "✗ не удалось получить схему"; return 1; }
+    log "схема сохранена: $out"
+  fi
+  printf '%s' "$out"
+}
+schema_has() {
+  python3 /usr/local/lib/appstack/schema_has.py "$2" "$1" 2>/dev/null
 }
 
 run_task() {

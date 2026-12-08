@@ -149,7 +149,7 @@ task_cmd() {
  "agents":{"defaults":{"model":{"primary":"timeweb/deepseek/deepseek-flash","fallbacks":["timeweb/dashscope/qwen3.5-flash"]},
  "models":{"timeweb/deepseek/deepseek-flash":{},"timeweb/dashscope/qwen3.5-flash":{},"timeweb/anthropic/claude-haiku-5-5":{}}}}}
 JSON
-      su - openclaw -c "openclaw config patch --file /tmp/oc-models.json" >>"$LOG" 2>&1 || { log "✗ config patch не применился"; return 1; }
+      oc_config_mutate /tmp/oc-models.json >>"$LOG" 2>&1 || { log "✗ config patch не применился"; return 1; }
       log "модели Timeweb записаны" ;;
     memory)
       local sch; sch=$(schema_snapshot) || return 1
@@ -157,7 +157,7 @@ JSON
       cat > /tmp/p-mem.json <<'JSON'
 {"memory":{"search":{"enabled":true}}}
 JSON
-      su - openclaw -c "openclaw config patch --file /tmp/p-mem.json" >>"$LOG" 2>&1 || { log "⚠ патч memory не применился"; return 0; }
+      oc_config_mutate /tmp/p-mem.json || { log "⚠ патч memory не применился"; return 0; }
       log "memory: патч применён" ;;
     channels)
       local sch; sch=$(schema_snapshot) || return 1
@@ -169,7 +169,7 @@ JSON
       cat > /tmp/p-tg.json <<'JSON'
 {"channels":{"telegram":{"enabled":true,"botToken":{"source":"store","provider":"store","id":"TELEGRAM_BOT_TOKEN"}}}}
 JSON
-      su - openclaw -c "openclaw config patch --file /tmp/p-tg.json" >>"$LOG" 2>&1 || { log "⚠ патч channels не применился"; return 0; }
+      oc_config_mutate /tmp/p-tg.json || { log "⚠ патч channels не применился"; return 0; }
       log "channels: Telegram настроен" ;;
     tgproxy)
       command -v caddy >/dev/null || { log "✗ нет caddy"; return 1; }
@@ -233,6 +233,38 @@ sys.exit(0 if n else 1)
 ' "$2" "$1" 2>/dev/null
 }
 
+# --- применение патча конфига с offline-фолбэком ----------------------------
+OC_OFFLINE_FLAG=""
+oc_detect_offline_flag() {
+  if openclaw config patch --help 2>/dev/null | grep -q -- '--offline'; then
+    OC_OFFLINE_FLAG="--offline"
+    log "config patch: поддержка --offline есть"
+  else
+    log "config patch: --offline нет, будет stop/patch/start"
+  fi
+}
+oc_config_mutate() {
+  local file="$1"
+  if [[ -n "$OC_OFFLINE_FLAG" ]]; then
+    su - openclaw -c "openclaw config patch --file '$file' $OC_OFFLINE_FLAG" >>"$LOG" 2>&1 && return 0
+  fi
+  if timeout 10 su - openclaw -c "openclaw gateway status" >/dev/null 2>&1; then
+    su - openclaw -c "openclaw config patch --file '$file'" >>"$LOG" 2>&1 && return 0
+    log "живой патч не прошёл — перехожу в offline"
+  fi
+  systemctl --user -M openclaw@ stop openclaw-gateway >>"$LOG" 2>&1 || true
+  sleep 3
+  local rc=0
+  su - openclaw -c "openclaw config patch --file '$file'" >>"$LOG" 2>&1 || rc=$?
+  systemctl --user -M openclaw@ start openclaw-gateway >>"$LOG" 2>&1 || true
+  local i=0
+  while (( i < 40 )); do
+    if timeout 5 su - openclaw -c "openclaw gateway status" >/dev/null 2>&1; then break; fi
+    sleep 3; i=$((i+1))
+  done
+  return $rc
+}
+
 run_task() {
   local name="$1" desc="$2" crit="$3"
   log "▶ $desc — начало"; status "● $desc"
@@ -265,6 +297,7 @@ wait_deps() {
 }
 
 main() {
+  oc_detect_offline_flag
   local entry name deps crit desc
   for entry in "${TASKS[@]}"; do
     IFS='|' read -r name deps crit desc <<<"$entry"

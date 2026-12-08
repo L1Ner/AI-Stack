@@ -156,6 +156,13 @@ collect_state() {
   STATE_LINES+=("  ${port443}   $([[ -z "$inst" ]] && echo "${C_GRN}чистый${C_R}" || echo "${C_YEL}есть: ${inst}${C_R}")   ${tun}   $([[ "$clock" == "yes" ]] && echo "${C_GRN}время${C_R}" || echo "${C_YEL}время${C_R}") · ${C_GRN}сеть${C_R} ${net}${arm}")
 }
 
+clear_content() {
+  local r
+  for ((r=STATE_H+2; r<=rows-LOG_H-1; r++)); do
+    put $r 1 "$(printf '%-*s' $cols '')"
+  done
+}
+
 draw_state() {
   # Панели нет: две строки диагностики печатаются как обычный текст
   local r=1 i
@@ -196,6 +203,7 @@ set_edit() {
 have_gum_tty() { command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; }
 
 draw_settings() {
+  clear_content
   local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
   local -a lines=(
     "  Домены       panel: ${PANEL_DOMAIN:-vpn.example.com}"
@@ -227,6 +235,7 @@ draw_settings() {
 }
 
 draw_tree() {
+  clear_content
   local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
   draw_tabs
   build_vis

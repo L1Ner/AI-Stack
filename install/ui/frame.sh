@@ -304,8 +304,8 @@ draw_logs() {
   prog=$(cat /tmp/appstack-engine/progress 2>/dev/null || echo "0/0")
   done=${prog%%/*}; total=${prog##*/}
   if (( ${total:-0} > 0 )); then pct=$(( ${done:-0} * 100 / total )); fi
-  local lastlog; lastlog=$(tail -n 1 /tmp/appstack-engine/engine.log 2>/dev/null | cut -c1-48)
-  local stxt="${lastlog:-${STATUS//$'\e'*/}}"
+  local stage; stage=$(grep -v '^[[:space:]]*$' /tmp/appstack-engine/status 2>/dev/null | tail -n 1 | cut -c1-40)
+  local stxt="${stage:-${STATUS//$'\e'*/}↑/↓ выбор · пробел отметить · Enter установить}"
   local left="┌─ ${stxt:0:34} "
   local barw=16 fill pctxt=" ${pct}% "
   fill=$(( pct * barw / 100 ))

@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 # Движок задач: выбор из дерева, зависимости, параллельность, ошибки.
 set -Eeuo pipefail
+load_secrets() {
+  local f=/etc/appstack/secrets.yaml
+  [[ -r "$f" ]] || return 0
+  local k v
+  while IFS=':' read -r k v; do
+    k=$(echo "$k" | tr -d ' "'); v=$(echo "$v" | tr -d ' "')
+    [[ -z "$k" || "$k" == \#* ]] && continue
+    [[ -z "${!k:-}" ]] && export "$k=$v"
+  done < "$f"
+}
+load_secrets
 DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
@@ -42,7 +53,7 @@ TASKS=(
  "tgproxy|edge|0|Telegram Web Proxy"
  "compose|docker|0|Docker-сервисы"
  "backup|harden|0|Резервное копирование"
- "verify|models,memory,channels,compose,backup|0|Проверка"
+ "verify|packages|0|Проверка"
 )
 echo "0/${#TASKS[@]}" > "$PROG"
 
@@ -180,8 +191,11 @@ services:
 volumes:
   n8n_data:
 YAML
-      docker compose -f /opt/appstack/services/compose.yaml up -d >>"$LOG" 2>&1 || { log "⚠ compose не поднялся"; return 0; }
-      log "compose: $(docker ps --format '{{.Names}}' | tr '\n' ' ')" ;;
+      docker compose -f /opt/appstack/services/compose.yaml up -d >>"$LOG" 2>&1 || { log "⚠ compose не поднялся"; return 1; }
+      sleep 5
+      local names; names=$(docker ps --format '{{.Names}}' 2>/dev/null | tr '\n' ' ')
+      if [[ -z "$names" ]]; then log "✗ контейнеры не запустились"; return 1; fi
+      log "compose: $names" ;;
     backup)
       command -v restic >/dev/null || apt-get install -y -qq restic >>"$LOG" 2>&1
       mkdir -p /var/backups/appstack

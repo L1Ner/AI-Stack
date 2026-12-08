@@ -7,7 +7,7 @@ rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 
 (( rows < 18 )) && rows=18
 rows=$((rows-1))
 (( cols < 60 )) && cols=60
-STATE_H=5; STATUS_H=1; LOG_H=6
+STATE_H=4; STATUS_H=1; LOG_H=6
 
 C_R=$'\e[0m'; C_B=$'\e[1m'; C_D=$'\e[2m'
 C_GRN=$'\e[32m'; C_YEL=$'\e[33m'; C_RED=$'\e[31m'; C_CYN=$'\e[36m'; C_MAG=$'\e[35m'
@@ -48,6 +48,19 @@ done
 cur=1
 scroll=0
 STATUS=""
+
+build_vis() {
+  vis=(); local i sd=-1 k l d key _
+  for ((i=0; i<${#tree[@]}; i++)); do
+    IFS='|' read -r k l d key _ <<<"${tree[$i]}"
+    (( sd >= 0 && d > sd )) && continue
+    sd=-1
+    vis+=("$i")
+    [[ "$k" == "G" && ${collapsed[$i]} -eq 1 ]] && sd=$d
+  done
+}
+vis_pos() { local i; for i in "${!vis[@]}"; do [[ "${vis[$i]}" == "$1" ]] && { echo "$i"; return; }; done; echo -1; }
+
 hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 2;; *) echo 1;; esac; }
 put() { printf '\e[%d;%dH%s' "$1" "$2" "$3"; }
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
@@ -114,12 +127,16 @@ draw_state() {
 draw_tree() {
   local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
   put $top 1 "${C_CYN}┌─ ЧТО УСТАНОВИТЬ ${C_R}"; hline $top $((cols-20)) 20; put $top $cols "${C_CYN}┐${C_R}"
+  build_vis
   local h=$((bottom-top-1))
-  (( cur < scroll )) && scroll=$cur
-  (( cur >= scroll + h )) && scroll=$((cur - h + 1))
+  local cpos; cpos=$(vis_pos "$cur"); (( cpos < 0 )) && cpos=0
+  (( cpos < scroll )) && scroll=$cpos
+  (( cpos >= scroll + h )) && scroll=$((cpos - h + 1))
   for ((r=top+1; r<bottom; r++)); do
-    i=$((scroll + r - top - 1)); local t=""
-    if (( i < ${#tree[@]} )); then
+    local vi=$((scroll + r - top - 1))
+    i=-1; local t=""
+    (( vi < ${#vis[@]} )) && i=${vis[$vi]}
+    if (( i >= 0 )); then
       IFS='|' read -r kind label depth key _ <<<"${tree[$i]}"
       local indent=""; local d; for ((d=0; d<depth; d++)); do indent+="  "; done
       if [[ "$kind" == "G" ]]; then
@@ -205,8 +222,8 @@ while :; do
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in
-             "[A") ((cur>0)) && cur=$((cur-1)) ;;
-             "[B") ((cur<${#tree[@]}-1)) && cur=$((cur+1)) ;;
+             "[A") build_vis; local cp; cp=$(vis_pos "$cur"); (( cp > 0 )) && cur=${vis[$((cp-1))]} ;;
+             "[B") build_vis; local cp; cp=$(vis_pos "$cur"); (( cp < ${#vis[@]}-1 )) && cur=${vis[$((cp+1))]} ;;
              "[C") IFS='|' read -r kind _ _ key _ <<<"${tree[$cur]}"
                     [[ "$kind" == "G" ]] && collapsed[$cur]=0
                     [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 1) % $(hcount "$key") )) ;;
@@ -216,7 +233,8 @@ while :; do
            esac ;;
     " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
          if [[ "$kind" == "I" ]]; then sel[$cur]=$(( 1 - ${sel[$cur]} ))
-         elif [[ "$kind" == "H" ]]; then sel[$cur]=$(( (${sel[$cur]} + 1) % $(hcount "$key") ))
+         elif [[ "$kind" == "G" ]]; then collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
+         elif [[ "$kind" == "H" ]]; then sel[$cur]=$(( (${sel[$cur]} + 1) % $(hcount "$gkey") ))
          elif [[ "$kind" == "H" ]]; then
         local -a hopt
         case "$key" in

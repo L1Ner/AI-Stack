@@ -84,12 +84,34 @@ task_cmd() {
       [[ -z "$ocb" && -x /opt/openclaw/bin/openclaw ]] && ocb="/opt/openclaw/bin/openclaw"
       if [[ -z "$ocb" ]]; then log "✗ OpenClaw не установлен"; return 1; fi
       log "openclaw: $($ocb --version 2>&1 | head -1)" ;;
-    wpp) sleep 1; log "WPP: будет установлен следующим шагом" ;;
+    wpp)
+      export DEBIAN_FRONTEND=noninteractive
+      if [[ ! -d /opt/tproxy-panel ]]; then
+        curl -fsSL https://raw.githubusercontent.com/WebPanelProxy/wpp/main/install.sh -o /tmp/wpp.sh >>"$LOG" 2>&1 || true
+        [[ -s /tmp/wpp.sh ]] && bash /tmp/wpp.sh v3.0.3 >>"$LOG" 2>&1 || log "установщик WPP недоступен"
+      fi
+      if [[ -d /opt/tproxy-panel ]]; then log "WPP установлен"
+      else log "⚠ WPP не установлен — проверить источник"; fi ;;
+    openclaw.onboard|onboard)
+      su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "onboard вернул ошибку"
+      log "onboard выполнен" ;;
     docker)
       apt-get install -y -qq docker.io >>"$LOG" 2>&1
       systemctl enable --now docker >>"$LOG" 2>&1
       log "docker: $(docker --version 2>/dev/null), служба: $(systemctl is-active docker)" ;;
-    models|memory|channels|tgproxy|compose|backup|verify) sleep 1; log "$1: будет реализовано следующим шагом" ;;
+    models)
+      local key="${TIMEWEB_AI_KEY:-}"
+      if [[ -z "$key" ]]; then log "✗ TIMEWEB_AI_KEY не задан"; return 1; fi
+      su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY '$key'" >>"$LOG" 2>&1 || log "не удалось сохранить ключ"
+      cat > /tmp/oc-models.json <<'JSON'
+{"secrets":{"providers":{"store":{"source":"store"}}},
+ "models":{"providers":{"timeweb":{"baseUrl":"https://api.timeweb.ai/v1","apiKey":{"source":"store","name":"TIMEWEB_AI_KEY"}}}},
+ "agents":{"defaults":{"model":{"primary":"timeweb/deepseek/deepseek-flash","fallbacks":["timeweb/dashscope/qwen3.5-flash"]},
+ "models":{"timeweb/deepseek/deepseek-flash":{},"timeweb/dashscope/qwen3.5-flash":{},"timeweb/anthropic/claude-haiku-5-5":{}}}}}
+JSON
+      su - openclaw -c "openclaw config patch --file /tmp/oc-models.json" >>"$LOG" 2>&1 || { log "✗ config patch не применился"; return 1; }
+      log "модели Timeweb записаны" ;;
+    memory|channels|tgproxy|compose|backup|verify) sleep 1; log "$1: будет реализовано следующим шагом" ;;
   esac
 }
 

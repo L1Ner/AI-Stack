@@ -21,7 +21,7 @@ if ! flock -n 9; then
   exit 0
 fi
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
-PROG="$STATE/progress"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"; STOP="$STATE/stopped"
+PROG="$STATE/progress"; APTLOG="$STATE/apt.log"; : > "$APTLOG"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"; STOP="$STATE/stopped"
 SEL="$STATE/selected"; QUEUE="$STATE/queue"; RUNNING="$STATE/running"; : > "$QUEUE"; : > "$RUNNING"
 : > "$LOG"; : > "$DONE"; : > "$STATUS"; : > "$ERRS"; : > "$SKIP"; : > "$STOP"
 
@@ -69,18 +69,24 @@ task_cmd() {
   case "$1" in
     packages)
       export DEBIAN_FRONTEND=noninteractive
-      apt-get update -qq >>"$LOG" 2>&1
+      apt-get update -qq >>"$APTLOG" 2>&1
       # gum первым — чтобы поля ввода заработали как можно раньше
       if ! command -v gum >/dev/null 2>&1; then
         curl -sSL https://github.com/charmbracelet/gum/releases/latest/download/gum_2.0.2_Linux_x86_64.tar.gz -o /tmp/gum.tgz >>"$LOG" 2>&1 \
           && (cd /tmp && rm -rf gx && mkdir gx && tar xzf gum.tgz -C gx && find gx -type f -name gum -exec install -m0755 {} /usr/local/bin/gum \;) >>"$LOG" 2>&1 \
           && log "gum установлен: $(gum --version 2>/dev/null)"
       fi
-      apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip >>"$LOG" 2>&1
+      apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip >>"$APTLOG" 2>&1
       log "пакеты установлены: $(dpkg -l curl jq ufw fail2ban 2>/dev/null | awk '/^ii/{print $2}' | tr '\n' ' ')" ;;
     upgrade)
       export DEBIAN_FRONTEND=noninteractive
-      apt-get upgrade -y -qq >>"$LOG" 2>&1 && log "система обновлена" || log "⚠ обновление не удалось"
+      log "→ обновляю систему…"
+      set +e
+      apt-get upgrade -y -qq >>"$APTLOG" 2>&1
+      local rc=$?
+      set -e
+      if (( rc == 0 )); then log "✓ система обновлена"
+      else log "⚠ обновление не удалось (код $rc) — причина в apt.log"; fi
       [[ -f /var/run/reboot-required ]] && log "⚠ требуется перезагрузка"
       # после пакетов доступен curl — дописываем страну и сеть в диагностику
       local c n
@@ -101,7 +107,7 @@ task_cmd() {
       if ! command -v caddy >/dev/null 2>&1; then
         curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg >>"$LOG" 2>&1
         curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
-        apt-get update -qq >>"$LOG" 2>&1
+        apt-get update -qq >>"$APTLOG" 2>&1
         apt-get install -y -qq caddy >>"$LOG" 2>&1
       fi
       systemctl enable --now caddy >>"$LOG" 2>&1

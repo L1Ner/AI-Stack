@@ -87,11 +87,18 @@ task_cmd() {
     wpp)
       export DEBIAN_FRONTEND=noninteractive
       if [[ ! -d /opt/tproxy-panel ]]; then
-        curl -fsSL https://raw.githubusercontent.com/WebPanelProxy/wpp/main/install.sh -o /tmp/wpp.sh >>"$LOG" 2>&1 || true
-        [[ -s /tmp/wpp.sh ]] && bash /tmp/wpp.sh v3.0.3 >>"$LOG" 2>&1 || log "установщик WPP недоступен"
+        curl -fsSL https://raw.githubusercontent.com/POLESNIESOVETI12/web-panel-proxy/main/install.sh -o /tmp/wpp.sh >>"$LOG" 2>&1
+        if [[ -s /tmp/wpp.sh ]]; then
+          bash /tmp/wpp.sh >>"$LOG" 2>&1 || log "⚠ установщик WPP вернул ошибку"
+        else
+          log "✗ не удалось скачать install.sh"; return 1
+        fi
       fi
-      if [[ -d /opt/tproxy-panel ]]; then log "WPP установлен"
-      else log "⚠ WPP не установлен — проверить источник"; fi ;;
+      if [[ -d /opt/tproxy-panel ]]; then
+        log "WPP установлен: $(ls /opt/tproxy-panel 2>/dev/null | head -3 | tr '\n' ' ')"
+      else
+        log "✗ WPP не установлен"; return 1
+      fi ;;
     openclaw.onboard|onboard)
       su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "onboard вернул ошибку"
       log "onboard выполнен" ;;

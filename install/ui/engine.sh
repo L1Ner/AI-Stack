@@ -86,6 +86,7 @@ task_cmd() {
       log "openclaw: $($ocb --version 2>&1 | head -1)" ;;
     wpp)
       export DEBIAN_FRONTEND=noninteractive
+      apt-get install -y -qq nftables curl tar unzip git ca-certificates util-linux >>"$LOG" 2>&1 || true
       pkill -f 'web-panel-proxy' 2>/dev/null || true
       rm -f /run/lock/web-panel-proxy.lock
       rm -rf /var/tmp/web-panel-proxy-install.* 2>/dev/null || true
@@ -94,10 +95,17 @@ task_cmd() {
       if [[ ! -s /tmp/wpp.sh ]]; then log "✗ не удалось скачать installer"; return 1; fi
       script -qec 'timeout 600 bash /tmp/wpp.sh' /dev/null >>"$LOG" 2>&1 || log "⚠ installer завершился с ошибкой/таймаутом"
       pkill -f 'web-panel-proxy' 2>/dev/null || true
+      local bad=""
+      local u
+      for u in caddy mtproxy tproxy-server tproxy-panel web-proxy-panel-firewall; do
+        systemctl is-active --quiet "$u" || bad+="$u "
+      done
+      [[ -n "$bad" ]] && log "не поднялись службы: $bad"
       if [[ ! -x /opt/web-panel-proxy/xray/xray ]]; then
         log "✗ WPP не установлен (нет /opt/web-panel-proxy/xray/xray)"; return 1
       fi
-      log "WPP установлен, порты: $(ss -ltn 2>/dev/null | awk '{print $4}' | grep -oE ':(8080|8443|2087|2096)$' | sort -u | tr '\n' ' ')" ;;
+      log "WPP установлен, службы: $(systemctl is-active caddy mtproxy tproxy-server tproxy-panel web-proxy-panel-firewall 2>/dev/null | tr '\n' ' ')"
+      log "порты: $(ss -ltn 2>/dev/null | awk '{print $4}' | grep -oE ':(8080|8443|2087|2096)$' | sort -u | tr '\n' ' ')" ;;
     openclaw.onboard|onboard)
       su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "onboard вернул ошибку"
       log "onboard выполнен" ;;

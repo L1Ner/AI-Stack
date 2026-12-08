@@ -136,8 +136,15 @@ collect_state() {
   arch=$(uname -m)
   arm=""; [[ "$arch" != "x86_64" ]] && arm="  ${C_RED}✗ WPP${C_R} (только x86_64)"
 
-  STATE_LINES+=("  ${C_GRN}✓${C_R} ⚙ ${cpu} · ◉${cores} · ${virt}    ${C_GRN}✓${C_R} RAM ${ram}/${avail} МБ · ${swaptxt}")
-  STATE_LINES+=("  ${C_GRN}✓${C_R} ${dline}    ${port443}    ${insttxt}    ${tun}${arm}")
+  local warns=0
+  (( ram < 2048 )) && warns=$((warns+1))
+  [[ "$port443" == *"занят"* ]] && warns=$((warns+1))
+  [[ "$inst" != "" ]] && warns=$((warns+1))
+  local verdict
+  if (( warns == 0 )); then verdict="${C_GRN}✓ готов к установке${C_R}"
+  else verdict="${C_YEL}⚠ предупреждений: $warns${C_R}"; fi
+  STATE_LINES+=("  ${C_GRN}⚙${C_R} ${cpu} · ◉${cores} · ${virt}   ${C_GRN}RAM${C_R} ${ram}/${avail} · ${swaptxt}   ${C_GRN}диск${C_R} ${dpct} ${dtype}    ${verdict}")
+  STATE_LINES+=("  ${port443}   $([[ -z "$inst" ]] && echo "${C_GRN}чистый${C_R}" || echo "${C_YEL}есть: ${inst}${C_R}")   ${tun}   $([[ "$clock" == "yes" ]] && echo "${C_GRN}время${C_R}" || echo "${C_YEL}время${C_R}") · ${C_GRN}сеть${C_R} ${net}${arm}")
 }
 
 draw_state() {

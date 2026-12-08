@@ -274,6 +274,10 @@ draw_status() {
 
 draw_logs() {
   local top=$((rows-LOG_H)) r i=0 line
+  local pct=0 prog done total
+  prog=$(cat /tmp/appstack-engine/progress 2>/dev/null || echo "0/0")
+  done=${prog%%/*}; total=${prog##*/}
+  if (( ${total:-0} > 0 )); then pct=$(( ${done:-0} * 100 / total )); fi
   local stxt="${STATUS//$'\e'*/}"
   local left="┌─ ${stxt:0:34} "
   local barw=16 fill pctxt=" ${pct}% "

@@ -14,6 +14,12 @@ load_secrets() {
 load_secrets
 DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
+# один движок на сервер
+exec 9>/run/appstack-engine.lock
+if ! flock -n 9; then
+  echo "Установка уже идёт (держится другим процессом)." >&2
+  exit 0
+fi
 LOG="$STATE/engine.log"; STATUS="$STATE/status"; DONE="$STATE/done"
 PROG="$STATE/progress"; ERRS="$STATE/errors"; SKIP="$STATE/skipped"; STOP="$STATE/stopped"
 SEL="$STATE/selected"; QUEUE="$STATE/queue"; RUNNING="$STATE/running"; : > "$QUEUE"; : > "$RUNNING"

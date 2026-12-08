@@ -264,8 +264,17 @@ draw_status() {
 }
 
 draw_logs() {
-  local top=$((rows-LOG_H+1)) r i=0 line
-  put $top 1 "${C_CYN}┌─ ЛОГИ ${C_R}"; hline $top $((cols-9)) 9; put $top $cols "${C_CYN}┐${C_R}"
+  local top=$((rows-LOG_H)) r i=0 line
+  local stxt="${STATUS//$'\e'*/}"
+  local left="┌─ ${stxt:0:34} "
+  local barw=16 fill pctxt=" ${pct}% "
+  fill=$(( pct * barw / 100 ))
+  local bar="["; local k; for ((k=0;k<barw;k++)); do (( k < fill )) && bar+="█" || bar+="░"; done; bar+="]"
+  local right="${bar}${pctxt}"
+  local llen=${#left}; local rlen=${#right}
+  local gap=$(( cols - llen - rlen - 1 ))
+  (( gap < 1 )) && gap=1
+  put $top 1 "${C_CYN}${left}$(printf '─%.0s' $(seq 1 $gap))${right}┐${C_R}"
   for ((r=top+1; r<rows; r++)); do
     line=$(sed -n "$((i+1))p" <(tail -n $((LOG_H-2)) "$LOG" 2>/dev/null) 2>/dev/null || true)
     put $r 1 "${C_CYN}│${C_R}"; put $r 2 "${C_D}$(pad $((cols-3)) "${line}")${C_R}"; put $r $cols "${C_CYN}│${C_R}"
@@ -336,7 +345,7 @@ while :; do
   SPIN_IDX=$((SPIN_IDX+1))
   IFS= read -rsn1 -t 0.15 k || k=""
   if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
-  draw_status; draw_logs
+  draw_logs
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""
            case "$e" in

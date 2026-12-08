@@ -198,8 +198,26 @@ YAML
       log "compose: $names" ;;
     backup)
       command -v restic >/dev/null || apt-get install -y -qq restic >>"$LOG" 2>&1
-      mkdir -p /var/backups/appstack
-      log "backup: restic $(restic version 2>/dev/null | head -1)" ;;
+      local rp="${RESTIC_REPOSITORY:-}"
+      if [[ -z "$rp" ]]; then log "⚠ RESTIC_REPOSITORY не задан — только установка restic"; return 0; fi
+      export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-}"
+      export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-}"
+      export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/appstack/restic-password.txt}"
+      if [[ ! -s "$RESTIC_PASSWORD_FILE" ]]; then log "✗ нет файла пароля restic"; return 1; fi
+      if ! restic snapshots >/dev/null 2>&1; then
+        restic init >>"$LOG" 2>&1 || { log "✗ restic init не удался"; return 1; }
+        log "репозиторий restic инициализирован"
+      fi
+      cat > /etc/appstack/backup-exclude.txt <<'EXC'
+/etc/appstack/restic-password.txt
+/etc/appstack/secrets.yaml.s3
+/var/cache
+/var/lib/docker/overlay2
+EXC
+      restic backup /etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel \
+        --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack >>"$LOG" 2>&1 \
+        || { log "✗ снимок не создан"; return 1; }
+      log "снимок создан: $(restic snapshots --latest 1 2>/dev/null | tail -2 | head -1 | cut -c1-60)" ;;
     verify)
       local bad=""
       local u

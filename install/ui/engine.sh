@@ -217,7 +217,41 @@ EXC
       restic backup /etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel \
         --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack >>"$LOG" 2>&1 \
         || { log "✗ снимок не создан"; return 1; }
-      log "снимок создан: $(restic snapshots --latest 1 2>/dev/null | tail -2 | head -1 | cut -c1-60)" ;;
+      log "снимок создан: $(restic snapshots --latest 1 2>/dev/null | tail -2 | head -1 | cut -c1-60)"
+      # политика хранения
+      restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune >>"$LOG" 2>&1 \
+        && log "retention: 7 дн / 4 нед / 6 мес" || log "⚠ retention не применён"
+      # расписание через systemd-таймер
+      cat > /etc/systemd/system/appstack-backup.service <<'UNIT'
+[Unit]
+Description=appstack backup (restic)
+After=network-online.target
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/appstack/backup.env
+ExecStart=/usr/local/bin/appstack-backup.sh
+UNIT
+      cat > /usr/local/bin/appstack-backup.sh <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+restic backup /etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel \
+  --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack
+restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+SH
+      chmod 0755 /usr/local/bin/appstack-backup.sh
+      cat > /etc/systemd/system/appstack-backup.timer <<'UNIT'
+[Unit]
+Description=appstack backup timer
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+      systemctl daemon-reload >>"$LOG" 2>&1
+      systemctl enable --now appstack-backup.timer >>"$LOG" 2>&1 \
+        && log "таймер: $(systemctl is-active appstack-backup.timer), следующий запуск: $(systemctl list-timers appstack-backup.timer --no-pager 2>/dev/null | awk 'NR==2{print $1,$2,$3}')" \
+        || log "⚠ таймер не включён" ;;
     verify)
       local bad=""
       local u

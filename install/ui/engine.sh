@@ -210,7 +210,13 @@ schema_snapshot() {
   printf '%s' "$out"
 }
 schema_has() {
-  python3 /usr/local/lib/appstack/schema_has.py "$2" "$1" 2>/dev/null
+  python3 -c '
+import json,sys
+d=json.load(open(sys.argv[1])); n=d
+for k in sys.argv[2].split("."):
+    n=n.get("properties",{}).get(k,{})
+sys.exit(0 if n else 1)
+' "$2" "$1" 2>/dev/null
 }
 
 run_task() {

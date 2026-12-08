@@ -95,8 +95,17 @@ task_cmd() {
       if [[ ! -s /tmp/wpp.sh ]]; then log "✗ не удалось скачать installer"; return 1; fi
       export WEB_PANEL_PROXY_DOMAIN="${WPP_DOMAIN:-vpn.example.com}"
       export WEB_PANEL_PROXY_ACME_EMAIL="${ACME_EMAIL:-admin@example.com}"
-      printf '%s\n%s\n' "$WEB_PANEL_PROXY_DOMAIN" "$WEB_PANEL_PROXY_ACME_EMAIL" | \
-        script -qec 'timeout 900 bash /tmp/wpp.sh' /dev/null >>"$LOG" 2>&1 || log "⚠ installer завершился с ошибкой/таймаутом"
+      # запуск, отвязанный от сессии: установка длится дольше, чем живёт SSH
+      nohup setsid bash -c "printf '%s\\n%s\\n' '$WEB_PANEL_PROXY_DOMAIN' '$WEB_PANEL_PROXY_ACME_EMAIL' | script -qec 'bash /tmp/wpp.sh' /dev/null" \
+        >>"$LOG" 2>&1 < /dev/null &
+      local wpid=$!
+      local waited=0
+      while kill -0 "$wpid" 2>/dev/null; do
+        sleep 5; waited=$((waited+5))
+        if (( waited % 30 == 0 )); then log "… установка WPP идёт (${waited}s)"; fi
+        if (( waited > 1200 )); then log "⚠ таймаут установки WPP"; break; fi
+      done
+      wait "$wpid" 2>/dev/null || log "⚠ installer завершился с ошибкой"
       pkill -f 'web-panel-proxy' 2>/dev/null || true
       local bad=""
       local u

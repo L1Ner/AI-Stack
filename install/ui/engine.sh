@@ -133,7 +133,7 @@ task_cmd() {
       su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "onboard вернул ошибку"
       log "onboard выполнен" ;;
     docker)
-      apt-get install -y -qq docker.io >>"$LOG" 2>&1
+      apt-get install -y -qq docker.io docker-compose-v2 >>"$LOG" 2>&1
       systemctl enable --now docker >>"$LOG" 2>&1
       log "docker: $(docker --version 2>/dev/null), служба: $(systemctl is-active docker)" ;;
     models)

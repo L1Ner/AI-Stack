@@ -190,6 +190,9 @@ task_cmd() {
       local sch; sch=$(schema_snapshot) || return 1
       local key="${TIMEWEB_AI_KEY:-}"
       if [[ -z "$key" ]]; then log "⚠ TIMEWEB_AI_KEY не задан — модели пропущены"; return 0; fi
+      # провайдер секретов должен существовать до любого SecretRef
+      su - openclaw -c "openclaw config set secrets.providers.store --provider-source store" >>"$LOG" 2>&1 \
+        || log "⚠ не удалось объявить secrets.providers.store"
       printf '%s\n' "$key" | su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY --kind secret" >>"$LOG" 2>&1 || log "⚠ ключ не сохранён"
       # объявление провайдера и моделей — через config set с предварительной проверкой
       cat > /tmp/oc-models.batch.json <<'JSON'

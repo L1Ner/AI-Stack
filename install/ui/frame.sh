@@ -171,6 +171,17 @@ draw_state() {
   done
 }
 
+draw_buttons() {
+  local r=$((rows-LOG_H-1))
+  local running=0
+  pgrep -f "/root/ui/engine.sh" >/dev/null 2>&1 && running=1
+  local btn
+  if (( running )); then btn="${C_YEL}[ Добавить в очередь ]${C_R}"
+  else btn="${C_GRN}[ Начать установку ]${C_R}"; fi
+  put $r 1 "$(printf '%-*s' $cols '')"
+  put $r 2 " ${btn}    ${C_D}→ Далее: настройки${C_R}"
+}
+
 draw_tabs() {
   local r=$((STATE_H+1)) t0 t1
   if (( TAB == 0 )); then t0="${C_REV} Установка ${C_R}"; t1="${C_D} Настройки ${C_R}"
@@ -204,7 +215,7 @@ have_gum_tty() { command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; }
 
 draw_settings() {
   clear_content
-  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
+  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-2)) r i
   local -a lines=(
     "  Домены       panel: ${PANEL_DOMAIN:-vpn.example.com}"
     "               vpn:   ${VPN_DOMAIN:-node.example.com}"
@@ -236,7 +247,7 @@ draw_settings() {
 
 draw_tree() {
   clear_content
-  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-1)) r i
+  local top=$((STATE_H+1)) bottom=$((rows-LOG_H-2)) r i
   draw_tabs
   build_vis
   local h=$((bottom-top-1))
@@ -410,6 +421,7 @@ while :; do
     k=""
   fi
   if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
+  draw_buttons
   draw_logs
   case "$k" in
     $'\e') read -rsn2 -t 0.1 e || e=""

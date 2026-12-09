@@ -49,7 +49,7 @@ want() {
 TASKS=(
  "packages||1|Базовые пакеты"
  "upgrade|packages|0|Полное обновление системы"
- "harden|packages,upgrade|1|SSH и firewall"
+ "harden|packages|1|SSH и firewall"
  "edge|packages|1|Edge"
  "openclaw|packages|1|OpenClaw"
  "wpp|edge|1|Web Panel Proxy"
@@ -111,6 +111,9 @@ task_cmd() {
         apt-get install -y -qq caddy >>"$LOG" 2>&1
       fi
       systemctl enable --now caddy >>"$LOG" 2>&1
+      if ! command -v caddy >/dev/null 2>&1; then
+        log "✗ caddy не установлен — причина в apt.log"; return 1
+      fi
       log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)" ;;
     openclaw)
       id -u openclaw >/dev/null 2>&1 || useradd -m -s /bin/bash openclaw >>"$LOG" 2>&1
@@ -177,6 +180,9 @@ task_cmd() {
     docker)
       apt-get install -y -qq docker.io docker-compose-v2 >>"$LOG" 2>&1
       systemctl enable --now docker >>"$LOG" 2>&1
+      if ! command -v docker >/dev/null 2>&1; then
+        log "✗ docker не установлен — причина в apt.log"; return 1
+      fi
       log "docker: $(docker --version 2>/dev/null), служба: $(systemctl is-active docker)" ;;
     models)
       local sch; sch=$(schema_snapshot) || return 1

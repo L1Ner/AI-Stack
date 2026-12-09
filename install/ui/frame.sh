@@ -253,6 +253,8 @@ draw_settings() {
     "  ACME email   ${ACME_EMAIL:-admin@example.com}"
     ""
     "  Провайдер AI  [ ${PROVIDERS[${PROVIDER_IDX:-0}]} ]   ⓘ Enter — сменить (список из реестра)",
+    "  API-ключ      [ ••••••••••••••• ]",
+    "                ⓘ Где взять: панель провайдера → API-ключи",
     "  Модели       (•) Экономный ( ) Сбалансированный ( ) Максимум"
     "  Эмбеддинги   (•) Удалённые  ( ) Удалённые + Ollama ( ) Локальные"
     ""
@@ -509,7 +511,8 @@ while :; do
              0) set_edit panel "${PANEL_DOMAIN:-vpn.example.com}" "Домен панели" ;;
              2) set_edit vpn "${VPN_DOMAIN:-node.example.com}" "Домен VPN-узла" ;;
              4) set_edit email "${ACME_EMAIL:-admin@example.com}" "ACME email" ;;
-             6) PROVIDER_IDX=$(( (${PROVIDER_IDX:-0} + 1) % ${#PROVIDERS[@]} )) ;;
+             6) PROVIDER_IDX=$(( (${PROVIDER_IDX:-0} + 1) % ${#PROVIDERS[@]} ))
+                echo "provider: ${PROVIDERS[$PROVIDER_IDX]}" >> /etc/appstack/profile.tmp 2>/dev/null || true ;;
            esac
            continue
          fi

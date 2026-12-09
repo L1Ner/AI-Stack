@@ -179,6 +179,7 @@ load_providers() {
 }
 
 reset_stale_state() {
+  mkdir -p /tmp/appstack-engine 2>/dev/null || true
   if pgrep -f "/root/ui/engine.sh" >/dev/null 2>&1; then return 0; fi
   rm -f /tmp/appstack-engine/status /tmp/appstack-engine/errors \
         /tmp/appstack-engine/skipped /tmp/appstack-engine/stopped \

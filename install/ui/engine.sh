@@ -188,24 +188,23 @@ task_cmd() {
       log "docker: $(docker --version 2>/dev/null), служба: $(systemctl is-active docker)" ;;
     models)
       local sch; sch=$(schema_snapshot) || return 1
-      schema_has "models.providers" "$sch" || { log "✗ схема models.providers изменилась"; return 1; }
-      schema_has "secrets.providers" "$sch" || { log "✗ схема secrets.providers изменилась"; return 1; }
       local key="${TIMEWEB_AI_KEY:-}"
-      if [[ -z "$key" ]]; then log "✗ TIMEWEB_AI_KEY не задан"; return 1; fi
-      su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY '$key'" >>"$LOG" 2>&1 || log "не удалось сохранить ключ"
-      cat > /tmp/oc-models.json <<'JSON'
-{"models":{"providers":{"timeweb":{"name":"Timeweb","baseUrl":"https://api.timeweb.ai/v1",
- "apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"},
- "models":[
-  {"id":"deepseek/deepseek-flash","name":"DeepSeek Flash","api":"openai-completions","input":["text"]},
-  {"id":"dashscope/qwen3.5-flash","name":"Qwen 3.5 Flash","api":"openai-completions","input":["text"]},
-  {"id":"anthropic/claude-haiku-5-5","name":"Claude Haiku 5.5","api":"openai-completions","input":["text","image"]},
-  {"id":"bge-m3","name":"BGE M3","api":"openai-completions","input":["text"]}]}}},
- "agents":{"defaults":{"model":{"primary":"timeweb/deepseek/deepseek-flash","fallbacks":["timeweb/dashscope/qwen3.5-flash"]},
- "models":{"timeweb/deepseek/deepseek-flash":{},"timeweb/dashscope/qwen3.5-flash":{},"timeweb/anthropic/claude-haiku-5-5":{},"timeweb/bge-m3":{}}}}}
+      if [[ -z "$key" ]]; then log "⚠ TIMEWEB_AI_KEY не задан — модели пропущены"; return 0; fi
+      printf '%s\n' "$key" | su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY --kind secret" >>"$LOG" 2>&1 || log "⚠ ключ не сохранён"
+      # объявление провайдера и моделей — через config set с предварительной проверкой
+      cat > /tmp/oc-models.batch.json <<'JSON'
+[{"path":"models.providers.timeweb","value":{"name":"Timeweb","baseUrl":"https://api.timeweb.ai/v1","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"},"models":[{"id":"deepseek/deepseek-flash","name":"DeepSeek Flash","api":"openai-completions","input":["text"]},{"id":"dashscope/qwen3.5-flash","name":"Qwen 3.5 Flash","api":"openai-completions","input":["text"]},{"id":"anthropic/claude-haiku-5-5","name":"Claude Haiku 5.5","api":"openai-completions","input":["text","image"]},{"id":"bge-m3","name":"BGE M3","api":"openai-completions","input":["text"]}]}}]
 JSON
-      oc_config_mutate /tmp/oc-models.json >>"$LOG" 2>&1 || { log "✗ config patch не применился"; return 1; }
-      log "модели Timeweb записаны" ;;
+      if su - openclaw -c "openclaw config set --batch-file /tmp/oc-models.batch.json --dry-run" >>"$LOG" 2>&1; then
+        su - openclaw -c "openclaw config set --batch-file /tmp/oc-models.batch.json" >>"$LOG" 2>&1 \
+          && log "провайдер Timeweb объявлен" || { log "⚠ не удалось применить провайдера"; return 0; }
+      else
+        log "⚠ dry-run не прошёл — провайдер не объявлен"; return 0
+      fi
+      # основная модель и резервные — официальными командами
+      su - openclaw -c "openclaw models set timeweb/deepseek/deepseek-flash" >>"$LOG" 2>&1 && log "основная модель задана" || log "⚠ models set не удался"
+      su - openclaw -c "openclaw models fallbacks add timeweb/dashscope/qwen3.5-flash" >>"$LOG" 2>&1 && log "резервная модель добавлена" || log "⚠ fallbacks не удались"
+      su - openclaw -c "openclaw models status" >>"$LOG" 2>&1 && log "models status: ok" || log "⚠ status не отвечает" ;;
     memory)
       local sch; sch=$(schema_snapshot) || return 1
       schema_has "memory.search" "$sch" || { log "⚠ схема memory.search изменилась — пропускаю"; return 0; }

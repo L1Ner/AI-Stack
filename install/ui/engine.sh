@@ -226,7 +226,13 @@ JSON
       cat > /tmp/p-tg.json <<'JSON'
 {"channels":{"telegram":{"enabled":true,"botToken":{"source":"store","provider":"store","id":"TELEGRAM_BOT_TOKEN"}}}}
 JSON
-      oc_config_mutate /tmp/p-tg.json || { log "⚠ патч channels не применился"; return 0; }
+      if su - openclaw -c "openclaw channels add --channel telegram --account default --name Telegram" >>"$LOG" 2>&1; then
+        log "channels: Telegram добавлен официальной командой"
+      else
+        log "⚠ channels add не сработал — пробую конфигом"
+        oc_config_mutate /tmp/p-tg.json || { log "⚠ патч channels не применился"; return 0; }
+      fi
+      su - openclaw -c "openclaw channels list" >>"$LOG" 2>&1 && log "channels list: ok" || true
       log "channels: Telegram настроен" ;;
     tgproxy)
       command -v caddy >/dev/null || { log "✗ нет caddy"; return 1; }
@@ -254,6 +260,13 @@ YAML
       if [[ -z "$names" ]]; then log "✗ контейнеры не запустились"; return 1; fi
       log "compose: $names" ;;
     backup)
+      # официальный механизм: backup enable
+      if su - openclaw -c "openclaw backup enable --every 24h --include-secrets" >>"$LOG" 2>&1; then
+        log "backup: включён официальный механизм OpenClaw (каждые 24ч)"
+        su - openclaw -c "openclaw backup list" >>"$LOG" 2>&1 && log "backup list: ok" || true
+        return 0
+      fi
+      log "⚠ backup enable не сработал — перехожу на restic"
       command -v restic >/dev/null || apt-get install -y -qq restic >>"$LOG" 2>&1
       local rp="${RESTIC_REPOSITORY:-}"
       if [[ -z "$rp" ]]; then log "⚠ RESTIC_REPOSITORY не задан — только установка restic"; return 0; fi

@@ -50,6 +50,7 @@ SPIN=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
 SPIN_IDX=0
 TAB=0
 SCUR=0
+PROVIDER_IDX=0
 SET_N=13
 
 build_vis() {
@@ -161,6 +162,20 @@ clear_content() {
   for ((r=STATE_H+2; r<=rows-LOG_H-1; r++)); do
     put $r 1 "$(printf '%-*s' $cols '')"
   done
+}
+
+PROVIDERS=()
+load_providers() {
+  PROVIDERS=()
+  local d="${PROVIDERS_DIR:-/home/user/Documents/Projects/appstack/providers.d}"
+  [[ -d "$d" ]] || d="$(dirname "$0")/../..//providers.d"
+  local f
+  for f in "$d"/*.json; do
+    [[ -r "$f" ]] || continue
+    PROVIDERS+=("$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("name",sys.argv[1]))' "$f" 2>/dev/null)")
+  done
+  (( ${#PROVIDERS[@]} )) || PROVIDERS=("Timeweb" "RouterAI")
+  PROVIDERS+=("Свой" "Настроить позже")
 }
 
 reset_stale_state() {
@@ -421,6 +436,7 @@ sim_install() {
 
 rm -f /tmp/appstack-engine/progress
 collect_state
+load_providers
 reset_stale_state
 load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
@@ -493,6 +509,7 @@ while :; do
              0) set_edit panel "${PANEL_DOMAIN:-vpn.example.com}" "Домен панели" ;;
              2) set_edit vpn "${VPN_DOMAIN:-node.example.com}" "Домен VPN-узла" ;;
              4) set_edit email "${ACME_EMAIL:-admin@example.com}" "ACME email" ;;
+             6) PROVIDER_IDX=$(( (${PROVIDER_IDX:-0} + 1) % ${#PROVIDERS[@]} )) ;;
            esac
            continue
          fi

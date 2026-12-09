@@ -175,11 +175,19 @@ draw_buttons() {
   local r=$((rows-LOG_H-1))
   local running=0
   pgrep -f "/root/ui/engine.sh" >/dev/null 2>&1 && running=1
-  local btn
+  local btn cnt=0 i k l d key _
+  for ((i=0;i<${#tree[@]};i++)); do
+    IFS='|' read -r k l d key _ <<<"${tree[$i]}"
+    [[ "$k" == "I" ]] && (( sel[$i] )) && cnt=$((cnt+1))
+  done
   if (( running )); then btn="${C_YEL}[ Добавить в очередь ]${C_R}"
+  elif (( cnt == 0 )); then btn="${C_D}[ Начать установку ]${C_R}"
   else btn="${C_GRN}[ Начать установку ]${C_R}"; fi
+  local hint="${C_D}→ Далее: настройки${C_R}"
+  (( cnt == 0 )) && hint="${C_YEL}выберите хотя бы один сервис${C_R}"
+  (( running )) && hint="${C_D}${cnt} в очереди · → Далее: настройки${C_R}"
   put $r 1 "$(printf '%-*s' $cols '')"
-  put $r 2 " ${btn}    ${C_D}→ Далее: настройки${C_R}"
+  put $r 2 " ${btn}    ${hint}"
 }
 
 draw_tabs() {

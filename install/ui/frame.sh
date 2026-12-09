@@ -163,6 +163,14 @@ clear_content() {
   done
 }
 
+reset_stale_state() {
+  if pgrep -f "/root/ui/engine.sh" >/dev/null 2>&1; then return 0; fi
+  rm -f /tmp/appstack-engine/status /tmp/appstack-engine/errors \
+        /tmp/appstack-engine/skipped /tmp/appstack-engine/stopped \
+        /tmp/appstack-engine/running /tmp/appstack-engine/queue 2>/dev/null
+  echo "0/14" > /tmp/appstack-engine/progress 2>/dev/null || true
+}
+
 draw_state() {
   # Панели нет: две строки диагностики печатаются как обычный текст
   local r=1 i
@@ -183,7 +191,7 @@ draw_buttons() {
   if (( running )); then btn="${C_YEL}[ Добавить в очередь ]${C_R}"
   elif (( cnt == 0 )); then btn="${C_D}[ Начать установку ]${C_R}"
   else btn="${C_GRN}[ Начать установку ]${C_R}"; fi
-  local hint="${C_D}→ Далее: настройки${C_R}"
+  local hint="${C_D}s — старт · → Далее: настройки${C_R}"
   (( cnt == 0 )) && hint="${C_YEL}выберите хотя бы один сервис${C_R}"
   (( running )) && hint="${C_D}${cnt} в очереди · → Далее: настройки${C_R}"
   put $r 1 "$(printf '%-*s' $cols '')"
@@ -413,6 +421,7 @@ sim_install() {
 
 rm -f /tmp/appstack-engine/progress
 collect_state
+reset_stale_state
 load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
@@ -451,6 +460,7 @@ while :; do
                     [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 2) % 3 )) ;;
            esac ;;
     $'\t') TAB=$(( 1 - TAB )) ;;
+    s|S) if (( TAB == 0 )); then sim_install || true; fi ;;
     " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
          if [[ "$kind" == "I" ]]; then sel[$cur]=$(( 1 - ${sel[$cur]} ))
          elif [[ "$kind" == "G" ]]; then collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))

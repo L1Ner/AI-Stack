@@ -69,6 +69,11 @@ task_cmd() {
   case "$1" in
     packages)
       export DEBIAN_FRONTEND=noninteractive
+      # если прошлая установка была прервана — dpkg блокирует всё
+      if dpkg --audit 2>/dev/null | grep -q .; then
+        log "⚠ dpkg в незавершённом состоянии — восстанавливаю"
+        DEBIAN_FRONTEND=noninteractive dpkg --configure -a >>"$APTLOG" 2>&1 || true
+      fi
       apt-get update -qq >>"$APTLOG" 2>&1
       # gum первым — чтобы поля ввода заработали как можно раньше
       if ! command -v gum >/dev/null 2>&1; then
@@ -107,7 +112,12 @@ task_cmd() {
       if ! command -v caddy >/dev/null 2>&1; then
         curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg >>"$LOG" 2>&1
         curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
-        apt-get update -qq >>"$APTLOG" 2>&1
+        # если прошлая установка была прервана — dpkg блокирует всё
+      if dpkg --audit 2>/dev/null | grep -q .; then
+        log "⚠ dpkg в незавершённом состоянии — восстанавливаю"
+        DEBIAN_FRONTEND=noninteractive dpkg --configure -a >>"$APTLOG" 2>&1 || true
+      fi
+      apt-get update -qq >>"$APTLOG" 2>&1
         apt-get install -y -qq caddy >>"$LOG" 2>&1
       fi
       systemctl enable --now caddy >>"$LOG" 2>&1

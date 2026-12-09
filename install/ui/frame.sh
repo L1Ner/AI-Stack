@@ -252,7 +252,7 @@ draw_settings() {
     "               vpn:   ${VPN_DOMAIN:-node.example.com}"
     "  ACME email   ${ACME_EMAIL:-admin@example.com}"
     ""
-    "  Провайдер    (•) Timeweb   ( ) RouterAI   ( ) Свой"
+    "  Провайдер AI  [ ${PROVIDERS[${PROVIDER_IDX:-0}]} ]   ⓘ Enter — сменить (список из реестра)",
     "  Модели       (•) Экономный ( ) Сбалансированный ( ) Максимум"
     "  Эмбеддинги   (•) Удалённые  ( ) Удалённые + Ollama ( ) Локальные"
     ""

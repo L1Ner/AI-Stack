@@ -194,10 +194,15 @@ task_cmd() {
       if [[ -z "$key" ]]; then log "✗ TIMEWEB_AI_KEY не задан"; return 1; fi
       su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY '$key'" >>"$LOG" 2>&1 || log "не удалось сохранить ключ"
       cat > /tmp/oc-models.json <<'JSON'
-{"secrets":{"providers":{"store":{"source":"store"}}},
- "models":{"providers":{"timeweb":{"baseUrl":"https://api.timeweb.ai/v1","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}},
+{"models":{"providers":{"timeweb":{"name":"Timeweb","baseUrl":"https://api.timeweb.ai/v1",
+ "apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"},
+ "models":[
+  {"id":"deepseek/deepseek-flash","name":"DeepSeek Flash","api":"openai-completions","input":["text"]},
+  {"id":"dashscope/qwen3.5-flash","name":"Qwen 3.5 Flash","api":"openai-completions","input":["text"]},
+  {"id":"anthropic/claude-haiku-5-5","name":"Claude Haiku 5.5","api":"openai-completions","input":["text","image"]},
+  {"id":"bge-m3","name":"BGE M3","api":"openai-completions","input":["text"]}]}}},
  "agents":{"defaults":{"model":{"primary":"timeweb/deepseek/deepseek-flash","fallbacks":["timeweb/dashscope/qwen3.5-flash"]},
- "models":{"timeweb/deepseek/deepseek-flash":{},"timeweb/dashscope/qwen3.5-flash":{},"timeweb/anthropic/claude-haiku-5-5":{}}}}}
+ "models":{"timeweb/deepseek/deepseek-flash":{},"timeweb/dashscope/qwen3.5-flash":{},"timeweb/anthropic/claude-haiku-5-5":{},"timeweb/bge-m3":{}}}}}
 JSON
       oc_config_mutate /tmp/oc-models.json >>"$LOG" 2>&1 || { log "✗ config patch не применился"; return 1; }
       log "модели Timeweb записаны" ;;

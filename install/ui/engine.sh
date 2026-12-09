@@ -226,7 +226,7 @@ JSON
       cat > /tmp/p-tg.json <<'JSON'
 {"channels":{"telegram":{"enabled":true,"botToken":{"source":"store","provider":"store","id":"TELEGRAM_BOT_TOKEN"}}}}
 JSON
-      if su - openclaw -c "openclaw channels add --channel telegram --account default --name Telegram" >>"$LOG" 2>&1; then
+      if su - openclaw -c "openclaw channels add --channel telegram --token '$TELEGRAM_BOT_TOKEN' --name Telegram" >>"$LOG" 2>&1; then
         log "channels: Telegram добавлен официальной командой"
       else
         log "⚠ channels add не сработал — пробую конфигом"

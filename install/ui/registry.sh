@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Реестр сервисов: чтение services.d/*.yaml без зависимостей.
-REG_DIR="${REG_DIR:-$(dirname "$0")/../../services.d}"
+_d=$(cd "$(dirname "$0")" && pwd)
+for _c in "$_d/services.d" "$_d/../../services.d" /etc/appstack/services.d /root/services.d; do
+  [[ -d "$_c" ]] && REG_DIR="$_c" && break
+done
+REG_DIR="${REG_DIR:-$_d/services.d}"
 REG_IDS=(); REG_NAME=(); REG_KIND=(); REG_PARENT=(); REG_GROUP=()
 REG_ORDER=(); REG_MIN=(); REG_DEPS=(); REG_CHECK=()
 

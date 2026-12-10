@@ -1,5 +1,5 @@
 id: upgrade
-kind: service
+kind: action
 minutes: 5
 name: Обновление системы
 group: system

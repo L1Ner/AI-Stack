@@ -1,0 +1,10 @@
+id: verify
+kind: action
+name: Проверка сервера
+group: ops
+critical: false
+deps: [openclaw]
+order: 100
+minutes: 1
+check: "false"
+install: "doctor + gateway health + secrets audit + security audit + memory status + sandbox explain"

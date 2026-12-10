@@ -1,0 +1,11 @@
+id: mcp-ghostdesk
+kind: config
+parent: openclaw
+name: Подключение к GhostDesk (MCP)
+group: ai
+critical: false
+deps: [openclaw, ghostdesk]
+order: 75
+minutes: 1
+check: "oc mcp status | grep -q 'ghostdesk: streamable-http'"
+install: "oc config patch mcp.servers.ghostdesk + env GHOSTDESK_MCP_TOKEN/NODE_EXTRA_CA_CERTS"

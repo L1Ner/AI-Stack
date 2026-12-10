@@ -152,5 +152,10 @@
   ],
   "limits": {
     "maxModelsInConfig": 20
-  }
+  },
+  "tags": [
+    "ru",
+    "openai-compatible"
+  ],
+  "howToGet": "Панель Timeweb → AI → API-ключи → Создать ключ"
 }

@@ -3,15 +3,37 @@
   "name": "RouterAI",
   "baseUrl": "https://routerai.ru/api/v1",
   "docs": "https://routerai.ru",
-  "key": { "secretName": "ROUTERAI_API_KEY", "delivery": "store" },
-  "catalog": { "path": "/models", "requiresKey": true },
+  "key": {
+    "secretName": "ROUTERAI_API_KEY",
+    "delivery": "store"
+  },
+  "catalog": {
+    "path": "/models",
+    "requiresKey": true
+  },
   "roles": {
-    "chat":      { "model": "" },
-    "utility":   { "model": "" },
-    "vision":    { "model": "" },
-    "embedding": { "model": "" },
-    "rerank":    { "model": "" }
+    "chat": {
+      "model": ""
+    },
+    "utility": {
+      "model": ""
+    },
+    "vision": {
+      "model": ""
+    },
+    "embedding": {
+      "model": ""
+    },
+    "rerank": {
+      "model": ""
+    }
   },
   "recommended": [],
-  "notes": "OpenAI-совместимый агрегатор. Каталог и роли заполняются по живому /models."
+  "notes": "OpenAI-совместимый агрегатор. Каталог и роли заполняются по живому /models.",
+  "tags": [
+    "ru",
+    "openai-compatible",
+    "router"
+  ],
+  "howToGet": "routerai.ru → Личный кабинет → API-ключи"
 }

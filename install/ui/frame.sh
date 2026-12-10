@@ -178,6 +178,21 @@ load_providers() {
   PROVIDERS+=("Свой" "Настроить позже")
 }
 
+install_countdown() {
+  local ids=("$@")
+  local mins names
+  mins=$(reg_minutes "${ids[@]}" 2>/dev/null || echo 0)
+  names=$(reg_names "${ids[@]}" 2>/dev/null)
+  put "$((rows-1))" 1 "${C_Y}Будет установлено: ${names} · ~${mins} мин · Enter — начать${C_R}"
+  sleep 1
+  local n
+  for n in 3 2 1; do
+    put "$((rows-1))" 1 "${C_Y}Старт через ${n}…  (Esc — отмена)${C_R}"
+    sleep 1
+  done
+  put "$((rows-1))" 1 "${C_G}Установка началась · перейдите в «Настройки», можно менять остальное${C_R}"
+}
+
 reset_stale_state() {
   mkdir -p /tmp/appstack-engine 2>/dev/null || true
   if pgrep -f "/root/ui/engine.sh" >/dev/null 2>&1; then return 0; fi

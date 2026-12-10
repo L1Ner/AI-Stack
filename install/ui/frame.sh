@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 LOG=/tmp/appstack-engine/engine.log
 HERE=$(cd "$(dirname "$0")" && pwd)
-for _lib in providers.sh registry.sh; do
+for _lib in providers.sh registry.sh profile_save.sh; do
   if [[ -r "$HERE/$_lib" ]]; then . "$HERE/$_lib"; fi
 done
 registry_load 2>/dev/null || true
@@ -186,6 +186,14 @@ reset_stale_state() {
         /tmp/appstack-engine/skipped /tmp/appstack-engine/stopped \
         /tmp/appstack-engine/running /tmp/appstack-engine/queue 2>/dev/null
   echo "0/14" > /tmp/appstack-engine/progress 2>/dev/null || true
+}
+
+build_selected() {
+  local i kind label lvl k
+  for i in "${!tree[@]}"; do
+    IFS='|' read -r kind label lvl k _ <<<"${tree[$i]}"
+    if [[ "$kind" == "I" ]] && (( ${sel[$i]:-0} )); then printf '%s ' "$k"; fi
+  done
 }
 
 cascade_off() {
@@ -397,6 +405,8 @@ draw_logs() {
 draw() { draw_state; draw_tree; draw_status; draw_logs; }
 
 sim_install() {
+  SELECTED=$(build_selected)
+  if declare -F profile_save >/dev/null; then profile_save >>"$LOG" 2>&1 || true; fi
   local est=/tmp/appstack-engine
   rm -rf "$est"; mkdir -p "$est"; echo "0/13" > "$est/progress"
   : > "$est/engine.log"

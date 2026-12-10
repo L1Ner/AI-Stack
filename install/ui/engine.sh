@@ -315,6 +315,9 @@ YAML
 /etc/appstack/restic-password.txt
 /var/cache
 /var/lib/docker/overlay2
+/home/openclaw/.openclaw/backups
+/home/openclaw/.openclaw/restore-staging
+/var/lib/appstack/restore
 EXC
       local targets=(/etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel)
       [[ -f "$snap" ]] && targets+=("$snap")

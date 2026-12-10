@@ -146,7 +146,7 @@ task_cmd() {
         loginctl enable-linger openclaw >>"$LOG" 2>&1 || true
       fi
       # установить и запустить службу gateway (создаёт systemd-юнит)
-      su - openclaw -c "openclaw gateway install" >>"$LOG" 2>&1 || log "⚠ gateway install вернул ошибку"
+      oc gateway install >>"$LOG" 2>&1 || log "⚠ gateway install вернул ошибку"
       sleep 5
       if systemctl --user -M openclaw@ is-active openclaw-gateway >/dev/null 2>&1; then
         log "gateway: active"
@@ -202,23 +202,23 @@ task_cmd() {
       local key="${TIMEWEB_AI_KEY:-}"
       if [[ -z "$key" ]]; then log "⚠ TIMEWEB_AI_KEY не задан — модели пропущены"; return 0; fi
       # провайдер секретов должен существовать до любого SecretRef
-      su - openclaw -c "openclaw config set secrets.providers.store --provider-source store" >>"$LOG" 2>&1 \
+      oc config set secrets.providers.store --provider-source store >>"$LOG" 2>&1 \
         || log "⚠ не удалось объявить secrets.providers.store"
-      printf '%s\n' "$key" | su - openclaw -c "openclaw secrets store set TIMEWEB_AI_KEY --kind secret" >>"$LOG" 2>&1 || log "⚠ ключ не сохранён"
+      printf '%s\n' "$key" | oc secrets store set TIMEWEB_AI_KEY --kind secret >>"$LOG" 2>&1 || log "⚠ ключ не сохранён"
       # объявление провайдера и моделей — через config set с предварительной проверкой
       cat > /tmp/oc-models.batch.json <<'JSON'
 [{"path":"models.providers.timeweb","value":{"name":"Timeweb","baseUrl":"https://api.timeweb.ai/v1","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"},"models":[{"id":"deepseek/deepseek-flash","name":"DeepSeek Flash","api":"openai-completions","input":["text"]},{"id":"dashscope/qwen3.5-flash","name":"Qwen 3.5 Flash","api":"openai-completions","input":["text"]},{"id":"anthropic/claude-haiku-5-5","name":"Claude Haiku 5.5","api":"openai-completions","input":["text","image"]},{"id":"bge-m3","name":"BGE M3","api":"openai-completions","input":["text"]}]}}]
 JSON
-      if su - openclaw -c "openclaw config set --batch-file /tmp/oc-models.batch.json --dry-run" >>"$LOG" 2>&1; then
-        su - openclaw -c "openclaw config set --batch-file /tmp/oc-models.batch.json" >>"$LOG" 2>&1 \
+      if oc config set --batch-file /tmp/oc-models.batch.json --dry-run >>"$LOG" 2>&1; then
+        oc config set --batch-file /tmp/oc-models.batch.json >>"$LOG" 2>&1 \
           && log "провайдер Timeweb объявлен" || { log "⚠ не удалось применить провайдера"; return 0; }
       else
         log "⚠ dry-run не прошёл — провайдер не объявлен"; return 0
       fi
       # основная модель и резервные — официальными командами
-      su - openclaw -c "openclaw models set timeweb/deepseek/deepseek-flash" >>"$LOG" 2>&1 && log "основная модель задана" || log "⚠ models set не удался"
-      su - openclaw -c "openclaw models fallbacks add timeweb/dashscope/qwen3.5-flash" >>"$LOG" 2>&1 && log "резервная модель добавлена" || log "⚠ fallbacks не удались"
-      su - openclaw -c "openclaw models status" >>"$LOG" 2>&1 && log "models status: ok" || log "⚠ status не отвечает" ;;
+      oc models set timeweb/deepseek/deepseek-flash >>"$LOG" 2>&1 && log "основная модель задана" || log "⚠ models set не удался"
+      oc models fallbacks add timeweb/dashscope/qwen3.5-flash >>"$LOG" 2>&1 && log "резервная модель добавлена" || log "⚠ fallbacks не удались"
+      oc models status >>"$LOG" 2>&1 && log "models status: ok" || log "⚠ status не отвечает" ;;
     memory)
       oc memory status >>"$LOG" 2>&1 && log "memory status: ok" || log "⚠ memory status"
       oc memory index >>"$LOG" 2>&1 && log "memory переиндексирована" || log "⚠ memory index"
@@ -235,17 +235,17 @@ JSON
       if [[ -z "${TELEGRAM_BOT_TOKEN:-}" ]]; then
         log "⚠ TELEGRAM_BOT_TOKEN не задан — канал пропущен"; return 0
       fi
-      printf '%s\n' "$TELEGRAM_BOT_TOKEN" | su - openclaw -c "openclaw secrets store set TELEGRAM_BOT_TOKEN --kind secret" >>"$LOG" 2>&1 || log "⚠ не удалось сохранить токен"
+      printf '%s\n' "$TELEGRAM_BOT_TOKEN" | oc secrets store set TELEGRAM_BOT_TOKEN --kind secret >>"$LOG" 2>&1 || log "⚠ не удалось сохранить токен"
       cat > /tmp/p-tg.json <<'JSON'
 {"channels":{"telegram":{"enabled":true,"botToken":{"source":"store","provider":"store","id":"TELEGRAM_BOT_TOKEN"}}}}
 JSON
-      if su - openclaw -c "openclaw channels add --channel telegram --token '$TELEGRAM_BOT_TOKEN' --name Telegram" >>"$LOG" 2>&1; then
+      if oc channels add --channel telegram --token '$TELEGRAM_BOT_TOKEN' --name Telegram >>"$LOG" 2>&1; then
         log "channels: Telegram добавлен официальной командой"
       else
         log "⚠ channels add не сработал — пробую конфигом"
         oc_config_mutate /tmp/p-tg.json || { log "⚠ патч channels не применился"; return 0; }
       fi
-      su - openclaw -c "openclaw channels list" >>"$LOG" 2>&1 && log "channels list: ok" || true
+      oc channels list >>"$LOG" 2>&1 && log "channels list: ok" || true
       log "channels: Telegram настроен" ;;
     tgproxy)
       command -v caddy >/dev/null || { log "✗ нет caddy"; return 1; }
@@ -351,7 +351,7 @@ EXC
       chk "HTTP 127.0.0.1:5678" "curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5678"
       # OpenClaw
       chk "openclaw CLI" "command -v openclaw"
-      chk "gateway status" "timeout 15 su - openclaw -c 'openclaw gateway status'"
+      chk "gateway status" "timeout 15 oc gateway status"
       # Telegram
       if [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]]; then
         chk "telegram getMe" "curl -fsS --max-time 8 'https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe' | grep -q '\"ok\":true'"
@@ -382,7 +382,7 @@ schema_snapshot() {
   ver=$(openclaw --version 2>/dev/null | awk '{print $2}')
   out="$SCHEMA_DIR/openclaw-${ver:-unknown}.json"
   if [[ ! -s "$out" ]]; then
-    openclaw config schema > "$out" 2>/dev/null || { log "✗ не удалось получить схему"; return 1; }
+    oc config schema > "$out" 2>/dev/null || { log "✗ не удалось получить схему"; return 1; }
     log "схема сохранена: $out"
   fi
   printf '%s' "$out"
@@ -410,20 +410,20 @@ oc_detect_offline_flag() {
 oc_config_mutate() {
   local file="$1"
   if [[ -n "$OC_OFFLINE_FLAG" ]]; then
-    su - openclaw -c "openclaw config patch --file '$file' $OC_OFFLINE_FLAG" >>"$LOG" 2>&1 && return 0
+    oc config patch --file '$file' $OC_OFFLINE_FLAG >>"$LOG" 2>&1 && return 0
   fi
-  if timeout 10 su - openclaw -c "openclaw gateway status" >/dev/null 2>&1; then
-    su - openclaw -c "openclaw config patch --file '$file'" >>"$LOG" 2>&1 && return 0
+  if timeout 10 oc gateway status >/dev/null 2>&1; then
+    oc config patch --file '$file' >>"$LOG" 2>&1 && return 0
     log "живой патч не прошёл — перехожу в offline"
   fi
   systemctl --user -M openclaw@ stop openclaw-gateway >>"$LOG" 2>&1 || true
   sleep 3
   local rc=0
-  su - openclaw -c "openclaw config patch --file '$file'" >>"$LOG" 2>&1 || rc=$?
+  oc config patch --file '$file' >>"$LOG" 2>&1 || rc=$?
   systemctl --user -M openclaw@ start openclaw-gateway >>"$LOG" 2>&1 || true
   local i=0
   while (( i < 40 )); do
-    if timeout 5 su - openclaw -c "openclaw gateway status" >/dev/null 2>&1; then break; fi
+    if timeout 5 oc gateway status >/dev/null 2>&1; then break; fi
     sleep 3; i=$((i+1))
   done
   return $rc

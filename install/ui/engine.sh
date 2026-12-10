@@ -316,7 +316,11 @@ YAML
 /var/cache
 /var/lib/docker/overlay2
 /home/openclaw/.openclaw/backups
+/home/openclaw/.openclaw/cache
 /home/openclaw/.openclaw/restore-staging
+/home/openclaw/.openclaw/state/*.pre-*
+*.sqlite-wal
+*.sqlite-shm
 /var/lib/appstack/restore
 EXC
       local targets=(/etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel)

@@ -155,11 +155,10 @@ task_cmd() {
         loginctl enable-linger openclaw >>"$LOG" 2>&1 || true
       fi
       # установить и запустить службу gateway (создаёт systemd-юнит)
-      if [[ -n "${GATEWAY_TOKEN:-}" ]]; then
-        oc gateway install --token "$GATEWAY_TOKEN" >>"$LOG" 2>&1 || log "⚠ gateway install (с токеном) вернул ошибку"
-      else
-        oc gateway install >>"$LOG" 2>&1 || log "⚠ gateway install вернул ошибку"
-      fi
+      GATEWAY_TOKEN="${GATEWAY_TOKEN:-$(openssl rand -hex 32)}"
+      oc_env_put OPENCLAW_GATEWAY_TOKEN "$GATEWAY_TOKEN" 2>/dev/null || true
+      oc gateway install --token "$GATEWAY_TOKEN" >>"$LOG" 2>&1 \
+        || log "⚠ gateway install вернул ошибку"
       oc_env_put TELEGRAM_BOT_TOKEN "${TELEGRAM_BOT_TOKEN:-}" 2>/dev/null || true
       oc_env_put TIMEWEB_AI_KEY "${TIMEWEB_AI_KEY:-}" 2>/dev/null || true
       sleep 5

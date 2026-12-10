@@ -1,4 +1,7 @@
 id: models
+kind: config
+parent: openclaw
+minutes: 2
 name: Провайдеры и модели
 group: ai
 critical: false

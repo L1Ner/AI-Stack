@@ -1,4 +1,6 @@
 id: upgrade
+kind: service
+minutes: 5
 name: Обновление системы
 group: system
 critical: false

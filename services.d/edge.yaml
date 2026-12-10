@@ -1,4 +1,6 @@
 id: edge
+kind: service
+minutes: 2
 name: Caddy (HTTPS)
 group: network
 critical: true

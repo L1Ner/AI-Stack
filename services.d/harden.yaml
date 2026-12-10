@@ -1,4 +1,6 @@
 id: harden
+kind: service
+minutes: 2
 name: SSH и firewall
 group: security
 critical: true

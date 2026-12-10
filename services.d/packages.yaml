@@ -1,4 +1,6 @@
 id: packages
+kind: service
+minutes: 3
 name: Базовые пакеты
 group: system
 critical: true

@@ -1,4 +1,7 @@
 id: memory
+kind: config
+parent: openclaw
+minutes: 1
 name: Память агента
 group: ai
 critical: false

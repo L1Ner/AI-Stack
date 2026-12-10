@@ -1,4 +1,6 @@
 id: backup
+kind: service
+minutes: 2
 name: Резервное копирование
 group: ops
 critical: false

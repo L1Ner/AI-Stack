@@ -1,4 +1,6 @@
 id: openclaw
+kind: service
+minutes: 6
 name: OpenClaw
 group: ai
 critical: true

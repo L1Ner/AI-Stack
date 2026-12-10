@@ -1,4 +1,7 @@
 id: channels
+kind: config
+parent: openclaw
+minutes: 1
 name: Каналы Telegram
 group: ai
 critical: false

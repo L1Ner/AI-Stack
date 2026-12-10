@@ -260,68 +260,55 @@ YAML
       if [[ -z "$names" ]]; then log "✗ контейнеры не запустились"; return 1; fi
       log "compose: $names" ;;
     backup)
-      # официальный механизм: backup enable
-      if su - openclaw -c "openclaw backup enable --every 24h --include-secrets" >>"$LOG" 2>&1; then
-        log "backup: включён официальный механизм OpenClaw (каждые 24ч)"
-        su - openclaw -c "openclaw backup list" >>"$LOG" 2>&1 && log "backup list: ok" || true
-        return 0
-      fi
-      log "⚠ backup enable не сработал — перехожу на restic"
-      command -v restic >/dev/null || apt-get install -y -qq restic >>"$LOG" 2>&1
+      command -v restic >/dev/null || apt-get install -y -qq restic >>"$APTLOG" 2>&1
+      command -v sqlite3 >/dev/null || apt-get install -y -qq sqlite3 >>"$APTLOG" 2>&1
       local rp="${RESTIC_REPOSITORY:-}"
       if [[ -z "$rp" ]]; then log "⚠ RESTIC_REPOSITORY не задан — только установка restic"; return 0; fi
       export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-}"
       export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-}"
       export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/appstack/restic-password.txt}"
       if [[ ! -s "$RESTIC_PASSWORD_FILE" ]]; then log "✗ нет файла пароля restic"; return 1; fi
+
+      # 1. консистентный снимок SQLite (не копирование файла!)
+      local db="/home/openclaw/.openclaw/agents/main/agent/openclaw-agent.sqlite"
+      local snap="/tmp/appstack-snap-$$.db"
+      if [[ -f "$db" ]]; then
+        sqlite3 "$db" ".backup '$snap'" >>"$LOG" 2>&1 \
+          && log "снимок БД готов: $(du -h "$snap" | cut -f1)" || log "⚠ снимок БД не удался"
+      fi
+
+      # 2. инициализация репозитория при необходимости
       if ! restic snapshots >/dev/null 2>&1; then
-        restic init >>"$LOG" 2>&1 || { log "✗ restic init не удался"; return 1; }
+        restic init >>"$LOG" 2>&1 || { log "✗ restic init не удался"; rm -f "$snap"; return 1; }
         log "репозиторий restic инициализирован"
       fi
+
+      # 3. снимок
       cat > /etc/appstack/backup-exclude.txt <<'EXC'
 /etc/appstack/restic-password.txt
-/etc/appstack/secrets.yaml.s3
 /var/cache
 /var/lib/docker/overlay2
 EXC
-      restic backup /etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel \
-        --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack >>"$LOG" 2>&1 \
-        || { log "✗ снимок не создан"; return 1; }
-      log "снимок создан: $(restic snapshots --latest 1 2>/dev/null | tail -2 | head -1 | cut -c1-60)"
-      # политика хранения
+      local targets=(/etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel)
+      [[ -f "$snap" ]] && targets+=("$snap")
+      if ! restic backup "${targets[@]}" --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack >>"$LOG" 2>&1; then
+        log "✗ снимок не создан"; rm -f "$snap"; return 1
+      fi
+
+      # 4. проверка целостности
+      restic check --read-data-subset=5% >>"$LOG" 2>&1 \
+        && log "проверка целостности: ok" || log "⚠ restic check вернул предупреждения"
+
+      # 5. запись результата
+      local sid; sid=$(restic snapshots --latest 1 --json 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin)[0]["short_id"])' 2>/dev/null || echo "?")
+      mkdir -p /var/lib/appstack
+      echo "$(date -Is) ok $sid" >> /var/lib/appstack/backup-history.log
+      log "бэкап завершён: $sid"
+
+      # 6. политика и уборка
       restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune >>"$LOG" 2>&1 \
-        && log "retention: 7 дн / 4 нед / 6 мес" || log "⚠ retention не применён"
-      # расписание через systemd-таймер
-      cat > /etc/systemd/system/appstack-backup.service <<'UNIT'
-[Unit]
-Description=appstack backup (restic)
-After=network-online.target
-[Service]
-Type=oneshot
-EnvironmentFile=/etc/appstack/backup.env
-ExecStart=/usr/local/bin/appstack-backup.sh
-UNIT
-      cat > /usr/local/bin/appstack-backup.sh <<'SH'
-#!/usr/bin/env bash
-set -euo pipefail
-restic backup /etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel \
-  --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack
-restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
-SH
-      chmod 0755 /usr/local/bin/appstack-backup.sh
-      cat > /etc/systemd/system/appstack-backup.timer <<'UNIT'
-[Unit]
-Description=appstack backup timer
-[Timer]
-OnCalendar=*-*-* 03:00:00
-Persistent=true
-[Install]
-WantedBy=timers.target
-UNIT
-      systemctl daemon-reload >>"$LOG" 2>&1
-      systemctl enable --now appstack-backup.timer >>"$LOG" 2>&1 \
-        && log "таймер: $(systemctl is-active appstack-backup.timer), следующий запуск: $(systemctl list-timers appstack-backup.timer --no-pager 2>/dev/null | awk 'NR==2{print $1,$2,$3}')" \
-        || log "⚠ таймер не включён" ;;
+        && log "retention: 7дн / 4нед / 6мес" || log "⚠ retention не применён"
+      rm -f "$snap" ;;
     verify)
       local ok=0 bad=0 line=""
       chk() { if eval "$2" >/dev/null 2>&1; then log "✓ $1"; ok=$((ok+1)); else log "⚠ $1"; bad=$((bad+1)); fi; }

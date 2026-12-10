@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # Движок задач: выбор из дерева, зависимости, параллельность, ошибки.
 set -Eeuo pipefail
+oc_env_put() {
+  local f=/home/openclaw/.openclaw/gateway.systemd.env
+  mkdir -p "$(dirname "$f")"
+  touch "$f"
+  grep -q "^$1=" "$f" 2>/dev/null && sed -i "s|^$1=.*|$1=$2|" "$f" || printf '%s=%s\n' "$1" "$2" >> "$f"
+  chown openclaw:openclaw "$f" 2>/dev/null || true
+  chmod 600 "$f" 2>/dev/null || true
+}
+
 oc() {
   local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
   runuser -u openclaw -- env \
@@ -146,7 +155,13 @@ task_cmd() {
         loginctl enable-linger openclaw >>"$LOG" 2>&1 || true
       fi
       # установить и запустить службу gateway (создаёт systemd-юнит)
-      oc gateway install >>"$LOG" 2>&1 || log "⚠ gateway install вернул ошибку"
+      if [[ -n "${GATEWAY_TOKEN:-}" ]]; then
+        oc gateway install --token "$GATEWAY_TOKEN" >>"$LOG" 2>&1 || log "⚠ gateway install (с токеном) вернул ошибку"
+      else
+        oc gateway install >>"$LOG" 2>&1 || log "⚠ gateway install вернул ошибку"
+      fi
+      oc_env_put TELEGRAM_BOT_TOKEN "${TELEGRAM_BOT_TOKEN:-}" 2>/dev/null || true
+      oc_env_put TIMEWEB_AI_KEY "${TIMEWEB_AI_KEY:-}" 2>/dev/null || true
       sleep 5
       if systemctl --user -M openclaw@ is-active openclaw-gateway >/dev/null 2>&1; then
         log "gateway: active"
@@ -323,6 +338,17 @@ EXC
         && log "retention: 7дн / 4нед / 6мес" || log "⚠ retention не применён"
       rm -f "$snap" ;;
     verify)
+      # согласованность версий и состояния
+      local cli gw act
+      cli=$(oc --version 2>/dev/null | awk "{print \$2}" | head -1)
+      gw=$(oc update status 2>/dev/null | awk -F"│" "/Gateway  /{gsub(/ /,\"\",\$3);print \$3}" | head -c 20)
+      act=$(oc update status 2>/dev/null | awk -F"│" "/Active release/{print \$3}" | grep -oE "[0-9]{4}\.[0-9]+\.[0-9]+" | head -1)
+      log "CLI=${cli:-?} active=${act:-?} gateway=${gw:-?}"
+      if [[ -n "$cli" && -n "$act" && "$cli" != "$act" ]]; then
+        log "✗ CLI и Active release расходятся — база могла быть обновлена другой версией"
+      else
+        log "версии согласованы"
+      fi
       # официальные проверки OpenClaw
       oc doctor >>"$LOG" 2>&1 && log "doctor: ok" || log "⚠ doctor нашёл проблемы"
       oc gateway health >>"$LOG" 2>&1 && log "gateway health: ok" || log "✗ gateway недоступен"

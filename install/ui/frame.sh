@@ -2,6 +2,12 @@
 # Каркас: цветной полноэкранный интерфейс, дерево выбора, статус, живые логи.
 set -Eeuo pipefail
 LOG=/tmp/appstack-engine/engine.log
+HERE=$(cd "$(dirname "$0")" && pwd)
+for _lib in providers.sh registry.sh; do
+  if [[ -r "$HERE/$_lib" ]]; then . "$HERE/$_lib"; fi
+done
+registry_load 2>/dev/null || true
+
 
 rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80)
 (( rows < 18 )) && rows=18

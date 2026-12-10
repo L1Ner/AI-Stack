@@ -273,6 +273,14 @@ set_edit() {
 have_gum_tty() { command -v gum >/dev/null 2>&1 && [[ -t 0 && -t 1 ]]; }
 
 draw_settings() {
+  local _hint="Где взять: панель провайдера → API-ключи"
+  if declare -F prov_load >/dev/null 2>&1; then
+    (( ${#PROV_NAMES[@]} )) || prov_load 2>/dev/null || true
+    local _i _cur="${PROVIDERS[${PROVIDER_IDX:-0}]}"
+    for _i in "${!PROV_NAMES[@]}"; do
+      if [[ "${PROV_NAMES[$_i]}" == "$_cur" && -n "${PROV_HINT[$_i]}" ]]; then _hint="${PROV_HINT[$_i]}"; fi
+    done
+  fi
   clear_content
   local top=$((STATE_H+1)) bottom=$((rows-LOG_H-2)) r i
   local -a lines=(
@@ -282,7 +290,7 @@ draw_settings() {
     ""
     "  Провайдер AI  [ ${PROVIDERS[${PROVIDER_IDX:-0}]} ]   ⓘ Enter — сменить (список из реестра)",
     "  API-ключ      [ ••••••••••••••• ]",
-    "                ⓘ Где взять: панель провайдера → API-ключи",
+    "                ⓘ ${_hint}",
     "  Модели       (•) Экономный ( ) Сбалансированный ( ) Максимум"
     "  Эмбеддинги   (•) Удалённые  ( ) Удалённые + Ollama ( ) Локальные"
     ""

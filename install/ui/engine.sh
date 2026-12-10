@@ -220,6 +220,8 @@ JSON
       su - openclaw -c "openclaw models fallbacks add timeweb/dashscope/qwen3.5-flash" >>"$LOG" 2>&1 && log "резервная модель добавлена" || log "⚠ fallbacks не удались"
       su - openclaw -c "openclaw models status" >>"$LOG" 2>&1 && log "models status: ok" || log "⚠ status не отвечает" ;;
     memory)
+      oc memory status >>"$LOG" 2>&1 && log "memory status: ok" || log "⚠ memory status"
+      oc memory index >>"$LOG" 2>&1 && log "memory переиндексирована" || log "⚠ memory index"
       local sch; sch=$(schema_snapshot) || return 1
       schema_has "memory.search" "$sch" || { log "⚠ схема memory.search изменилась — пропускаю"; return 0; }
       cat > /tmp/p-mem.json <<'JSON'
@@ -321,6 +323,18 @@ EXC
         && log "retention: 7дн / 4нед / 6мес" || log "⚠ retention не применён"
       rm -f "$snap" ;;
     verify)
+      # официальные проверки OpenClaw
+      oc doctor >>"$LOG" 2>&1 && log "doctor: ok" || log "⚠ doctor нашёл проблемы"
+      oc gateway health >>"$LOG" 2>&1 && log "gateway health: ok" || log "✗ gateway недоступен"
+      oc secrets audit >>"$LOG" 2>&1 && log "secrets audit: ok" || log "⚠ secrets audit: не все секреты резолвятся"
+      oc security audit --deep >>"$LOG" 2>&1 && log "security audit: ok" || log "⚠ security audit: есть замечания"
+      oc memory status >>"$LOG" 2>&1 && log "memory status: ok" || log "⚠ memory status"
+      oc sandbox explain >>"$LOG" 2>&1 && log "sandbox explain: ok" || log "⚠ sandbox explain"
+      if oc update status 2>/dev/null | grep -q "Warning: Custom systemd Service"; then
+        log "⚠ юнит кастомный — встроенное обновление не сработает"
+      else
+        log "юнит: штатный"
+      fi
       local ok=0 bad=0 line=""
       chk() { if eval "$2" >/dev/null 2>&1; then log "✓ $1"; ok=$((ok+1)); else log "⚠ $1"; bad=$((bad+1)); fi; }
       # службы

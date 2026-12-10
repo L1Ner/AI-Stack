@@ -206,6 +206,14 @@ cascade_off() {
   done
 }
 
+save_profile_on_exit() {
+  SELECTED=$(build_selected 2>/dev/null || true)
+  if declare -F profile_save >/dev/null 2>&1; then
+    profile_save >>"$LOG" 2>&1 || true
+  fi
+}
+trap save_profile_on_exit EXIT
+
 draw_state() {
   # Панели нет: две строки диагностики печатаются как обычный текст
   local r=1 i

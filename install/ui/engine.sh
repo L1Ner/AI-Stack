@@ -310,6 +310,17 @@ YAML
         log "репозиторий restic инициализирован"
       fi
 
+      # 2b. инвентарь пакетов — чтобы кэши можно было не бэкапить
+      mkdir -p /etc/appstack/manifests
+      {
+        echo "# создано $(date -Is)"
+        echo "## uv tools"; runuser -u openclaw -- env HOME=/home/openclaw PATH=/home/openclaw/.local/bin:/usr/local/bin:/usr/bin:/bin uv tool list 2>/dev/null || true
+        echo "## pip";      runuser -u openclaw -- env HOME=/home/openclaw python3 -m pip freeze 2>/dev/null || true
+        echo "## npm global"; runuser -u openclaw -- env HOME=/home/openclaw PATH=/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin npm ls -g --depth=0 2>/dev/null || true
+        echo "## dpkg";     dpkg --get-selections 2>/dev/null | awk '{print $1}' || true
+      } > /etc/appstack/manifests/packages.txt 2>/dev/null
+      log "инвентарь пакетов: /etc/appstack/manifests/packages.txt"
+
       # 3. снимок
       cat > /etc/appstack/backup-exclude.txt <<'EXC'
 /etc/appstack/restic-password.txt

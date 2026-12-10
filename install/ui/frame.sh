@@ -507,7 +507,14 @@ while :; do
              0) set_edit panel "${PANEL_DOMAIN:-vpn.example.com}" "Домен панели" ;;
              2) set_edit vpn "${VPN_DOMAIN:-node.example.com}" "Домен VPN-узла" ;;
              4) set_edit email "${ACME_EMAIL:-admin@example.com}" "ACME email" ;;
-             6) PROVIDER_IDX=$(( (${PROVIDER_IDX:-0} + 1) % ${#PROVIDERS[@]} ))
+             6) local _pt=$((STATE_H+2)) _pb=$((rows-LOG_H-3)) _pn
+                if _pn=$(prov_pick "$_pt" 2 "$((_pb-_pt))" "$((cols-4))"); then
+                  local _k
+                  for _k in "${!PROVIDERS[@]}"; do
+                    if [[ "${PROVIDERS[$_k]}" == "$_pn" ]]; then PROVIDER_IDX=$_k; fi
+                  done
+                fi
+                clear_content
                 echo "provider: ${PROVIDERS[$PROVIDER_IDX]}" >> /etc/appstack/profile.tmp 2>/dev/null || true ;;
            esac
            continue

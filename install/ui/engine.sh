@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # Движок задач: выбор из дерева, зависимости, параллельность, ошибки.
 set -Eeuo pipefail
+oc() {
+  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
+  runuser -u openclaw -- env \
+    HOME=/home/openclaw USER=openclaw LOGNAME=openclaw \
+    XDG_RUNTIME_DIR=/run/user/$u \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus \
+    PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
+    openclaw "$@"
+}
+
 load_secrets() {
   local f=/etc/appstack/secrets.yaml
   [[ -r "$f" ]] || return 0
@@ -99,6 +109,7 @@ task_cmd() {
       n=$(curl -sS -o /dev/null --max-time 5 https://github.com 2>/dev/null && echo "ok" || echo "нет")
       log "диагностика: страна $c · сеть $n" ;;
     harden)
+      oc security audit --fix >>"$LOG" 2>&1 && log "security audit --fix: применён" || log "⚠ security audit --fix не прошёл"
       ufw --force reset >>"$LOG" 2>&1
       ufw default deny incoming >>"$LOG" 2>&1
       ufw default allow outgoing >>"$LOG" 2>&1

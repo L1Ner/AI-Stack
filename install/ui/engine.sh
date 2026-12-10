@@ -21,6 +21,11 @@ oc() {
 }
 
 load_secrets() {
+  if [[ ! -r /etc/appstack/secrets.yaml ]]; then
+    echo "$(date -Is) ⚠ нет /etc/appstack/secrets.yaml — секреты не загружены" >> /tmp/appstack-engine/engine.log 2>/dev/null || true
+    printf '⚠ Секреты не найдены: /etc/appstack/secrets.yaml\n' > /tmp/appstack-engine/status 2>/dev/null || true
+    return 0
+  fi
   local f=/etc/appstack/secrets.yaml
   [[ -r "$f" ]] || return 0
   local k v

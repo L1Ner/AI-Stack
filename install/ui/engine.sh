@@ -35,6 +35,12 @@ load_secrets() {
     [[ -z "${!k:-}" ]] && export "$k=$v"
   done < "$f"
 }
+# если интерфейс оставил список в профиле — берём его
+if [[ ! -s /tmp/appstack-engine/selected && -r /etc/appstack/profile.yaml ]]; then
+  awk '/^services:/{f=1;next} /^[a-zA-Z]/{f=0} f && /^[[:space:]]*- /{gsub(/^[[:space:]]*- /,"");print}' \
+    /etc/appstack/profile.yaml | tr '\n' ' ' > /tmp/appstack-engine/selected 2>/dev/null || true
+fi
+
 load_secrets
 DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"

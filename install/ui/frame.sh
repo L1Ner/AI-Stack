@@ -15,27 +15,7 @@ C_BG=$'\e[48;5;236m'; C_REV=$'\e[7m'; C_W=$'\e[97m'
 
 # дерево: G|заголовок | I|метка | D|глубина | K|ключ
 # группы сворачиваются стрелкой вправо
-tree=(
- "G|VPN-сервер|0|vpn"
- "I|Web Panel Proxy|1|wpp"
- "G|AI-сервисы|0|ai"
- "I|OpenClaw|1|openclaw"
- "H|Рабочий стол|2|desk|0"
- "G|Провайдеры и модели|2|models"
- "H|Провайдер|3|prov|0"
- "G|Память|2|memory"
- "H|Эмбеддинги|3|embed|0"
- "I|Веб-поиск|2|search"
- "I|Каналы: Telegram|2|tg"
- "I|Hermes Agent|1|hermes"
- "I|OpenJarvis (позже)|1|jarvis"
- "G|Другие сервисы|0|other"
- "H|Edge|1|edge|0"
- "I|N8N  [docker]|1|n8n"
- "I|Telegram Web Proxy|1|tgproxy"
- "G|Резервное копирование|0|backup"
- "I|S3 + restic|1|s3"
-)
+mapfile -t tree < <(build_tree)
 sel=()
 collapsed=()
 for _i in "${!tree[@]}"; do

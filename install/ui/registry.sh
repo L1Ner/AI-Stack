@@ -58,3 +58,21 @@ reg_children() {
   done
   echo "$out"
 }
+
+# Генерирует дерево интерфейса: TYPE|LABEL|LEVEL|id
+build_tree() {
+  local i j lvl
+  # сервисы по порядку
+  for i in $(for k in "${!REG_IDS[@]}"; do [[ "${REG_KIND[$k]}" == "service" ]] && echo "${REG_ORDER[$k]} $k"; done | sort -n | awk '{print $2}'); do
+    echo "I|${REG_NAME[$i]}|0|${REG_IDS[$i]}"
+    for j in "${!REG_IDS[@]}"; do
+      if [[ "${REG_KIND[$j]}" == "config" && "${REG_PARENT[$j]}" == "${REG_IDS[$i]}" ]]; then
+        echo "I|${REG_NAME[$j]}|1|${REG_IDS[$j]}"
+      fi
+    done
+  done
+  # действия — в конце
+  for i in $(for k in "${!REG_IDS[@]}"; do [[ "${REG_KIND[$k]}" == "action" ]] && echo "${REG_ORDER[$k]} $k"; done | sort -n | awk '{print $2}'); do
+    echo "I|${REG_NAME[$i]}|0|${REG_IDS[$i]}"
+  done
+}

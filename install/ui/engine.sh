@@ -318,6 +318,13 @@ YAML
         echo "## pip";      runuser -u openclaw -- env HOME=/home/openclaw python3 -m pip freeze 2>/dev/null || true
         echo "## npm global"; runuser -u openclaw -- env HOME=/home/openclaw PATH=/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin npm ls -g --depth=0 2>/dev/null || true
         echo "## dpkg";     dpkg --get-selections 2>/dev/null | awk '{print $1}' || true
+        echo
+        echo "## исключено из бэкапа (восстанавливается из сети)"
+        echo "# ~/.cache              (uv/pip кэши)   -> uv sync / pip install -r"
+        echo "# ~/.openclaw/npm       (npm-пакеты)    -> npm install -g из списка выше"
+        echo "# ~/.openclaw/backups   (бэкапы OpenClaw)"
+        echo "# ~/.openclaw/state/*.pre-*  остатки обновлений"
+        echo "# *.sqlite-wal, *.sqlite-shm  журналы SQLite"
       } > /etc/appstack/manifests/packages.txt 2>/dev/null
       log "инвентарь пакетов: /etc/appstack/manifests/packages.txt"
 
@@ -328,6 +335,8 @@ YAML
 /var/lib/docker/overlay2
 /home/openclaw/.openclaw/backups
 /home/openclaw/.openclaw/cache
+/home/openclaw/.openclaw/npm
+/home/openclaw/.cache
 /home/openclaw/.openclaw/restore-staging
 /home/openclaw/.openclaw/state/*.pre-*
 *.sqlite-wal

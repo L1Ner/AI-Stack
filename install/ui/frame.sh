@@ -188,6 +188,16 @@ reset_stale_state() {
   echo "0/14" > /tmp/appstack-engine/progress 2>/dev/null || true
 }
 
+cascade_off() {
+  local pid="$1" i kind label lvl k c
+  for i in "${!tree[@]}"; do
+    IFS='|' read -r kind label lvl k _ <<<"${tree[$i]}"
+    for c in $(reg_children "$pid" 2>/dev/null); do
+      if [[ "$k" == "$c" ]]; then sel[$i]=0; fi
+    done
+  done
+}
+
 draw_state() {
   # Панели нет: две строки диагностики печатаются как обычный текст
   local r=1 i
@@ -482,7 +492,9 @@ while :; do
     $'\t') TAB=$(( 1 - TAB )) ;;
     s|S) if (( TAB == 0 )); then sim_install || true; fi ;;
     " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
-         if [[ "$kind" == "I" ]]; then sel[$cur]=$(( 1 - ${sel[$cur]} ))
+         if [[ "$kind" == "I" ]]; then
+           sel[$cur]=$(( 1 - ${sel[$cur]} ))
+           if (( ${sel[$cur]} == 0 )); then cascade_off "$gkey"; fi
          elif [[ "$kind" == "G" ]]; then collapsed[$cur]=$(( 1 - ${collapsed[$cur]} ))
          elif [[ "$kind" == "H" ]]; then sel[$cur]=$(( (${sel[$cur]} + 1) % $(hcount "$gkey") ))
          elif [[ "$kind" == "H" ]]; then

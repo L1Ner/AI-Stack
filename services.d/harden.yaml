@@ -1,0 +1,8 @@
+id: harden
+name: SSH и firewall
+group: security
+critical: true
+deps: [packages]
+order: 30
+check: "ufw status | grep -q active"
+install: "ufw --force enable && apt-get install -y fail2ban"

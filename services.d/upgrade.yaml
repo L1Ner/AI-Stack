@@ -1,0 +1,8 @@
+id: upgrade
+name: Обновление системы
+group: system
+critical: false
+deps: [packages]
+order: 20
+check: "true"
+install: "apt-get upgrade -y"

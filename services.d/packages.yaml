@@ -1,0 +1,8 @@
+id: packages
+name: Базовые пакеты
+group: system
+critical: true
+deps: []
+order: 10
+check: "command -v curl && command -v git"
+install: "apt-get install -y curl git jq gum"

@@ -1,0 +1,8 @@
+id: memory
+name: Память агента
+group: ai
+critical: false
+deps: [models]
+order: 80
+check: "oc memory status"
+install: "oc memory status; oc memory index"

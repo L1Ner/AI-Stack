@@ -1,0 +1,8 @@
+id: models
+name: Провайдеры и модели
+group: ai
+critical: false
+deps: [openclaw]
+order: 60
+check: "oc models status"
+install: "oc config set --batch-file + oc models set"

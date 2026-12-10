@@ -1,0 +1,8 @@
+id: verify
+name: Проверка
+group: ops
+critical: false
+deps: [openclaw]
+order: 100
+check: "oc doctor"
+install: "doctor/health/secrets/security/memory/sandbox"

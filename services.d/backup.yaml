@@ -1,0 +1,8 @@
+id: backup
+name: Резервное копирование
+group: ops
+critical: false
+deps: [packages]
+order: 90
+check: "command -v restic"
+install: "restic snapshot + check + forget"

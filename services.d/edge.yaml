@@ -1,0 +1,8 @@
+id: edge
+name: Caddy (HTTPS)
+group: network
+critical: true
+deps: [packages]
+order: 40
+check: "command -v caddy"
+install: "apt-get install -y caddy && systemctl enable --now caddy"

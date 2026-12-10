@@ -41,6 +41,12 @@ if [[ ! -s /tmp/appstack-engine/selected && -r /etc/appstack/profile.yaml ]]; th
     /etc/appstack/profile.yaml | tr '\n' ' ' > /tmp/appstack-engine/selected 2>/dev/null || true
 fi
 
+
+if [[ ! -s /tmp/appstack-engine/selected ]]; then
+  echo "$(date -Is) ⚠ список задач пуст — нечего устанавливать" >> /tmp/appstack-engine/engine.log 2>/dev/null || true
+  printf '⚠ Нечего устанавливать: выберите сервисы в интерфейсе\n' > /tmp/appstack-engine/status 2>/dev/null || true
+  exit 0
+fi
 load_secrets
 DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"

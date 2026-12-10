@@ -337,6 +337,25 @@ EXC
       restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune >>"$LOG" 2>&1 \
         && log "retention: 7дн / 4нед / 6мес" || log "⚠ retention не применён"
       rm -f "$snap" ;;
+    restore)
+      command -v restic >/dev/null || { log "✗ restic не установлен"; return 1; }
+      local rp="${RESTIC_REPOSITORY:-}"
+      [[ -n "$rp" ]] || { log "✗ RESTIC_REPOSITORY не задан"; return 1; }
+      export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-}"
+      export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-}"
+      export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/appstack/restic-password.txt}"
+      local dst="${RESTORE_TARGET:-/var/restore/$(date +%Y%m%d-%H%M%S)}"
+      mkdir -p "$dst"
+      restic restore latest --target "$dst" >>"$LOG" 2>&1 \
+        && log "восстановлено в staging: $dst" || { log "✗ restic restore не удался"; return 1; }
+      local db; db=$(find "$dst" -name "openclaw-agent.sqlite" | head -1)
+      if [[ -n "$db" ]]; then
+        local res; res=$(sqlite3 "$db" "PRAGMA integrity_check;" 2>&1 | head -1)
+        [[ "$res" == "ok" ]] && log "целостность БД: ok" || log "⚠ целостность БД: $res"
+      else
+        log "⚠ БД в снимке не найдена"
+      fi
+      log "проверьте $dst и только потом подменяйте рабочие каталоги" ;;
     verify)
       # согласованность версий и состояния
       local cli gw act

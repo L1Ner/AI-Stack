@@ -217,7 +217,7 @@ draw_main() {
   row "  6) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
-    printf '   %sУстановка идёт — доступны: Enter (обновить), 5 (лог), 6 (выход)%s\n' "$WARN" "$R"
+    printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
   else
     printf '   %sномер + Enter · пустой Enter — обновить%s\n' "$DIM" "$R"
   fi
@@ -234,7 +234,11 @@ while :; do
   draw_main
   if IFS= read -r ans; then
     case "$ans" in
-      1) if job_running; then echo "   ${WARN}идёт установка — подождите${R}"; sleep 1; else menu_services; fi ;;
+      1) menu_services
+         if job_running; then
+           sel_ids > "$ST/queue" 2>/dev/null || true
+           echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
+         fi ;;
       2) menu_settings ;;
       3) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else

@@ -121,7 +121,6 @@ role_files() {
 
 declare -A ROLE_SEL      # "role:opt" = 1
 ROLE_SEL["vpn:none"]=1
-ROLE_SEL["backup:none"]=1
 role_is_multi() { [[ "$(role_field "$1" multi)" == "true" ]]; }
 
 expand_roles() {

@@ -6,7 +6,7 @@ multi: true
 options:
   - id: openclaw
     name: OpenClaw
-    includes: [openclaw, models, memory, channels]
+    includes: [openclaw, models, memory, channels, backup]
     settings: [models, channels, memory]
   - id: hermes
     name: Hermes Agent

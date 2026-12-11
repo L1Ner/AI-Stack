@@ -1,7 +1,8 @@
 id: backup
-kind: service
+kind: config
 minutes: 2
 name: Резервное копирование
+parent: openclaw
 group: ops
 critical: false
 deps: [packages]

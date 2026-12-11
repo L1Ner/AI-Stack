@@ -1,15 +1,17 @@
 id: agent
 name: AI-агент
-why: "Ваш личный помощник: отвечает, помнит, выполняет задачи"
+why: "Личный помощник: отвечает, помнит, выполняет задачи"
+multi: true
 options:
-  - id: none
-    name: Не нужен
-    includes: []
   - id: openclaw
     name: OpenClaw
     includes: [openclaw, models, memory, channels]
     settings: [models, channels, memory]
-  - id: openclaw-vpn
-    name: OpenClaw + Telegram-прокси
-    includes: [openclaw, models, memory, channels, tgproxy]
-    settings: [models, channels, memory]
+  - id: hermes
+    name: Hermes Agent
+    includes: [hermes]
+    settings: [models]
+  - id: openjarvis
+    name: Open Jarvis
+    includes: [openjarvis]
+    settings: [models]

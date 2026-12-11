@@ -1,10 +1,9 @@
 id: automation
-name: Автоматизация
-why: "Сценарии по расписанию: собрать, отправить, проверить"
+name: Дополнительные сервисы
+why: "Готовые приложения на вашем сервере"
+multi: true
 options:
-  - id: none
-    name: Не нужна
-    includes: []
   - id: n8n
-    name: N8N
+    name: N8N (автоматизация)
     includes: [n8n]
+# здесь же позже: nextcloud, gitea, uptime-kuma и т.п.

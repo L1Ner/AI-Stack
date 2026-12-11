@@ -67,9 +67,11 @@ status_line() {
 W=74
 pad() { local t="$1" n=$(( W - ${#1} )); (( n < 0 )) && n=0; printf '%s%*s' "$t" "$n" ''; }
 row() {
-  local t="$1"
+  local t="$1" col="${2:-}"
   if (( ${#t} > W )); then t="${t:0:$((W-1))}…"; fi
-  printf '%s║%s %s %s║%s\n' "$C1" "$R" "$(pad "$t")" "$C1" "$R"
+  local body; body=$(pad "$t")
+  [[ -n "$col" ]] && body="${col}${body}${R}"
+  printf '%s║%s %s %s║%s\n' "$C1" "$R" "$body" "$C1" "$R"
 }
 draw() {
   local cpu cores virt ram swap disk
@@ -78,10 +80,17 @@ draw() {
   clear
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   row "AppStack · $(hostname -s)"
-  row "⚙ ${cpu} · ◉${cores} · ${virt}   RAM ${ram} · SWAP ${swap}   диск ${disk}%"
+  row "${cpu} · x${cores} · ${virt}   RAM ${ram} · SWAP ${swap}   диск ${disk}%"
   row ":443 $(diag_443_plain) · есть: $(diag_caddy) · туннели $(diag_tun) · время $(diag_time) · сеть $(diag_net_plain)"
   printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "$(status_plain)"
+  local sp scol=""
+  sp=$(status_plain)
+  case "$sp" in
+    ◐*) scol="$WARN" ;;
+    ●*) scol="$OK" ;;
+    *)   [[ "$sp" == *✗* ]] && scol="$NO" ;;
+  esac
+  row "$sp" "$scol"
   local l1 l2
   local _ts; _ts=$(date +%H:%M:%S)
   l1=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 2 | sed -n 1p | cut -c1-66)
@@ -109,6 +118,10 @@ draw() {
 update_status_only() { printf '\e[6;1H\e[K  %s' "$(status_line)"; }
 
 preflight
+if ! pgrep -f "engine.sh" >/dev/null 2>&1; then
+  rm -f "$ST/status" "$ST/progress" 2>/dev/null || true
+  echo "0/0" > "$ST/progress" 2>/dev/null || true
+fi
 trap 'stty sane 2>/dev/null; clear' EXIT
 while :; do
   draw

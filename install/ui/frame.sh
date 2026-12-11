@@ -583,6 +583,5 @@ stty sane 2>/dev/null || true
   if (( TAB == 0 )); then draw_tree || true; else draw_settings || true; draw_tabs || true; fi
   draw_buttons || true
   draw_logs || true
-  draw
 done
 printf '\n'

@@ -348,6 +348,125 @@ queue_line() {
   printf '%s' "$o"
 }
 
+
+# ── вопросы сервисов ────────────────────────────────────────────────
+questions_for() {
+  local id="$1" f="$ROOT/services.d/$id.yaml"
+  [[ -r "$f" ]] || return 0
+  awk '
+    /^questions:/ {inq=1; next}
+    inq && /^[a-zA-Z_]+:/ {inq=0}
+    inq && /^  - key:/ {if(k!="")print k"|"t"|"st"|"p"|"w"|"o"|"src"|"v;
+                       k=$3; t="string"; st=""; p=""; w=""; o=""; src=""; v=""; next}
+    inq && /^    type:/ {t=$2}
+    inq && /^    store:/ {st=$2}
+    inq && /^    prompt:/ {sub(/^    prompt: */,""); gsub(/^"|"$/,""); p=$0}
+    inq && /^    why:/ {sub(/^    why: */,""); gsub(/^"|"$/,""); w=$0}
+    inq && /^    options:/ {sub(/^    options: */,""); o=$0}
+    inq && /^    source:/ {sub(/^    source: */,""); gsub(/^"|"$/,""); src=$0}
+    inq && /^    validate:/ {sub(/^    validate: */,""); gsub(/^"|"$/,""); v=$0}
+    END {if(k!="")print k"|"t"|"st"|"p"|"w"|"o"|"src"|"v}
+  ' "$f"
+}
+
+profile_set() {  # profile_set путь значение
+  python3 - "$1" "$2" <<'PY' 2>/dev/null
+import sys,os
+path,val=sys.argv[1],sys.argv[2]
+f="/etc/appstack/profile.yaml"
+d={}
+if os.path.exists(f):
+    stack=[]
+    for line in open(f):
+        if not line.strip() or line.startswith("services:") or line.startswith("  - ") or line.startswith("updated:"): continue
+        import re
+        m=re.match(r'^(\s*)([A-Za-z0-9_]+):\s*(.*)$',line)
+        if not m: continue
+        ind=len(m.group(1)); k=m.group(2); v=m.group(3).strip().strip('"')
+        while stack and stack[-1][0]>=ind: stack.pop()
+        cur=d
+        for _,kk in stack: cur=cur.setdefault(kk,{})
+        if v: cur[k]=v
+        else: stack.append((ind,k)); cur.setdefault(k,{})
+parts=path.split("."); cur=d
+for p in parts[:-1]: cur=cur.setdefault(p,{}) if isinstance(cur.get(p),dict) else cur.setdefault(p,{})
+cur[parts[-1]]=val
+def dump(o,ind=0):
+    out=""
+    for k,v in o.items():
+        if isinstance(v,dict): out+=" "*ind+f"{k}:\n"+dump(v,ind+2)
+        else: out+=" "*ind+f"{k}: {v}\n"
+    return out
+open(f,"w").write(dump(d))
+PY
+}
+
+ask_question() {
+  local key="$1" type="$2" store="$3" prompt="$4" why="$5" opts="$6" src="$7" val="$8"
+  local a
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Шаг $STEP из $TOTAL" "$DIM"
+  row "$prompt" "$B"; hr
+  [[ -n "$why" ]] && row "ⓘ $why" "$DIM"
+  [[ -n "$val" ]] && row "сейчас: $val" "$DIM"
+  hr
+  case "$type" in
+    choice)
+      if [[ "$src" == "providers.d" ]]; then
+        local i=0 f
+        for f in "$ROOT/providers.d"/*.json; do i=$((i+1)); row "  $i) $(prov_field "$f" name)"; done
+      elif [[ -n "$opts" ]]; then
+        row "  варианты: $opts"
+      fi
+      row "Enter — пропустить (настроить позже)"
+      printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      IFS= read -r a || a="" ;;
+    secret)
+      printf '%s╚%s╝%s\n\n   %sввод скрыт> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      IFS= read -rs a; echo ;;
+    *)
+      printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      IFS= read -r a || a="" ;;
+  esac
+  [[ -z "$a" ]] && return 0
+  case "$store" in
+    secrets.*) keys_set "${store#secrets.}" "$a" >/dev/null 2>&1 || true ;;
+    profile.*) profile_set "${store#profile.}" "$a" ;;
+  esac
+}
+
+menu_setup() {
+  local ids id line key type store prompt why opts src validate
+  ids=$(sel_ids)
+  if [[ -z "$ids" ]]; then clear; echo "   ${WARN}сначала выберите сервисы (пункт 1)${R}"; sleep 2; return; fi
+  local qs=()
+  for id in $ids; do
+    while IFS= read -r line; do [[ -n "$line" ]] && qs+=("$id|$line"); done < <(questions_for "$id")
+  done
+  if (( ${#qs[@]} == 0 )); then clear; echo "   у выбранных сервисов нет настроек"; sleep 2; return; fi
+  TOTAL=${#qs[@]}; STEP=0
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Настройка выбранных сервисов" "$B"; hr
+  row "Вопросов: $TOTAL · можно пропускать (Enter) и настроить позже"
+  row "Установка при этом продолжается в фоне"
+  printf '%s╚%s╝%s\n\n   Enter — начать' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  read -r _
+  for line in "${qs[@]}"; do
+    STEP=$((STEP+1))
+    id="${line%%|*}"; rest="${line#*|}"
+    IFS='|' read -r key type store prompt why opts src validate <<<"$rest"
+    ask_question "$key" "$type" "$store" "$prompt" "$why" "$opts" "$src" ""
+  done
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Настройка завершена" "$OK"; hr
+  row "Ответы сохранены · движок применит их на следующем шаге"
+  printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  read -r _
+}
+
 menu_settings() {
   local a
   while :; do
@@ -417,7 +536,7 @@ draw_main() {
   row "$(queue_line)" "$DIM"
   hr
   row "  1) Выбрать сервисы        (выбрано: $(count_sel))"
-  row "  2) Настройки сервера"
+  row "  2) Настройки сервисов"
   row "  3) Запустить установку"
   row "  4) Проверка"
   row "  5) Лог"
@@ -446,7 +565,7 @@ while :; do
            sel_ids > "$ST/queue" 2>/dev/null || true
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
          fi ;;
-      2) menu_settings ;;
+      2) menu_setup ;;
       3) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else
            ids=$(sel_ids)

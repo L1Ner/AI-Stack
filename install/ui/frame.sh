@@ -497,9 +497,6 @@ while :; do
                "[A") (( SCUR > 0 )) && SCUR=$((SCUR-1)) ;;
                "[B") (( SCUR < SET_N-1 )) && SCUR=$((SCUR+1)) ;;
              esac
-  if (( TAB == 0 )); then draw_tree || true; else draw_settings || true; draw_tabs || true; fi
-  draw_buttons || true
-  draw_logs || true
              continue
            fi
            case "$e" in
@@ -583,6 +580,9 @@ stty sane 2>/dev/null || true
            sim_install || true; break
          fi ;;
   esac
+  if (( TAB == 0 )); then draw_tree || true; else draw_settings || true; draw_tabs || true; fi
+  draw_buttons || true
+  draw_logs || true
   draw
 done
 printf '\n'

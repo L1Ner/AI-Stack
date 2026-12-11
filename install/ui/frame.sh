@@ -306,9 +306,9 @@ draw_settings() {
     i=$((r-top))
     put $r 1 "${C_CYN}│${C_R}"
     if (( i == SCUR )); then
-      local _w=$((cols-3)); local _t="${lines[$i]:0:$_w}"; put $r 2 "${C_REV}$(printf '%-*s' $_w "$_t")${C_R}"
+      local _w=$((cols-3)); local _t="${lines[$i]:-}"; _t="${_t:0:$_w}"; put $r 2 "${C_REV}$(printf '%-*s' $_w "$_t")${C_R}"
     else
-      local _w=$((cols-3)); local _t="${lines[$i]:0:$_w}"; put $r 2 "$(printf '%-*s' $_w "$_t")"
+      local _w=$((cols-3)); local _t="${lines[$i]:-}"; _t="${_t:0:$_w}"; put $r 2 "$(printf '%-*s' $_w "$_t")"
     fi
     put $r $cols "${C_CYN}│${C_R}"
   done

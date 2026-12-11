@@ -17,9 +17,14 @@ for i in "${!REG_IDS[@]}"; do
   CHOSEN["${REG_IDS[$i]}"]=0
   [[ "${REG_KIND[$i]}" == "service" && "${REG_IDS[$i]}" != "upgrade" ]] && CHOSEN["${REG_IDS[$i]}"]=1
 done
-ORDER=(); for i in "${!REG_IDS[@]}"; do
-  [[ "${REG_KIND[$i]}" == "service" || "${REG_KIND[$i]}" == "config" ]] && ORDER+=("$i")
-done
+ORDER=()
+while read -r _k; do ORDER+=("$_k"); done < <(
+  for i in "${!REG_IDS[@]}"; do
+    k="${REG_KIND[$i]}"
+    [[ "$k" == "service" || "$k" == "config" ]] || continue
+    printf '%s\t%s\n' "${REG_ORDER[$i]:-999}" "$i"
+  done | sort -n | cut -f2
+)
 
 names_of() { local id out=""; for i in "${!REG_IDS[@]}"; do [[ "${REG_IDS[$i]}" == "$1" ]] && out="${REG_NAME[$i]}"; done; echo "$out"; }
 sel_ids()  { local i; for i in "${ORDER[@]}"; do [[ "${CHOSEN[${REG_IDS[$i]}]:-0}" == 1 ]] && printf '%s ' "${REG_IDS[$i]}"; done; }
@@ -48,6 +53,7 @@ draw() {
   echo
   printf '   %ss%s — установить    %sn%s — настройки    %sv%s — проверка    %sl%s — лог    %sq%s — выход\n' \
     "$OK" "$R" "$C1" "$R" "$C1" "$R" "$C1" "$R" "$DIM" "$R"
+  printf '   %sСтрелки не работают — введите номер и Enter%s\n' "$DIM" "$R"
   printf '\n   %s> %s' "$C2" "$R"
 }
 

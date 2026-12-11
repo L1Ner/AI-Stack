@@ -1,5 +1,5 @@
 id: edge
-kind: service
+kind: base
 minutes: 2
 name: Caddy (HTTPS)
 group: network

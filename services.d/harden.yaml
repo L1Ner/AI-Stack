@@ -1,5 +1,5 @@
 id: harden
-kind: service
+kind: base
 minutes: 2
 name: SSH и firewall
 group: security

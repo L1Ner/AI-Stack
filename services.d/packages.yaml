@@ -1,5 +1,5 @@
 id: packages
-kind: service
+kind: base
 minutes: 3
 name: Базовые пакеты
 group: system

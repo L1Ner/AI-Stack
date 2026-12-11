@@ -1,5 +1,5 @@
 id: compose
-kind: service
+kind: base
 name: Docker Compose
 group: system
 critical: false

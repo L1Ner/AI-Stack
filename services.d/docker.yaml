@@ -1,5 +1,5 @@
 id: docker
-kind: service
+kind: base
 name: Docker
 group: system
 critical: false

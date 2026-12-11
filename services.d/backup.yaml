@@ -8,3 +8,21 @@ deps: [packages]
 order: 90
 check: "command -v restic"
 install: "restic snapshot + check + forget"
+questions:
+  - key: s3_bucket
+    prompt: "S3 bucket"
+    why: "Куда складывать резервные копии"
+    store: secrets.S3_BUCKET
+  - key: s3_endpoint
+    prompt: "S3 endpoint"
+    why: "Адрес хранилища, например https://s3.twcstorage.ru"
+    store: secrets.S3_ENDPOINT
+  - key: s3_access_key
+    prompt: "S3 access key"
+    why: "Доступ к вашему хранилищу"
+    type: secret
+    store: secrets.S3_ACCESS_KEY
+  - key: s3_secret_key
+    prompt: "S3 secret key"
+    type: secret
+    store: secrets.S3_SECRET_KEY

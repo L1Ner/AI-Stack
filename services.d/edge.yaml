@@ -8,3 +8,14 @@ deps: [packages]
 order: 40
 check: "command -v caddy"
 install: "apt-get install -y caddy && systemctl enable --now caddy"
+questions:
+  - key: domain
+    prompt: "Домен сервера"
+    why: "Без домена браузер будет ругаться на небезопасное соединение"
+    store: profile.server.domain
+    validate: "domain"
+  - key: acme_email
+    prompt: "Email для сертификата"
+    why: "Сюда придут уведомления, если сертификат перестанет обновляться"
+    store: profile.server.acme_email
+    validate: "email"

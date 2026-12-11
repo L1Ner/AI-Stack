@@ -9,3 +9,9 @@ deps: [openclaw]
 order: 70
 check: "oc channels list | grep -q telegram"
 install: "oc channels add --channel telegram --token"
+questions:
+  - key: bot_token
+    prompt: "Токен Telegram-бота"
+    why: "Через него агент будет с вами общаться. Получить у @BotFather"
+    type: secret
+    store: secrets.TELEGRAM_BOT_TOKEN

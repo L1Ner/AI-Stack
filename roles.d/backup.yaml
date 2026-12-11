@@ -1,4 +1,5 @@
 id: backup
+order: 40
 name: Резервное копирование
 why: "Копии данных по расписанию"
 multi: false

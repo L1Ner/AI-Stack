@@ -111,9 +111,17 @@ cascade_off() {
 # ── роли сервера ────────────────────────────────────────────────────
 role_field() { local f="$1" k="$2"; sed -n "s/^$k:[[:space:]]*//p" "$f" | head -1 | tr -d '"'; }
 role_opts()  { awk '/^options:/{o=1;next} o && /^  - id:/{id=$3} o && /^    name:/{sub(/^    name: */,"");print id"|"$0}' "$1"; }
-role_files() { ls "$ROOT/roles.d"/*.yaml 2>/dev/null; }
+role_files() {
+  local f
+  for f in "$ROOT/roles.d"/*.yaml; do
+    [[ -r "$f" ]] || continue
+    printf '%s\t%s\n' "$(sed -n 's/^order:[[:space:]]*//p' "$f" | head -1)" "$f"
+  done | sort -n | cut -f2
+}
 
 declare -A ROLE_SEL      # "role:opt" = 1
+ROLE_SEL["vpn:none"]=1
+ROLE_SEL["backup:none"]=1
 role_is_multi() { [[ "$(role_field "$1" multi)" == "true" ]]; }
 
 expand_roles() {
@@ -142,8 +150,13 @@ menu_roles() {
       row "  $(role_field "$f" name)$([[ $multi == true ]] && echo ' · можно несколько')" "$DIM"
       while IFS='|' read -r opt name; do
         n=$((n+1))
-        if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    [x] $(printf '%2d' $n)) $name" "$OK"
-        else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
+        if [[ "$multi" == true ]]; then
+          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    [x] $(printf '%2d' $n)) $name" "$OK"
+          else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
+        else
+          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    (•) $(printf '%2d' $n)) $name" "$OK"
+          else row "    ( ) $(printf '%2d' $n)) $name" "$DIM"; fi
+        fi
       done < <(role_opts "$f")
     done
     hr; row "номер — переключить · Enter — назад и применить"

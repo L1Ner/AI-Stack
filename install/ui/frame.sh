@@ -480,6 +480,7 @@ load_providers
 reset_stale_state
 load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
+stty -echo -icanon min 1 time 0 2>/dev/null || true
 while :; do
   SPIN_IDX=$((SPIN_IDX+1))
   if IFS= read -rsn1 -t 0.15 k; then
@@ -549,6 +550,7 @@ while :; do
           if (( hi == chosen )); then htxt+="${C_GRN}(•)${C_R} ${hopt[$hi]}   "
           else htxt+="${C_D}( )${C_R} ${hopt[$hi]}   "; fi
         done
+stty sane 2>/dev/null || true
         local hptr="${indent}  "; (( i == cur )) && hptr="${C_CYN}${indent}> ${C_R}"
         t="${hptr}${label}: ${htxt}"
       elif [[ "$kind" == "R" ]]; then

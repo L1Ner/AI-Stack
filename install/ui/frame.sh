@@ -302,6 +302,8 @@ draw_settings() {
     ""
     "  ⏱ изменения сохраняются в профиль и применяются после установки"
   )
+  (( SCUR < 0 )) && SCUR=0
+  (( SCUR >= ${#lines[@]} )) && SCUR=0
   for ((r=top; r<bottom; r++)); do
     i=$((r-top))
     put $r 1 "${C_CYN}│${C_R}"

@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 LOG=/tmp/appstack-engine/engine.log
 HERE=$(cd "$(dirname "$0")" && pwd)
-for _lib in providers.sh registry.sh profile_save.sh; do
+for _lib in providers.sh registry.sh profile_save.sh keys.sh; do
   if [[ -r "$HERE/$_lib" ]]; then . "$HERE/$_lib"; fi
 done
 registry_load 2>/dev/null || true
@@ -517,6 +517,18 @@ while :; do
            esac ;;
     $'\t') TAB=$(( 1 - TAB )) ;;
     s|S) if (( TAB == 0 )); then sim_install || true; fi ;;
+    k|K) if (( TAB == 1 )); then
+           local _kv=""
+           if declare -F have_gum_tty >/dev/null 2>&1 && have_gum_tty; then
+             _kv=$(gum input --password --placeholder "API-ключ провайдера" 2>/dev/null) || _kv=""
+           else
+             printf '\nAPI-ключ: '; read -rs _kv || _kv=""
+           fi
+           if [[ -n "$_kv" ]] && declare -F keys_set >/dev/null 2>&1; then
+             keys_set TIMEWEB_AI_KEY "$_kv" && echo "$(date -Is) ключ сохранён" >>"$LOG" 2>/dev/null || true
+           fi
+           clear_content
+         fi ;;
     " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
          if [[ "$kind" == "I" ]]; then
            sel[$cur]=$(( 1 - ${sel[$cur]} ))

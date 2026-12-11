@@ -147,7 +147,11 @@ menu_roles() {
     n=0
     for f in $(role_files); do
       r=$(role_field "$f" id); multi=$(role_is_multi "$f")
-      row "  $(role_field "$f" name)$([[ $multi == true ]] && echo ' · можно несколько')" "$DIM"
+      if [[ "$multi" == true ]]; then
+        row "  $(role_field "$f" name)  ·  можно несколько" "$DIM"
+      else
+        row "  $(role_field "$f" name)  ·  только один" "$WARN"
+      fi
       while IFS='|' read -r opt name; do
         n=$((n+1))
         if [[ "$multi" == true ]]; then

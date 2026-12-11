@@ -1,0 +1,29 @@
+lang: en
+title: AppStack
+main.title: Server management
+main.install: Install
+main.settings: Settings
+main.verify: Verify
+main.log: Log
+main.exit: Exit
+services.title: What to install
+services.text: Space — toggle, Enter — confirm
+provider.title: AI provider
+provider.text: Choose provider (start typing to search)
+key.title: API key
+key.text: Paste provider key. It will be stored in secrets.yaml (0600)
+domain.title: Domain
+domain.text: Main server domain (e.g. example.com)
+email.title: Let's Encrypt email
+email.text: Certificate expiry notices will be sent here
+confirm.title: Confirm
+confirm.text: "Install: %s\n\nEstimated time: ~%s min"
+started: Installation started
+done: Installation finished
+failed: Installation failed
+log.title: Installation log
+verify.title: Server check
+back: Back
+cancel: Cancel
+no.services: No services selected
+saved: Saved to profile

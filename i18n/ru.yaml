@@ -1,0 +1,29 @@
+lang: ru
+title: AppStack
+main.title: Управление сервером
+main.install: Установка
+main.settings: Настройки
+main.verify: Проверка
+main.log: Лог
+main.exit: Выход
+services.title: Что установить
+services.text: Пробел — отметить/снять, Enter — подтвердить
+provider.title: Провайдер AI
+provider.text: Выберите провайдера (для поиска начните печатать)
+key.title: API-ключ
+key.text: Вставьте ключ провайдера. Он сохранится в secrets.yaml (0600)
+domain.title: Домен
+domain.text: Основной домен сервера (например example.ru)
+email.title: Email для Let's Encrypt
+email.text: На этот адрес придут уведомления об истечении сертификата
+confirm.title: Подтверждение
+confirm.text: Установить: %s\n\nОжидаемое время: ~%s мин
+started: Установка запущена
+done: Установка завершена
+failed: Установка завершилась с ошибкой
+log.title: Лог установки
+verify.title: Проверка сервера
+back: Назад
+cancel: Отмена
+no.services: Не выбрано ни одного сервиса
+saved: Сохранено в профиль

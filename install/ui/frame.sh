@@ -206,13 +206,7 @@ cascade_off() {
   done
 }
 
-save_profileSAVED_STTY=$(stty -g 2>/dev/null || true)
-if [[ -n "${SAVED_STTY:-}" ]]; then
-  stty -echo -icanon min 1 time 0 2>/dev/null || true
-  trap 'stty "$SAVED_STTY" 2>/dev/null || true' EXIT
-fi
-
-_on_exit() {
+save_profile_on_exit() {
   SELECTED=$(build_selected 2>/dev/null || true)
   if declare -F profile_save >/dev/null 2>&1; then
     profile_save >>"$LOG" 2>&1 || true

@@ -431,9 +431,30 @@ ask_question() {
   esac
   [[ -z "$a" ]] && return 0
   case "$store" in
+    *domain*) [[ "$a" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || { printf '\n   %s✗ не похоже на домен: %s%s\n   Enter — повторить' "$NO" "$a" "$R"; read -r _; return 0; } ;;
+    *email*)  [[ "$a" =~ ^[^@]+@[^@]+\.[A-Za-z]{2,}$ ]] || { printf '\n   %s✗ не похоже на email: %s%s\n   Enter — повторить' "$NO" "$a" "$R"; read -r _; return 0; } ;;
+  esac
+  case "$store" in
     secrets.*) keys_set "${store#secrets.}" "$a" >/dev/null 2>&1 || true ;;
     profile.*) profile_set "${store#profile.}" "$a" ;;
   esac
+}
+
+
+pending_setup() {
+  local ids id line key type store prompt why opts src v n=0
+  ids=$(sel_ids)
+  for id in $ids; do
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      IFS='|' read -r key type store prompt why opts src v <<<"$line"
+      case "$store" in
+        secrets.*) [[ -z "$(keys_get "${store#secrets.}" 2>/dev/null)" ]] && n=$((n+1)) ;;
+        profile.*) [[ -z "$(profile_get "${store#profile.}" 2>/dev/null)" ]] && n=$((n+1)) ;;
+      esac
+    done < <(questions_for "$id")
+  done
+  echo "$n"
 }
 
 menu_setup() {
@@ -537,6 +558,8 @@ draw_main() {
   hr
   row "  1) Выбрать сервисы        (выбрано: $(count_sel))"
   row "  2) Настройки сервисов"
+  local pend; pend=$(pending_setup)
+  [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
   row "  3) Запустить установку"
   row "  4) Проверка"
   row "  5) Лог"
@@ -585,8 +608,14 @@ while :; do
          tail -n 14 "$ST/engine.log" 2>/dev/null | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
+      4|e|E) : ;;
       5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
+      e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Ошибка — последние строки" "$NO"; hr
+         grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
+         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         read -r _ ;;
       6|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
            echo "   язык: $APPSTACK_LANG"; sleep 1 ;;

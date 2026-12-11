@@ -64,8 +64,13 @@ status_plain() {
   d=${prog%%/*}; t=${prog##*/}; (( t==0 )) && t=1
   pct=$(( d*100/t ))
   st=$(tail -n1 "$ST/status" 2>/dev/null || true)
-  if job_running; then printf '◐ Установка  [%s] %d%%  %s' "$(bar $pct)" "$pct" "${st:-…}"
-  else printf '● Готово     [%s] 100%%  %s' "$(bar 100)" "${st:-ожидание}"; fi
+  if job_running; then
+    printf '◐ Установка  [%s] %d%%  %s' "$(bar $pct)" "$pct" "${st:-…}"
+  elif [[ -n "$st" ]]; then
+    printf '● Завершено  [%s] 100%%  %s' "$(bar 100)" "$st"
+  else
+    printf '○ Не запускалось  [%s] 0%%' "$(bar 0)"
+  fi
 }
 
 # ─────────────── выбор сервисов ───────────────

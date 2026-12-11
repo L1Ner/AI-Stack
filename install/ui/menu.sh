@@ -79,14 +79,20 @@ draw() {
   printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   row "$(status_plain)"
   local l1 l2
-  l1=$(tail -n 2 "$ST/engine.log" 2>/dev/null | sed -n 1p | cut -c1-68)
-  l2=$(tail -n 2 "$ST/engine.log" 2>/dev/null | sed -n 2p | cut -c1-68)
+  local _ts; _ts=$(date +%H:%M:%S)
+  l1=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 2 | sed -n 1p | cut -c1-66)
+  l2=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 1 | cut -c1-66)
+  [[ -n "$l1" ]] || l1="[$_ts] —"
+  [[ -n "$l2" ]] || l2="[$_ts] —"
   row "  ${l1:-—}"
   row "  ${l2:-—}"
   printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "  1) Выбрать сервисы      2) Настройки"
-  row "  3) Запустить установку  4) Проверка"
-  row "  5) Лог                  6) Выход"
+  row "  1) Выбрать сервисы"
+  row "  2) Настройки"
+  row "  3) Запустить установку"
+  row "  4) Проверка"
+  row "  5) Лог"
+  row "  6) Выход"
   printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
     printf '\n   %sУстановка идёт — доступны только Enter (обновить), 5 (лог), 6 (выход)%s\n' "$WARN" "$R"

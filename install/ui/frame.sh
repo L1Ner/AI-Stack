@@ -486,13 +486,10 @@ while :; do
   if IFS= read -rsn1 k; then
     :
   else
-    if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
-    draw_logs || true
+    TICK=$(( ${TICK:-0} + 1 ))
+    if (( TICK % 10 == 0 )); then draw_logs || true; fi
     continue
   fi
-  if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
-  draw_buttons
-  draw_logs || true
   case "$k" in
     $'\e') read -rsn2 -t 0.3 e || e=""
            if (( TAB == 1 )); then
@@ -500,6 +497,9 @@ while :; do
                "[A") (( SCUR > 0 )) && SCUR=$((SCUR-1)) ;;
                "[B") (( SCUR < SET_N-1 )) && SCUR=$((SCUR+1)) ;;
              esac
+  if (( TAB == 0 )); then draw_tree || true; else draw_tabs || true; draw_settings || true; fi
+  draw_buttons || true
+  draw_logs || true
              continue
            fi
            case "$e" in

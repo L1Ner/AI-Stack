@@ -180,29 +180,191 @@ menu_provider() {
   done
 }
 
+
+# ── окружение openclaw ─────────────────────────────────────────────
+oc() {
+  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
+  runuser -u openclaw -- env HOME=/home/openclaw USER=openclaw \
+    XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus \
+    PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
+    openclaw "$@"
+}
+
+prov_field() { local f="$1" k="$2"; python3 -c "import json,sys;print(json.load(open('$f')).get('$k',''))" 2>/dev/null; }
+
+prov_menu() {
+  local files=() i=0 f n a
+  for f in "$ROOT/providers.d"/*.json; do [[ -r "$f" ]] || continue; files+=("$f"); done
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Провайдер AI" "$B"; hr
+    i=0
+    for f in "${files[@]}"; do i=$((i+1))
+      row "  $(printf '%2d' $i)) $(prov_field "$f" name)   $(prov_field "$f" tags)"
+    done
+    row "  $(printf '%2d' $((i+1))) ) Свой (ввести вручную)"
+    row "  $(printf '%2d' $((i+2))) ) Настроить позже"
+    hr; row "Enter — назад"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    [[ -z "$a" ]] && return 0
+    if [[ "$a" =~ ^[0-9]+$ ]]; then
+      if (( a>=1 && a<=${#files[@]} )); then
+        PROVIDER_FILE="${files[$((a-1))]}"
+        PROVIDER_NAME=$(prov_field "$PROVIDER_FILE" name)
+        PROVIDER_BASE=$(prov_field "$PROVIDER_FILE" baseUrl)
+        PROVIDER_HINT=$(prov_field "$PROVIDER_FILE" howToGet)
+        clear; printf '\n   %sⓘ %s%s\n\n   Enter — дальше' "$DIM" "$PROVIDER_HINT" "$R"; read -r _
+        return 0
+      elif (( a == ${#files[@]}+1 )); then
+        printf '\n   baseUrl: '; IFS= read -r PROVIDER_BASE
+        printf '   модель:  '; IFS= read -r PROVIDER_MODEL
+        PROVIDER_NAME="Свой"; PROVIDER_HINT=""
+        return 0
+      else
+        PROVIDER_NAME="Настроить позже"; return 0
+      fi
+    fi
+  done
+}
+
+key_set_checked() {
+  local k
+  clear
+  printf '\n   %sAPI-ключ для %s%s\n   ввод скрыт: ' "$B" "${PROVIDER_NAME:-провайдера}" "$R"
+  IFS= read -rs k; echo
+  [[ -z "$k" ]] && return 1
+  keys_set TIMEWEB_AI_KEY "$k" >/dev/null 2>&1 || true
+  if [[ -n "${PROVIDER_BASE:-}" ]]; then
+    printf '   проверяю… '
+    local code; code=$(timeout 15 curl -s -o /tmp/oc-models.json -w '%{http_code}' \
+      -H "Authorization: Bearer $k" "${PROVIDER_BASE%/}/models" 2>/dev/null)
+    if [[ "$code" == "200" ]]; then
+      local n; n=$(python3 -c "import json;d=json.load(open('/tmp/oc-models.json'));print(len(d.get('data',d if isinstance(d,list) else [])))" 2>/dev/null || echo 0)
+      printf '%s✓ ключ верный, моделей: %s%s\n' "$OK" "$n" "$R"
+    else
+      printf '%s✗ HTTP %s — ключ не подошёл%s\n' "$NO" "$code" "$R"
+    fi
+    printf '\n   Enter — дальше'; read -r _
+  fi
+  return 0
+}
+
+models_menu() {
+  local n=0 id name a
+  [[ -r /tmp/oc-models.json ]] || { clear; echo "   нет каталога — сначала проверьте ключ"; sleep 1; return 0; }
+  local ids=()
+  while IFS= read -r id; do ids+=("$id"); done < <(python3 -c "
+import json
+d=json.load(open('/tmp/oc-models.json'))
+rows=d.get('data', d if isinstance(d,list) else [])
+for m in rows[:30]: print(m.get('id') or m.get('name',''))
+" 2>/dev/null)
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Модели ${PROVIDER_NAME}" "$B"; hr
+    row "  0) ★ Одна кнопка — рекомендованная + fallback"
+    n=0
+    for id in "${ids[@]}"; do n=$((n+1)); row "  $(printf '%2d' $n)) $id"; done
+    hr; row "Enter — назад"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    [[ -z "$a" ]] && return 0
+    if [[ "$a" == "0" ]]; then
+      MODELS_PRIMARY="${ids[0]:-}"; MODELS_FALLBACK="${ids[1]:-}"
+      return 0
+    elif [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=${#ids[@]} )); then
+      MODELS_PRIMARY="${ids[$((a-1))]}"
+      MODELS_FALLBACK="${ids[1]:-}"
+      [[ "$MODELS_FALLBACK" == "$MODELS_PRIMARY" ]] && MODELS_FALLBACK="${ids[2]:-}"
+      return 0
+    fi
+  done
+}
+
+embeddings_menu() {
+  local a
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Эмбеддинги (память агента)" "$B"; hr
+  row "  1) Удалённые (у провайдера)      ★ быстро"
+  row "  2) Удалённые + локальные (Ollama)"
+  row "  3) Только локальные               приватно"
+  hr; row "Enter — оставить текущее"
+  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+  IFS= read -r a || return 0
+  case "$a" in
+    1) EMBED_MODE="remote" ;;
+    2) EMBED_MODE="hybrid" ;;
+    3) EMBED_MODE="local" ;;
+  esac
+}
+
+apply_models() {
+  [[ -n "${MODELS_PRIMARY:-}" ]] || return 0
+  command -v oc >/dev/null 2>&1 || true
+  local tmp=/tmp/oc-models.batch.json
+  python3 - "$tmp" "${PROVIDER_BASE:-}" "${MODELS_PRIMARY}" "${MODELS_FALLBACK:-}" <<'PY' 2>/dev/null || true
+import json,sys
+out,base,primary,fallback=sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4]
+batch=[{"path":"models.providers.custom","value":{"name":"custom","baseUrl":base,
+        "apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"},
+        "models":[{"id":primary,"name":primary,"api":"openai-completions","input":["text"]}]}}]
+json.dump(batch,open(out,"w"),ensure_ascii=False)
+PY
+  if oc config set --batch-file "$tmp" --dry-run >>"$ST/engine.log" 2>&1; then
+    oc config set --batch-file "$tmp" >>"$ST/engine.log" 2>&1 && echo "   ${OK}модель применена${R}"
+  else
+    echo "   ${WARN}конфиг не применился — см. лог${R}"
+  fi
+  [[ -n "${MODELS_PRIMARY:-}" ]] && oc models set "$MODELS_PRIMARY" >>"$ST/engine.log" 2>&1 || true
+  sleep 1
+}
+
+queue_line() {
+  local sel prog i o=""
+  sel=$(cat "$ST/selected" 2>/dev/null || echo "")
+  prog=$(cat "$ST/progress" 2>/dev/null || echo "0/0")
+  o="очередь: ${prog}"
+  [[ -n "$sel" ]] && o+=" · $(echo $sel | tr ' ' ',' | cut -c1-42)"
+  printf '%s' "$o"
+}
+
 menu_settings() {
   local a
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Настройки сервера" "$B"; hr
+    row "Настройка сервера" "$B"; hr
     row "  1) Домен          ${DOMAIN:-—}"
     row "  2) ACME email     ${ACME_EMAIL:-—}"
-    row "  3) Провайдер AI   ${PROVIDER_NAME:-${PROV_NAMES[${PROVIDER_IDX:-0}]:-—}}"
+    row "  3) Провайдер AI   ${PROVIDER_NAME:-—}"
     row "  4) API-ключ       $(keys_mask TIMEWEB_AI_KEY 2>/dev/null || echo —)"
-    hr
-    row "Enter — назад"
+    row "  5) Модели         ${MODELS_PRIMARY:-—}"
+    row "  6) Эмбеддинги     ${EMBED_MODE:-remote}"
+    row "  7) Бэкап S3       ${S3_BUCKET:-—}"
+    hr; row "Enter — назад"
     printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    if job_running; then printf '   %sУстановка идёт — изменения применятся после завершения%s\n' "$WARN" "$R"; fi
+    job_running && printf '   %sУстановка идёт — изменения применятся после завершения%s\n' "$WARN" "$R"
     printf '   %s> %s' "$C2" "$R"
     IFS= read -r a || return 0
     case "$a" in
       "") return 0 ;;
       1) printf '\n   Домен: '; IFS= read -r DOMAIN ;;
       2) printf '\n   Email: '; IFS= read -r ACME_EMAIL ;;
-      3) menu_provider ;;
-      4) printf '\n   API-ключ (ввод скрыт): '; local k; IFS= read -rs k; echo
-         [[ -n "$k" ]] && keys_set TIMEWEB_AI_KEY "$k" ;;
+      3) prov_menu ;;
+      4) key_set_checked ;;
+      5) models_menu; apply_models ;;
+      6) embeddings_menu ;;
+      7) printf '\n   S3 bucket: '; IFS= read -r S3_BUCKET
+         printf '   S3 endpoint: '; IFS= read -r S3_ENDPOINT
+         printf '   S3 access key: '; IFS= read -r S3_AK
+         printf '   S3 secret: '; IFS= read -rs S3_SK; echo
+         [[ -n "$S3_AK" ]] && keys_set S3_ACCESS_KEY "$S3_AK" >/dev/null 2>&1
+         [[ -n "$S3_SK" ]] && keys_set S3_SECRET_KEY "$S3_SK" >/dev/null 2>&1
+         [[ -n "$S3_BUCKET" && -n "$S3_ENDPOINT" ]] && keys_set RESTIC_REPOSITORY "s3:${S3_ENDPOINT}/${S3_BUCKET}/openclaw/restic-$(hostname -s)" >/dev/null 2>&1 ;;
     esac
   done
 }
@@ -226,6 +388,7 @@ draw_main() {
   l2=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 1 | cut -c1-64)
   row "${l1:-[$ts] —}" "$DIM"
   row "${l2:-[$ts] —}" "$DIM"
+  row "$(queue_line)" "$DIM"
   hr
   row "  1) Выбрать сервисы        (выбрано: $(count_sel))"
   row "  2) Настройки сервера"
@@ -280,6 +443,8 @@ while :; do
       5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       6|q|Q) clear; exit 0 ;;
+      l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
+           echo "   язык: $APPSTACK_LANG"; sleep 1 ;;
       "") : ;;
     esac
   fi

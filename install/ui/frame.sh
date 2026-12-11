@@ -6,44 +6,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 for _lib in providers.sh registry.sh profile_save.sh keys.sh; do
   if [[ -r "$HERE/$_lib" ]]; then . "$HERE/$_lib"; fi
 done
-read_key() {
-  local k k2 k3
-  IFS= read -rsn1 k || { REPLY=""; return 1; }
-  if [[ "$k" == $'\e' ]]; then
-    IFS= read -rsn1 -t 0.05 k2 || k2=""
-    if [[ "$k2" == "[" ]]; then
-      IFS= read -rsn1 -t 0.05 k3 || k3=""
-      case "$k3" in
-        A) REPLY=UP ;; B) REPLY=DOWN ;; C) REPLY=RIGHT ;; D) REPLY=LEFT ;; *) REPLY=ESC ;;
-      esac
-    else
-      REPLY=ESC
-    fi
-    return 0
-  fi
-  case "$k" in
-    SPACE) REPLY=SPACE ;;
-    TAB) REPLY=TAB ;;
-    ""|$'\n'|$'\r') REPLY=ENTER ;;
-    *) REPLY="$k" ;;
-  esac
-  return 0
-}
-
 registry_load 2>/dev/null || true
-if [[ "${1:-}" == "--keys-test" ]]; then
-  stty -echo -icanon min 1 time 0 2>/dev/null || true
-  local_n=0
-  while (( local_n < 6 )); do
-    read_key || break
-    printf '[%s] ' "$REPLY"
-    local_n=$((local_n+1))
-  done
-  echo
-  stty sane 2>/dev/null || true
-  exit 0
-fi
-
 
 
 rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80)
@@ -519,7 +482,15 @@ load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
 while :; do
   SPIN_IDX=$((SPIN_IDX+1))
-  if read_key; then k="$REPLY"; fi
+  if IFS= read -rsn1 -t 0.15 k; then
+    :
+  else
+    rc=$?
+    if (( rc > 128 )); then
+      if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
+      draw_logs
+      continue
+    fi
     k=""
   fi
   if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
@@ -544,7 +515,7 @@ while :; do
                     [[ "$kind" == "G" ]] && collapsed[$cur]=1
                     [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 2) % 3 )) ;;
            esac ;;
-    TAB) TAB=$(( 1 - TAB )) ;;
+    $'\t') TAB=$(( 1 - TAB )) ;;
     s|S) if (( TAB == 0 )); then sim_install || true; fi ;;
     k|K) if (( TAB == 1 )); then
            _kv=""
@@ -558,7 +529,7 @@ while :; do
            fi
            clear_content
          fi ;;
-    SPACE) IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
+    " ") IFS='|' read -r kind _ _ gkey _ <<<"${tree[$cur]}"
          if [[ "$kind" == "I" ]]; then
            sel[$cur]=$(( 1 - ${sel[$cur]} ))
            if (( ${sel[$cur]} == 0 )); then cascade_off "$gkey"; fi
@@ -587,7 +558,7 @@ while :; do
            done
            sel[$cur]=1
          fi ;;
-    ENTER) if (( TAB == 1 )); then
+    "") if (( TAB == 1 )); then
            case "$SCUR" in
              0) set_edit panel "${PANEL_DOMAIN:-vpn.example.com}" "Домен панели" ;;
              2) set_edit vpn "${VPN_DOMAIN:-node.example.com}" "Домен VPN-узла" ;;

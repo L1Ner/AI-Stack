@@ -518,7 +518,7 @@ while :; do
     $'\t') TAB=$(( 1 - TAB )) ;;
     s|S) if (( TAB == 0 )); then sim_install || true; fi ;;
     k|K) if (( TAB == 1 )); then
-           local _kv=""
+           _kv=""
            if declare -F have_gum_tty >/dev/null 2>&1 && have_gum_tty; then
              _kv=$(gum input --password --placeholder "API-ключ провайдера" 2>/dev/null) || _kv=""
            else
@@ -565,7 +565,7 @@ while :; do
              4) set_edit email "${ACME_EMAIL:-admin@example.com}" "ACME email" ;;
              6) local _pt=$((STATE_H+2)) _pb=$((rows-LOG_H-3)) _pn
                 if _pn=$(prov_pick "$_pt" 2 "$((_pb-_pt))" "$((cols-4))"); then
-                  local _k
+                  _k=""
                   for _k in "${!PROVIDERS[@]}"; do
                     if [[ "${PROVIDERS[$_k]}" == "$_pn" ]]; then PROVIDER_IDX=$_k; fi
                   done

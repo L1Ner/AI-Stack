@@ -103,6 +103,27 @@ cascade_off() {
   done
 }
 
+toggle_idx() {
+  local n="$1" id
+  id="${REG_IDS[${ORDER[$((n-1))]}]}"
+  if [[ "${CHOSEN[$id]:-0}" == 1 ]]; then CHOSEN[$id]=0; cascade_off "$id"; else CHOSEN[$id]=1; fi
+}
+
+parse_choice() {
+  local a="${1//,/ }" tok from to k i id
+  for tok in $a; do
+    case "$tok" in
+      all|ALL|все)   for i in "${ORDER[@]}"; do CHOSEN["${REG_IDS[$i]}"]=1; done ;;
+      none|NONE|ничего) for i in "${ORDER[@]}"; do CHOSEN["${REG_IDS[$i]}"]=0; done ;;
+      *-*) from="${tok%-*}"; to="${tok#*-}"
+           if [[ "$from" =~ ^[0-9]+$ && "$to" =~ ^[0-9]+$ ]]; then
+             for ((k=from;k<=to;k++)); do (( k>=1 && k<=${#ORDER[@]} )) && toggle_idx "$k"; done
+           fi ;;
+      *) [[ "$tok" =~ ^[0-9]+$ ]] && (( tok>=1 && tok<=${#ORDER[@]} )) && toggle_idx "$tok" ;;
+    esac
+  done
+}
+
 menu_services() {
   local n i id cur grp last=""
   while :; do
@@ -131,13 +152,10 @@ menu_services() {
     hr
     row "Выбрано: $(count_sel) · ~$(reg_minutes $(sel_ids)) мин"
     printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    printf '   %sномер — переключить · Enter — назад%s\n   %s> %s' "$DIM" "$R" "$C2" "$R"
+    printf '   %sномера через пробел (5 7 9) · диапазон (5-9) · all / none · Enter — назад%s\n   %s> %s' "$DIM" "$R" "$C2" "$R"
     IFS= read -r cur || return 0
     [[ -z "$cur" ]] && return 0
-    if [[ "$cur" =~ ^[0-9]+$ ]] && (( cur>=1 && cur<=n )); then
-      id="${REG_IDS[${ORDER[$((cur-1))]}]}"
-      if [[ "${CHOSEN[$id]:-0}" == 1 ]]; then CHOSEN[$id]=0; cascade_off "$id"; else CHOSEN[$id]=1; fi
-    fi
+    parse_choice "$cur"
   done
 }
 

@@ -480,19 +480,15 @@ load_providers
 reset_stale_state
 load_profile
 tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
-stty -echo -icanon min 1 time 0 2>/dev/null || true
+stty -echo -icanon min 0 time 1 2>/dev/null || true
 while :; do
   SPIN_IDX=$((SPIN_IDX+1))
-  if IFS= read -rsn1 -t 0.15 k; then
+  if IFS= read -rsn1 k; then
     :
   else
-    rc=$?
-    if (( rc > 128 )); then
-      if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
-      draw_logs
-      continue
-    fi
-    k=""
+    if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
+    draw_logs
+    continue
   fi
   if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
   draw_buttons

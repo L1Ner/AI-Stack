@@ -1,0 +1,10 @@
+id: restore
+kind: action
+name: Восстановление из бэкапа
+group: ops
+critical: false
+deps: [backup]
+order: 110
+minutes: 5
+check: "false"
+install: "restic restore latest --target /var/restore/<ts> + PRAGMA integrity_check"

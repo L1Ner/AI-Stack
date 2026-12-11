@@ -1,0 +1,10 @@
+id: n8n
+kind: service
+name: N8N (автоматизация)
+group: ai
+critical: false
+deps: [docker, compose]
+order: 65
+minutes: 5
+check: "docker ps --format '{{.Names}}' | grep -q n8n"
+install: "docker compose up -d (сервис n8n)"

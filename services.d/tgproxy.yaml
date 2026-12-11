@@ -1,0 +1,10 @@
+id: tgproxy
+kind: service
+name: Telegram-прокси (обход блокировок)
+group: vpn
+critical: false
+deps: [packages, edge]
+order: 46
+minutes: 4
+check: "ss -ltn 2>/dev/null | grep -q ':8888 '"
+install: "mtproto-proxy + Caddy route + WARP egress"

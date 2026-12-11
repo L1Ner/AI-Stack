@@ -1,0 +1,10 @@
+id: docker
+kind: service
+name: Docker
+group: system
+critical: false
+deps: [packages]
+order: 48
+minutes: 3
+check: "command -v docker && systemctl is-active docker >/dev/null"
+install: "apt-get install -y docker.io"

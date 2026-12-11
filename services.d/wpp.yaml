@@ -1,0 +1,10 @@
+id: wpp
+kind: service
+name: Web Panel Proxy
+group: vpn
+critical: false
+deps: [packages, edge]
+order: 45
+minutes: 6
+check: "systemctl is-active wpp-panel >/dev/null 2>&1 || systemctl is-active web-panel-proxy >/dev/null 2>&1"
+install: "WPP installer (5 служб, AmneziaWG)"

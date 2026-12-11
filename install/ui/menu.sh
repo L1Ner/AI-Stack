@@ -66,7 +66,11 @@ status_line() {
 
 W=74
 pad() { local t="$1" n=$(( W - ${#1} )); (( n < 0 )) && n=0; printf '%s%*s' "$t" "$n" ''; }
-row() { printf '%s║%s %s %s║%s\n' "$C1" "$R" "$(pad "$1")" "$C1" "$R"; }
+row() {
+  local t="$1"
+  if (( ${#t} > W )); then t="${t:0:$((W-1))}…"; fi
+  printf '%s║%s %s %s║%s\n' "$C1" "$R" "$(pad "$t")" "$C1" "$R"
+}
 draw() {
   local cpu cores virt ram swap disk
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)

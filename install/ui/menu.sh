@@ -194,13 +194,21 @@ prov_field() { local f="$1" k="$2"; python3 -c "import json,sys;print(json.load(
 
 prov_menu() {
   local files=() i=0 f n a
-  for f in "$ROOT/providers.d"/*.json; do [[ -r "$f" ]] || continue; files+=("$f"); done
+  local ru=() ww=()
+  for f in "$ROOT/providers.d"/*.json; do
+    [[ -r "$f" ]] || continue
+    if prov_field "$f" tags | grep -q 'ru'; then ru+=("$f"); else ww+=("$f"); fi
+  done
+  files=("${ru[@]}" "${ww[@]}")
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "Провайдер AI" "$B"; hr
-    i=0
-    for f in "${files[@]}"; do i=$((i+1))
+    i=0; local grp=""
+    for f in "${files[@]}"; do
+      i=$((i+1))
+      if prov_field "$f" tags | grep -q 'ru'; then curg="Российские"; else curg="Зарубежные"; fi
+      if [[ "$curg" != "$grp" ]]; then row ""; row "  ${curg^^}" "$DIM"; grp="$curg"; fi
       row "  $(printf '%2d' $i)) $(prov_field "$f" name)   $(prov_field "$f" tags)"
     done
     row "  $(printf '%2d' $((i+1))) ) Свой (ввести вручную)"
@@ -252,10 +260,11 @@ key_set_checked() {
 }
 
 models_menu() {
-  local n=0 id name a
+  local n=0 id name a q="" shown=()
+  local all_ids=()
   [[ -r /tmp/oc-models.json ]] || { clear; echo "   нет каталога — сначала проверьте ключ"; sleep 1; return 0; }
   local ids=()
-  while IFS= read -r id; do ids+=("$id"); done < <(python3 -c "
+  while IFS= read -r id; do all_ids+=("$id"); done < <(python3 -c "
 import json
 d=json.load(open('/tmp/oc-models.json'))
 rows=d.get('data', d if isinstance(d,list) else [])
@@ -266,20 +275,27 @@ for m in rows[:30]: print(m.get('id') or m.get('name',''))
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "Модели ${PROVIDER_NAME}" "$B"; hr
     row "  0) ★ Одна кнопка — рекомендованная + fallback"
-    n=0
-    for id in "${ids[@]}"; do n=$((n+1)); row "  $(printf '%2d' $n)) $id"; done
+    row "  поиск: ${q:-*}   (введите текст, * — сброс)" "$DIM"
+    n=0; shown=()
+    for id in "${all_ids[@]}"; do
+      [[ -n "$q" && "${id,,}" != *"${q,,}"* ]] && continue
+      shown+=("$id"); n=$((n+1)); row "  $(printf '%2d' $n)) $id"
+    done
     hr; row "Enter — назад"
     printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0
     [[ -z "$a" ]] && return 0
+    if [[ "$a" == "*" ]]; then q=""; continue; fi
     if [[ "$a" == "0" ]]; then
-      MODELS_PRIMARY="${ids[0]:-}"; MODELS_FALLBACK="${ids[1]:-}"
+      MODELS_PRIMARY="${all_ids[0]:-}"; MODELS_FALLBACK="${all_ids[1]:-}"
       return 0
-    elif [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=${#ids[@]} )); then
-      MODELS_PRIMARY="${ids[$((a-1))]}"
-      MODELS_FALLBACK="${ids[1]:-}"
-      [[ "$MODELS_FALLBACK" == "$MODELS_PRIMARY" ]] && MODELS_FALLBACK="${ids[2]:-}"
+    elif [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=${#shown[@]} )); then
+      MODELS_PRIMARY="${shown[$((a-1))]}"
+      MODELS_FALLBACK="${all_ids[1]:-}"
+      [[ "$MODELS_FALLBACK" == "$MODELS_PRIMARY" ]] && MODELS_FALLBACK="${all_ids[2]:-}"
       return 0
+    elif [[ -n "$a" ]]; then
+      q="$a"
     fi
   done
 }
@@ -337,7 +353,17 @@ menu_settings() {
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Настройка сервера" "$B"; hr
+    row "Настройка сервера" "$B"
+    local st1="○" st2="○" st3="○" st4="○" st5="○" st6="○" st7="○"
+    [[ -n "${DOMAIN:-}" ]] && st1="●"
+    [[ -n "${ACME_EMAIL:-}" ]] && st2="●"
+    [[ -n "${PROVIDER_NAME:-}" ]] && st3="●"
+    [[ -n "$(keys_get TIMEWEB_AI_KEY 2>/dev/null)" ]] && st4="●"
+    [[ -n "${MODELS_PRIMARY:-}" ]] && st5="●"
+    [[ -n "${EMBED_MODE:-}" ]] && st6="●"
+    [[ -n "${S3_BUCKET:-}" ]] && st7="●"
+    row "  ${st1}1 домен  ${st2}2 email  ${st3}3 провайдер  ${st4}4 ключ  ${st5}5 модели  ${st6}6 эмбеддинги  ${st7}7 S3" "$DIM"
+    hr
     row "  1) Домен          ${DOMAIN:-—}"
     row "  2) ACME email     ${ACME_EMAIL:-—}"
     row "  3) Провайдер AI   ${PROVIDER_NAME:-—}"

@@ -339,6 +339,15 @@ PY
   sleep 1
 }
 
+base_line() {
+  local i id o=""
+  for i in "${!REG_IDS[@]}"; do
+    [[ "${REG_KIND[$i]}" == "base" ]] || continue
+    o+="${REG_NAME[$i]}, "
+  done
+  printf 'база (всегда): %s' "${o%, }"
+}
+
 queue_line() {
   local sel prog i o=""
   sel=$(cat "$ST/selected" 2>/dev/null || echo "")
@@ -555,6 +564,7 @@ draw_main() {
   row "${l1:-[$ts] —}" "$DIM"
   row "${l2:-[$ts] —}" "$DIM"
   row "$(queue_line)" "$DIM"
+  row "$(base_line)" "$DIM"
   hr
   row "  1) Выбрать сервисы        (выбрано: $(count_sel))"
   row "  2) Настройки сервисов"

@@ -39,6 +39,18 @@ diag_net()  { timeout 3 curl -sI https://api.telegram.org >/dev/null 2>&1 && ech
 job_running() { pgrep -f "engine.sh" >/dev/null 2>&1; }
 bar() { local p=${1:-0} n=$(( ${1:-0} / 5 )) i out=""
   for ((i=0;i<20;i++)); do (( i<n )) && out+="█" || out+="░"; done; printf '%s' "$out"; }
+diag_443_plain() { if ss -ltn 2>/dev/null | grep -q ':443 '; then echo "занят"; else echo "свободен"; fi; }
+diag_net_plain() { timeout 3 curl -sI https://api.telegram.org >/dev/null 2>&1 && echo "ok" || echo "нет"; }
+status_plain() {
+  local prog st d t pct
+  prog=$(cat "$ST/progress" 2>/dev/null || echo "0/1")
+  d=${prog%%/*}; t=${prog##*/}; (( t==0 )) && t=1
+  pct=$(( d*100/t ))
+  st=$(tail -n1 "$ST/status" 2>/dev/null || true)
+  if job_running; then printf '◐ Установка  [%s] %d%%  %s' "$(bar $pct)" "$pct" "${st:-…}"
+  else printf '● Готово     [%s] 100%%  %s' "$(bar 100)" "${st:-ожидание}"; fi
+}
+
 status_line() {
   local prog st pct done_ total_
   prog=$(cat "$ST/progress" 2>/dev/null || echo "0/1")
@@ -52,25 +64,36 @@ status_line() {
   fi
 }
 
+W=74
+pad() { local t="$1" n=$(( W - ${#1} )); (( n < 0 )) && n=0; printf '%s%*s' "$t" "$n" ''; }
+row() { printf '%s║%s %s %s║%s\n' "$C1" "$R" "$(pad "$1")" "$C1" "$R"; }
 draw() {
+  local cpu cores virt ram swap disk
+  cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
+  ram=$(diag_ram); swap=$(diag_swap); disk=$(diag_disk)
   clear
-  local cpu cores virt ram swap disk warn=0 c
-  cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt); ram=$(diag_ram); swap=$(diag_swap); disk=$(diag_disk)
-  printf '%s╔══════════════════════════════════════════════════════════════════════╗%s\n' "$C1" "$R"
-  printf '%s║%s  %s%sAppStack%s %s· %s%s%s   %s⚙%s %s · ◉%s · %s   %sRAM%s %s · %sSWAP%s %s   %sдиск%s %s%%   %s║%s\n' \
-    "$C1" "$R" "$B" "$C2" "$R" "$DIM" "$R" "$(hostname -s)" "$DIM" "$R" "$DIM" "$cpu" "$cores" "$virt" "$DIM" "$R" "$ram" "$DIM" "$R" "$swap" "$DIM" "$R" "$disk" "$C1" "$R"
-  printf '%s║%s  %s:443%s %s · %sесть:%s %s · %sтуннели%s %s · %sвремя%s %s · %sсеть%s %s          %s║%s\n' \
-    "$C1" "$R" "$DIM" "$R" "$(diag_443)" "$DIM" "$R" "$(diag_caddy)" "$DIM" "$R" "$(diag_tun)" "$DIM" "$R" "$(diag_time)" "$DIM" "$R" "$(diag_net)" "$C1" "$R"
-  printf '%s╚══════════════════════════════════════════════════════════════════════╝%s\n' "$C1" "$R"
-  printf '\n  %s\n' "$(status_line)"
-  printf '%s──────────────────────────────────────────────────────────────────────%s\n' "$DIM" "$R"
-  printf '\n   %s1)%s Выбрать сервисы      %s(%s)%s\n' "$B" "$R" "$DIM" "${#REG_IDS[@]} доступно" "$R"
-  printf '   %s2)%s Настройки сервера\n' "$B" "$R"
-  printf '   %s3)%s Запустить установку\n' "$B" "$R"
-  printf '   %s4)%s Проверка\n' "$B" "$R"
-  printf '   %s5)%s Лог\n' "$B" "$R"
-  printf '   %s6)%s Выход\n' "$B" "$R"
-  printf '\n   %sномер + Enter · пустой Enter — обновить статус%s\n   %s> %s' "$DIM" "$R" "$C2" "$R"
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "AppStack · $(hostname -s)"
+  row "⚙ ${cpu} · ◉${cores} · ${virt}   RAM ${ram} · SWAP ${swap}   диск ${disk}%"
+  row ":443 $(diag_443_plain) · есть: $(diag_caddy) · туннели $(diag_tun) · время $(diag_time) · сеть $(diag_net_plain)"
+  printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "$(status_plain)"
+  local l1 l2
+  l1=$(tail -n 2 "$ST/engine.log" 2>/dev/null | sed -n 1p | cut -c1-68)
+  l2=$(tail -n 2 "$ST/engine.log" 2>/dev/null | sed -n 2p | cut -c1-68)
+  row "  ${l1:-—}"
+  row "  ${l2:-—}"
+  printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "  1) Выбрать сервисы      2) Настройки"
+  row "  3) Запустить установку  4) Проверка"
+  row "  5) Лог                  6) Выход"
+  printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  if job_running; then
+    printf '\n   %sУстановка идёт — доступны только Enter (обновить), 5 (лог), 6 (выход)%s\n' "$WARN" "$R"
+  else
+    printf '\n   %sномер + Enter · пустой Enter — обновить%s\n' "$DIM" "$R"
+  fi
+  printf '   %s> %s' "$C2" "$R"
 }
 
 update_status_only() { printf '\e[6;1H\e[K  %s' "$(status_line)"; }
@@ -81,8 +104,8 @@ while :; do
   draw
   if IFS= read -r ans; then
     case "$ans" in
-      1) echo; echo "   ${DIM}выбор сервисов — в разработке${R}"; sleep 1 ;;
-      2) echo; echo "   ${DIM}настройки — в разработке${R}"; sleep 1 ;;
+      1|2|3) if job_running; then echo "   ${WARN}Установка идёт — дождитесь завершения (Enter — обновить)${R}"; sleep 1; else
+               echo; echo "   ${DIM}в разработке${R}"; sleep 1; fi ;;
       3) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else ids=$(for i in "${!REG_IDS[@]}"; do [[ "${REG_KIND[$i]}" == "service" ]] && printf '%s ' "${REG_IDS[$i]}"; done)
               mkdir -p "$ST"; printf '%s\n' $ids > "$ST/selected"

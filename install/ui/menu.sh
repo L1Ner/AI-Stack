@@ -70,7 +70,7 @@ draw() {
   printf '   %s4)%s Проверка\n' "$B" "$R"
   printf '   %s5)%s Лог\n' "$B" "$R"
   printf '   %s6)%s Выход\n' "$B" "$R"
-  printf '\n   %sномер + Enter%s\n   %s> %s' "$DIM" "$R" "$C2" "$R"
+  printf '\n   %sномер + Enter · пустой Enter — обновить статус%s\n   %s> %s' "$DIM" "$R" "$C2" "$R"
 }
 
 update_status_only() { printf '\e[6;1H\e[K  %s' "$(status_line)"; }
@@ -79,7 +79,7 @@ preflight
 trap 'stty sane 2>/dev/null; clear' EXIT
 while :; do
   draw
-  if IFS= read -r -t 2 ans; then
+  if IFS= read -r ans; then
     case "$ans" in
       1) echo; echo "   ${DIM}выбор сервисов — в разработке${R}"; sleep 1 ;;
       2) echo; echo "   ${DIM}настройки — в разработке${R}"; sleep 1 ;;
@@ -92,9 +92,8 @@ while :; do
          tail -12 "$ST/engine.log" 2>/dev/null; echo; read -r _ ;;
       5) less "$ST/engine.log" 2>/dev/null || { echo "   лога нет"; sleep 1; } ;;
       6|q|Q) clear; exit 0 ;;
+      "") : ;;
       *) : ;;
     esac
-  else
-    update_status_only
   fi
 done

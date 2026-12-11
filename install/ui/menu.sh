@@ -103,6 +103,71 @@ cascade_off() {
   done
 }
 
+
+# ── роли сервера ────────────────────────────────────────────────────
+role_field() { local f="$1" k="$2"; sed -n "s/^$k:[[:space:]]*//p" "$f" | head -1 | tr -d '"'; }
+role_opts()  { awk '/^options:/{o=1;next} o && /^  - id:/{id=$3} o && /^    name:/{sub(/^    name: */,"");print id"|"$0}' "$1"; }
+role_files() { ls "$ROOT/roles.d"/*.yaml 2>/dev/null; }
+
+declare -A ROLE_SEL      # "role:opt" = 1
+role_is_multi() { [[ "$(role_field "$1" multi)" == "true" ]]; }
+
+expand_roles() {
+  local f r opt id
+  for f in $(role_files); do
+    r=$(role_field "$f" id)
+    for key in "${!ROLE_SEL[@]}"; do
+      [[ "$key" == "$r:"* && "${ROLE_SEL[$key]}" == 1 ]] || continue
+      opt="${key#*:}"
+      local inc; inc=$(awk -v o="$opt" '
+        /^  - id:/{cur=$3} cur==o && /^    includes:/{sub(/^    includes: */,"");gsub(/[\[\]]/,"");print}' "$f")
+      for id in ${inc//,/ }; do CHOSEN[$id]=1; done
+    done
+  done
+}
+
+menu_roles() {
+  local f r n=0 a k opt name multi cur
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Назначение сервера" "$B"; hr
+    n=0
+    for f in $(role_files); do
+      r=$(role_field "$f" id); multi=$(role_is_multi "$f")
+      row "  ${r^^}  $(role_field "$f" name)   $([[ $multi == true ]] && echo '(можно несколько)' || echo '(один)')" "$DIM"
+      while IFS='|' read -r opt name; do
+        n=$((n+1))
+        if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    [x] $(printf '%2d' $n)) $name" "$OK"
+        else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
+      done < <(role_opts "$f")
+      row ""
+    done
+    hr; row "номер — переключить · Enter — назад и применить"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || break
+    [[ -z "$a" ]] && break
+    if [[ "$a" =~ ^[0-9]+$ ]]; then
+      n=0
+      for f in $(role_files); do
+        r=$(role_field "$f" id); multi=$(role_is_multi "$f")
+        while IFS='|' read -r opt name; do
+          n=$((n+1))
+          if (( a == n )); then
+            if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then
+              ROLE_SEL[$r:$opt]=0
+            else
+              [[ "$multi" != "true" ]] && for k in "${!ROLE_SEL[@]}"; do [[ "$k" == "$r:"* ]] && ROLE_SEL[$k]=0; done
+              ROLE_SEL[$r:$opt]=1
+            fi
+          fi
+        done < <(role_opts "$f")
+      done
+    fi
+  done
+  expand_roles
+}
+
 toggle_idx() {
   local n="$1" id
   id="${REG_IDS[${ORDER[$((n-1))]}]}"
@@ -566,7 +631,7 @@ draw_main() {
   row "$(queue_line)" "$DIM"
   row "$(base_line)" "$DIM"
   hr
-  row "  1) Выбрать сервисы        (выбрано: $(count_sel))"
+  row "  1) Назначение сервера        (выбрано: $(count_sel))"
   row "  2) Настройки сервисов"
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
@@ -593,7 +658,7 @@ while :; do
   draw_main
   if IFS= read -r ans; then
     case "$ans" in
-      1) menu_services
+      1) menu_roles
          if job_running; then
            sel_ids > "$ST/queue" 2>/dev/null || true
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1

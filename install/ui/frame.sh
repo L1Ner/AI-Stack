@@ -494,7 +494,7 @@ while :; do
   draw_buttons
   draw_logs
   case "$k" in
-    $'\e') read -rsn2 -t 0.1 e || e=""
+    $'\e') read -rsn2 -t 0.3 e || e=""
            if (( TAB == 1 )); then
              case "$e" in
                "[A") (( SCUR > 0 )) && SCUR=$((SCUR-1)) ;;
@@ -513,6 +513,9 @@ while :; do
                     [[ "$kind" == "H" ]] && sel[$cur]=$(( (${sel[$cur]} + 2) % 3 )) ;;
            esac ;;
     $'\t') TAB=$(( 1 - TAB )) ;;
+    j|J) if (( TAB == 0 )); then build_vis; cp=$(vis_pos "$cur"); (( cp < ${#vis[@]}-1 )) && cur=${vis[$((cp+1))]}; else (( SCUR < SET_N-1 )) && SCUR=$((SCUR+1)); fi ;;
+    u|U) if (( TAB == 0 )); then build_vis; cp=$(vis_pos "$cur"); (( cp > 0 )) && cur=${vis[$((cp-1))]}; else (( SCUR > 0 )) && SCUR=$((SCUR-1)); fi ;;
+    b|B) sel[$cur]=$(( 1 - ${sel[$cur]} )) ;;
     s|S) if (( TAB == 0 )); then sim_install || true; fi ;;
     k|K) if (( TAB == 1 )); then
            _kv=""

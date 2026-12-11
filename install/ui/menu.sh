@@ -139,13 +139,12 @@ menu_roles() {
     n=0
     for f in $(role_files); do
       r=$(role_field "$f" id); multi=$(role_is_multi "$f")
-      row "  ${r^^}  $(role_field "$f" name)   $([[ $multi == true ]] && echo '(можно несколько)' || echo '(один)')" "$DIM"
+      row "  $(role_field "$f" name)$([[ $multi == true ]] && echo ' · можно несколько')" "$DIM"
       while IFS='|' read -r opt name; do
         n=$((n+1))
         if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    [x] $(printf '%2d' $n)) $name" "$OK"
         else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
       done < <(role_opts "$f")
-      row ""
     done
     hr; row "номер — переключить · Enter — назад и применить"
     printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"

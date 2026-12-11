@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Каркас: цветной полноэкранный интерфейс, дерево выбора, статус, живые логи.
-set -Eeuo pipefail
+set -Euo pipefail
 LOG=/tmp/appstack-engine/engine.log
 HERE=$(cd "$(dirname "$0")" && pwd)
 for _lib in providers.sh registry.sh profile_save.sh keys.sh; do
@@ -464,14 +464,14 @@ sim_install() {
   while :; do
     st=$(tail -n 1 "$est/status" 2>/dev/null || true)
     [[ -n "$st" ]] && STATUS=" $st"
-    draw_logs
+    draw_logs || true
     if grep -q "Установка завершена" "$est/status" 2>/dev/null; then break; fi
     if ! pgrep -f "engine.sh" >/dev/null 2>&1 && [[ -s "$est/status" ]]; then break; fi
     sleep 1
   done
   tmux kill-session -t appstack-engine 2>/dev/null || true
   STATUS=" ✓ Установка завершена · лог: $est/engine.log"
-  draw_logs
+  draw_logs || true
 }
 
 rm -f /tmp/appstack-engine/progress
@@ -487,12 +487,12 @@ while :; do
     :
   else
     if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
-    draw_logs
+    draw_logs || true
     continue
   fi
   if (( TAB == 0 )); then draw_tree; else draw_tabs; draw_settings; fi
   draw_buttons
-  draw_logs
+  draw_logs || true
   case "$k" in
     $'\e') read -rsn2 -t 0.3 e || e=""
            if (( TAB == 1 )); then

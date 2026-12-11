@@ -206,7 +206,13 @@ cascade_off() {
   done
 }
 
-save_profile_on_exit() {
+save_profileSAVED_STTY=$(stty -g 2>/dev/null || true)
+if [[ -n "${SAVED_STTY:-}" ]]; then
+  stty -echo -icanon min 1 time 0 2>/dev/null || true
+  trap 'stty "$SAVED_STTY" 2>/dev/null || true' EXIT
+fi
+
+_on_exit() {
   SELECTED=$(build_selected 2>/dev/null || true)
   if declare -F profile_save >/dev/null 2>&1; then
     profile_save >>"$LOG" 2>&1 || true
@@ -563,7 +569,7 @@ while :; do
              0) set_edit panel "${PANEL_DOMAIN:-vpn.example.com}" "Домен панели" ;;
              2) set_edit vpn "${VPN_DOMAIN:-node.example.com}" "Домен VPN-узла" ;;
              4) set_edit email "${ACME_EMAIL:-admin@example.com}" "ACME email" ;;
-             6) local _pt=$((STATE_H+2)) _pb=$((rows-LOG_H-3)) _pn
+             6) _pt=$((STATE_H+2)); _pb=$((rows-LOG_H-3)); _pn=""
                 if _pn=$(prov_pick "$_pt" 2 "$((_pb-_pt))" "$((cols-4))"); then
                   _k=""
                   for _k in "${!PROVIDERS[@]}"; do

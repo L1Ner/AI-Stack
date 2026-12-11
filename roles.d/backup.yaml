@@ -1,0 +1,11 @@
+id: backup
+name: Резервное копирование
+why: "Ежедневные копии в ваше хранилище — на случай сбоя"
+options:
+  - id: none
+    name: Не нужно
+    includes: []
+  - id: s3
+    name: S3 (Timeweb, Selectel, MinIO)
+    includes: [backup]
+    settings: [backup]

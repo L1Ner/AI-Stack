@@ -1,0 +1,16 @@
+id: vpn
+name: VPN-сервер
+why: "Доступ в интернет через ваш сервер и обход блокировок"
+options:
+  - id: none
+    name: Не нужен
+    includes: []
+  - id: tg
+    name: Telegram-прокси
+    includes: [tgproxy]
+  - id: panel
+    name: Web Panel Proxy (панель + VPN)
+    includes: [wpp]
+  - id: both
+    name: Оба
+    includes: [tgproxy, wpp]

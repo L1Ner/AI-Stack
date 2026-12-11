@@ -1,0 +1,10 @@
+id: automation
+name: Автоматизация
+why: "Сценарии по расписанию: собрать, отправить, проверить"
+options:
+  - id: none
+    name: Не нужна
+    includes: []
+  - id: n8n
+    name: N8N
+    includes: [n8n]

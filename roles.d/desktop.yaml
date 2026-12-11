@@ -1,0 +1,11 @@
+id: desktop
+name: Рабочий стол агента
+why: "Экран, на котором агент работает как человек: браузер, клики, ввод"
+depends_on_role: agent
+options:
+  - id: none
+    name: Не нужен (браузер внутри OpenClaw)
+    includes: []
+  - id: ghostdesk
+    name: GhostDesk
+    includes: [ghostdesk, mcp-ghostdesk]

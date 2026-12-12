@@ -570,6 +570,10 @@ pending_setup() {
 
 
 
+EMB_RE='(embed|bge|e5|gte|nomic|mxbai|jina)'
+GEN_RE='(dall-e|dalle|flux|sdxl|stable-diffusion|midjourney|imagen|clip)'
+VIS_RE='(vl|vision|4o|gemini|claude|llava|pixtral|qwen-vl)'
+
 provider_setup() {
   local ep key code ids=() mid a q="" n i mname
   local purpose="${1:-chat}"
@@ -641,15 +645,17 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
       done
       (( ok )) || continue
       # для чата скрываем чистые эмбеддинги; для эмбеддингов — только они
-      if [[ "$purpose" == "chat" && "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]]; then continue; fi
-      if [[ "$purpose" == "embed" && ! "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]]; then continue; fi
+      case "$purpose" in
+        chat)  [[ "${mid,,}" =~ $EMB_RE || "${mid,,}" =~ $GEN_RE ]] && continue ;;
+        embed) [[ "${mid,,}" =~ $EMB_RE ]] || continue ;;
+        vision) [[ "${mid,,}" =~ $VIS_RE ]] || continue ;;
+      esac
       n=$((n+1))
       (( n > 20 )) && continue          # ограничение вывода
       tag=""
-      if [[ "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]]; then
-        tag=" ${C2}[E]${R}"
-      elif [[ "${mid,,}" =~ (vl|vision|4o|gemini|claude|llava|pixtral) ]]; then
-        tag=" ${WARN}[V]${R}"
+      if [[ "${mid,,}" =~ $EMB_RE ]]; then tag=" ${C2}[E]${R}"
+      elif [[ "${mid,,}" =~ $GEN_RE ]]; then tag=" ${NO}[G]${R}"
+      elif [[ "${mid,,}" =~ $VIS_RE ]]; then tag=" ${WARN}[V]${R}"
       fi
       row "  $(printf '%2d' $n)) $mid$tag"
       shown=$((shown+1))

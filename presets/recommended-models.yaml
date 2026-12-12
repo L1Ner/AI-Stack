@@ -64,3 +64,11 @@ bundled:
   - id: openrouter
     name: OpenRouter
     env: OPENROUTER_API_KEY
+
+# Плоский список для показа в интерфейсе (первыми, со звёздочкой)
+recommended:
+  - tw/deepseek/deepseek-flash
+  - tw/dashscope/qwen3.5-flash
+  - tw/anthropic/claude-haiku-5-5
+  - tw/bge-m3
+  - tw/qwen/qwen3-embedding

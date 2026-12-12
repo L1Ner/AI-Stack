@@ -863,10 +863,12 @@ menu_slots() {
       row "каталог: все провайдеры, где введён ключ · поиск по названию" "$DIM"
       row "поиск: ${q:-*} · 0) ввести вручную · 9) не задавать" "$DIM"; hr
       n=0
-      for mid in "${ids[@]}"; do
+      local recs; recs=$(sed -n '/^recommended:/,/^[a-z]/p' "$ROOT/presets/recommended-models.yaml" 2>/dev/null | grep -oE 'tw/[^ ]+' | tr '\n' ' ')
+      for mid in $recs "${ids[@]}"; do
         ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
         (( ok )) || continue
         n=$((n+1)); (( n > 15 )) && continue
+        if [[ " $recs " == *" $mid "* ]]; then row "  $(printf '%2d' $n)) ★ $mid"; continue; fi
         local base="${mid#*/}" dup
         dup=$(printf '%s\n' "${ids[@]}" | awk -F/ -v b="$base" '$NF==b' | wc -l)
         if (( dup > 1 )); then row "  $(printf '%2d' $n)) $mid  [${dup} провайдера]" "$DIM"
@@ -1202,6 +1204,12 @@ draw_main() {
   row "${l2:-[$ts] —}" "$DIM"
   row "$(queue_line)" "$DIM"
   row "$(base_line)" "$DIM"
+  local nw=0 nrun=0
+  for i in "${!REG_IDS[@]}"; do
+    [[ "${CHOSEN[${REG_IDS[$i]}]:-0}" == 1 ]] || continue
+    if job_running; then nrun=$((nrun+1)); elif req_missing "${REG_IDS[$i]}" >/dev/null 2>&1; then nw=$((nw+1)); fi
+  done
+  (( nw > 0 )) && row "⏸ ждут настроек: $nw · ⏳ в работе: $nrun" "$WARN"
   hr
   row "  1) Назначение сервера        (выбрано: $(count_sel))"
   row "  2) Настройки сервисов"

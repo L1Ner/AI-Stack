@@ -9,3 +9,7 @@ ports: [3000]
 minutes: 6
 check: "pgrep -f '/usr/local/bin/ghostdesk' >/dev/null"
 install: "ghostdesk installer (sway + wayvnc + websockify + ghostdesk)"
+relations:
+  - service: openclaw
+    type: mcp
+    auto_register: true

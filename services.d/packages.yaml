@@ -1,6 +1,7 @@
 id: packages
 kind: base
 minutes: 3
+why: "Базовые пакеты, без которых ничего не работает"
 name: Базовые пакеты
 group: system
 critical: true

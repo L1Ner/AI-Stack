@@ -1,5 +1,6 @@
 id: docker
 kind: base
+why: "Контейнеры: песочница OpenClaw, N8N, GhostDesk"
 name: Docker
 group: system
 critical: false

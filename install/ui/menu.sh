@@ -1422,7 +1422,9 @@ menu_baza() {
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "База (инфраструктура)" "$B"; hr
     for id in "${ids[@]}"; do
-      n=$((n+1)); printf '  %2d) %-24s %s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")"
+      n=$((n+1))
+      local vn; vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+      printf '  %2d) %-24s %s%s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")" "${vn:+  [$vn]}"
     done
     hr; row "  Enter — установить всё базовое" "$DIM"; row "  0) Назад" "$DIM"
     printf '%s╚%s╝%s\n\n   %sВыбор: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
@@ -1454,7 +1456,9 @@ menu_services_list() {
     row "Сервисы" "$B"; hr
     n=0
     for id in "${ids[@]}"; do
-      n=$((n+1)); printf '  %2d) %-24s %s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")"
+      n=$((n+1))
+      local vn; vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+      printf '  %2d) %-24s %s%s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")" "${vn:+  [$vn]}"
     done
     hr; row "  0) Назад" "$DIM"
     printf '%s╚%s╝%s\n\n   %sВыбор [0-%d]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$n" "$R"
@@ -1481,7 +1485,24 @@ menu_card() {
     IFS= read -r a || return 0
     case "$a" in
       ""|0) return 0 ;;
-      1) menu_setup "$id" ;;
+      1) menu_setup "$id"
+         if mm=$(req_missing "$id"); then
+           printf '\n   ⏸ для установки нужно: %s\n' "$mm"
+           local rk; rk=$(sed -n 's/^requires:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" | head -1 | sed 's/#.*//' | tr -d ' "')
+           local qr; qr=$(questions_for "$id" | awk -F'|' -v k="$rk" '$1==k || $3 ~ k {print; exit}')
+           if [[ -n "$qr" ]]; then
+             IFS='|' read -r _k _t _s _p _w _o _src _v <<<"$qr"
+             ask_question "$_k" "${_t:-string}" "$_s" "$_p" "$_w" "$_o" "$_src" ""
+           else
+             printf '   введите значение: '; local vv; IFS= read -r vv
+             [[ -n "$vv" ]] && profile_set "server.$rk" "$vv"
+           fi
+           if ! req_missing "$id" >/dev/null 2>&1; then
+             printf '   ${OK}✓ параметр задан — запускаю установку${R}\n'
+             printf '%s\n' "$id" > "$ST/selected"
+             setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
+           fi
+         fi ;;
       2) printf '%s\n' "$id" > "$ST/selected"
          setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
          echo "   ${OK}установка $id запущена в фоне${R}"; sleep 2 ;;

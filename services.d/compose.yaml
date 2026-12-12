@@ -1,5 +1,6 @@
 id: compose
 kind: base
+why: "Запуск многоконтейнерных сервисов"
 name: Docker Compose
 group: system
 critical: false

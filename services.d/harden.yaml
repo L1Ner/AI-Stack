@@ -1,6 +1,7 @@
 id: harden
 kind: base
 minutes: 2
+why: "SSH-ключи, firewall, fail2ban — защита сервера"
 name: SSH и firewall
 group: security
 critical: true

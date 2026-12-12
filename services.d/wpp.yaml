@@ -1,5 +1,7 @@
 id: wpp
 kind: service
+variant_of: vpn
+variant_name: Web Panel Proxy
 name: Web Panel Proxy
 group: vpn
 critical: false

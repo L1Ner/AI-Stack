@@ -36,11 +36,30 @@ diag_disk() { df -h / 2>/dev/null | awk 'NR==2{gsub(/%/,"",$5);print $5}'; }
 diag_443()  { ss -ltn 2>/dev/null | grep -q ':443 ' && echo "занят" || echo "свободен"; }
 diag_caddy(){ command -v caddy >/dev/null && echo "caddy" || echo "нет"; }
 diag_tun()  { ip -o link show 2>/dev/null | grep -qE 'tun|wg' && echo "есть" || echo "нет"; }
-diag_time() {
-  local tz
-  tz=$(timedatectl show -p Timezone --value 2>/dev/null)
-  [[ -z "$tz" ]] && tz=$(cat /etc/timezone 2>/dev/null)
-  printf '%s' "${tz:-UTC}"
+diag_time() { timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes && echo "ok" || echo "?"; }
+diag_net()  { timeout 3 curl -sI https://api.telegram.org >/dev/null 2>&1 && echo "ok" || echo "нет"; }
+
+job_running() { pgrep -f "engine.sh" >/dev/null 2>&1; }
+bar() { local p=${1:-0} n=$(( ${1:-0} / 5 )) i o=""; for ((i=0;i<20;i++)); do (( i<n )) && o+="█" || o+="░"; done; printf '%s' "$o"; }
+
+trunc() { local t="$1"; (( ${#t} > W )) && t="${t:0:$((W-1))}…"; printf '%s' "$t"; }
+pad()   { local t="$1" n=$(( W - ${#1} )); (( n<0 )) && n=0; printf '%s%*s' "$t" "$n" ''; }
+row()   { local t col="${2:-}"; t=$(trunc "$1"); local body; body=$(pad "$t")
+          [[ -n "$col" ]] && body="${col}${body}${R}"
+          printf '%s║%s %s %s║%s\n' "$C1" "$R" "$body" "$C1" "$R"; }
+hr()    { printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; }
+
+colored_log() {
+  local line
+  while IFS= read -r line; do
+    case "$line" in
+      *"✓"*) printf '%s%s%s\n' "$OK" "$line" "$R" ;;
+      *"✗"*) printf '%s%s%s\n' "$NO" "$line" "$R" ;;
+      *"⚠"*) printf '%s%s%s\n' "$WARN" "$line" "$R" ;;
+      *"▶"*) printf '%s%s%s\n' "$C2" "$line" "$R" ;;
+      *)     printf '%s\n' "$line" ;;
+    esac
+  done
 }
 
 status_plain() {
@@ -146,11 +165,10 @@ req_label() {
 req_missing() {
   local id="$1" d="$ROOT/services.d/$1.yaml" req key val
   [[ -r "$d" ]] || return 1
-  req=$(sed -n 's/^requires:[[:space:]]*//p' "$d" | head -1 | sed 's/#.*//' | tr -d '" ')
+  req=$(sed -n 's/^requires:[[:space:]]*//p' "$d" | head -1 | tr -d '"')
   [[ -z "$req" ]] && return 1
   key="${req##*.}"
   val=$(profile_get "$req" 2>/dev/null)
-  [[ -z "$val" ]] && val=$(profile_get "server.$req" 2>/dev/null)
   [[ -z "$val" ]] && { printf '%s' "$(req_label "$req")"; return 0; }
   return 1
 }

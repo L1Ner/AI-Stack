@@ -1474,8 +1474,10 @@ menu_card() {
   local id="$1" a qs=0 _l r rel
   local kids="$id" _j
   for _j in "${!REG_IDS[@]}"; do [[ "${REG_PARENT[$_j]:-}" == "$id" ]] && kids+=" ${REG_IDS[$_j]}"; done
+  local _n
   for _j in $kids; do
-    while IFS= read -r _l; do [[ -n "$_l" ]] && qs=$((qs+1)); done < <(questions_for "$_j")
+    _n=$(questions_for "$_j" 2>/dev/null | wc -l)
+    qs=$((qs + _n))
   done
   while :; do
     clear

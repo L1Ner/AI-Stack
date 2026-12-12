@@ -142,6 +142,35 @@ expand_roles() {
   done
 }
 
+
+# что требуется сервису (человеческим языком)
+req_label() {
+  case "$1" in
+    server.vpn_domain) echo "домен VPN";;
+    server.domain)     echo "домен";;
+    server.acme_email) echo "email";;
+    *) echo "${1##*.}";;
+  esac
+}
+req_missing() {
+  local id="$1" d="$ROOT/services.d/$1.yaml" req key val
+  [[ -r "$d" ]] || return 1
+  req=$(sed -n 's/^requires:[[:space:]]*//p' "$d" | head -1 | tr -d '"')
+  [[ -z "$req" ]] && return 1
+  key="${req##*.}"
+  val=$(profile_get "$req" 2>/dev/null)
+  [[ -z "$val" ]] && { printf '%s' "$(req_label "$req")"; return 0; }
+  return 1
+}
+role_state() {   # $1 = список сервисов варианта
+  local id miss="" n=0
+  for id in $1; do
+    if want_missing=$(req_missing "$id"); then miss+="$want_missing, "; n=$((n+1)); fi
+  done
+  if (( n > 0 )); then printf '⏸ ждёт: %s' "${miss%, }"; return 0; fi
+  return 1
+}
+
 menu_roles() {
   local f r n=0 a k opt name multi cur
   while :; do
@@ -165,7 +194,11 @@ menu_roles() {
         n=$((n+1))
         if [[ "$multi" == true ]]; then
           if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then
-            local mk=""; job_running && mk=" ⏳"
+            local mk="" inc st
+            inc=$(awk -v o="$opt" '/^  - id:/{cur=$3} cur==o && /^    includes:/{sub(/^    includes: */,"");gsub(/[\[\]]/,"");print}' "$f")
+            if job_running; then mk=" ⏳"
+            elif st=$(role_state "$inc"); then mk=" $st"
+            fi
             row "    [x] $(printf '%2d' $n)) $name$mk" "$OK"
           else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
         else
@@ -174,7 +207,13 @@ menu_roles() {
         fi
       done < <(role_opts "$f")
     done
-    hr; row "номер — переключить · Enter — назад и применить"
+    hr
+    if job_running; then
+      row "установка идёт в фоне · меняйте состав — новые задачи попадут в очередь" "$DIM"
+    else
+      row "⏸ — нужны настройки (пункт 2) · установка начнётся после них" "$DIM"
+    fi
+    row "номер — переключить · Enter — назад и применить"
     printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || break
     [[ -z "$a" ]] && break

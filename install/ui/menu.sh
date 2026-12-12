@@ -1435,6 +1435,72 @@ menu_baza() {
 }
 
 
+svc_status() {
+  local id="$1" name="${NAME_OF[$1]:-$1}"
+  if grep -qa "✓ $name — готово" "$ST/engine.log" 2>/dev/null; then printf '✓ работает'; return; fi
+  if job_running && grep -qa "$id" "$ST/selected" 2>/dev/null; then printf '⏳ установка'; return; fi
+  if mm=$(req_missing "$id"); then printf '⏸ нужен %s' "$mm"; return; fi
+  printf '○ не установлен'
+}
+
+menu_services_list() {
+  local a i n=0 ids=() id
+  for i in "${!REG_IDS[@]}"; do
+    [[ "${REG_KIND[$i]}" == "service" ]] && ids+=("${REG_IDS[$i]}")
+  done
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Сервисы" "$B"; hr
+    n=0
+    for id in "${ids[@]}"; do
+      n=$((n+1)); printf '  %2d) %-24s %s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")"
+    done
+    hr; row "  0) Назад" "$DIM"
+    printf '%s╚%s╝%s\n\n   %sВыбор [0-%d]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$n" "$R"
+    IFS= read -r a || return 0
+    [[ -z "$a" || "$a" == "0" ]] && return 0
+    if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then menu_card "${ids[$((a-1))]}"; fi
+  done
+}
+
+menu_card() {
+  local id="$1" a qs=0 _l r rel
+  while IFS= read -r _l; do [[ -n "$_l" ]] && qs=$((qs+1)); done < <(questions_for "$id")
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "$B"; hr
+    row "  1) Настройки            ($qs вопросов)"
+    row "  2) Установить / Обновить"
+    row "  3) Статус и логи"
+    row "  4) Бэкап"
+    row "  5) Связанные сервисы"
+    hr; row "  0) Назад" "$DIM"
+    printf '%s╚%s╝%s\n\n   %sВыбор [0-5]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    case "$a" in
+      ""|0) return 0 ;;
+      1) menu_setup "$id" ;;
+      2) printf '%s\n' "$id" > "$ST/selected"
+         setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
+         echo "   ${OK}установка $id запущена в фоне${R}"; sleep 2 ;;
+      3) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Статус: $(svc_status "$id")"; hr
+         grep -aE "✓|⚠|✗" "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
+         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
+      4) printf 'backup\n' > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
+         grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
+      5) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Связанные сервисы" "$B"; hr
+         rel=$(sed -n '/^relations:/,/^[a-z]/p' "$ROOT/services.d/$id.yaml" 2>/dev/null | grep -oE 'service: [a-z0-9-]+' | awk '{print $2}')
+         if [[ -z "$rel" ]]; then row "  нет связей" "$DIM"; else for r in $rel; do row "  • ${NAME_OF[$r]:-$r} ($(svc_status "$r"))"; done; fi
+         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
+    esac
+  done
+}
+
+
 draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
@@ -1486,7 +1552,7 @@ while :; do
   draw_main
   if IFS= read -r ans; then
     case "$ans" in
-      1) menu_services
+      1) menu_services_list
          if job_running; then
            sel_ids > "$ST/queue" 2>/dev/null || true
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1

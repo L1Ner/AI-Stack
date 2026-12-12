@@ -1,0 +1,10 @@
+id: local
+order: 25
+name: Локальные модели
+why: "Модели работают на вашем сервере: без ключей, без интернета, приватно"
+multi: true
+options:
+  - id: ollama
+    name: Ollama (эмбеддинги и небольшие модели)
+    includes: [ollama]
+    settings: [models]

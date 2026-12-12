@@ -805,6 +805,17 @@ menu_slots() {
     done
     apply_slots && echo "   ${OK}✓ применено в конфиг OpenClaw${R}" || echo "   ${WARN}⚠ не применено — см. лог${R}"
     if [[ "$slot" == "embedModel" ]]; then
+      printf '   добавить локальный резерв на Ollama? (y/n) '; IFS= read -r a
+      if [[ "$a" == "y" ]]; then
+        ROLE_SEL["local:ollama"]=1
+        cat > /tmp/ollama.patch.json <<JSON
+{"models":{"providers":{"ollama":{"name":"Ollama","baseUrl":"http://127.0.0.1:11434/v1","auth":"api-key","apiKey":"ollama","models":[{"id":"nomic-embed-text"},{"id":"bge-m3"}]}}}}
+JSON
+        oc config patch --file /tmp/ollama.patch.json --dry-run >>"$ST/engine.log" 2>&1 \
+          && oc config patch --file /tmp/ollama.patch.json >>"$ST/engine.log" 2>&1 \
+          && echo "   ${OK}✓ Ollama включена как локальный резерв${R}" \
+          || echo "   ${WARN}⚠ не удалось добавить провайдера Ollama${R}"
+      fi
       printf '   пересобрать индекс памяти? (y/n) '; IFS= read -r a
       if [[ "$a" == "y" ]]; then oc memory index >>"$ST/engine.log" 2>&1 && echo "   ${OK}✓ индекс пересобран${R}"; fi
     fi

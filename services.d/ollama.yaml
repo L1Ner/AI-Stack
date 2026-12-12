@@ -1,0 +1,16 @@
+id: ollama
+kind: service
+name: Ollama (локальные модели)
+group: ai
+critical: false
+deps: [packages]
+order: 60
+minutes: 4
+check: "systemctl is-active ollama >/dev/null 2>&1 && curl -sf http://127.0.0.1:11434/api/tags >/dev/null"
+install: "curl -fsSL https://ollama.com/install.sh | sh; systemctl enable --now ollama"
+questions:
+  - key: ollama_embed
+    prompt: "Локальная модель эмбеддингов"
+    why: "Работает без интернета. Обычно nomic-embed-text или bge-m3"
+    store: profile.ai.embed_local
+    options: [nomic-embed-text, bge-m3, mxbai-embed-large]

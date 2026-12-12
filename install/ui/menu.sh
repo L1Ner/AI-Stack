@@ -277,6 +277,7 @@ menu_roles() {
     fi
   done
   expand_roles
+  sel_ids > "$ST/selected" 2>/dev/null || true
 }
 
 toggle_idx() {
@@ -1380,10 +1381,8 @@ draw_main() {
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
   row "  3) Запустить установку"
-  row "  4) Проверка и диагностика"
-  row "  5) Обслуживание"
-  row "  6) Очередь"
-  row "  7) Лог"
+  row "  4) Диагностика и обслуживание"
+  row "  5) Лог"
   row "  0) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
@@ -1441,18 +1440,22 @@ while :; do
          row "диск: $(df -h / | awk "NR==2{print \$5}") · RAM: $(free -m | awk "/Mem:/{print \$3"/"\$2" MB"}")" "$DIM"
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      5) menu_service ;;
-      6) menu_queue ;;
-      7) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      4) clear; printf '%sПроверка…%s\n' "$DIM" "$R"
+         printf "verify\n" > "$ST/selected"
+         bash "$HERE/engine.sh" >/dev/null 2>&1
+         menu_service ;;
+      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr
          grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      5) menu_service ;;
-      6) menu_queue ;;
-      7) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      4) clear; printf '%sПроверка…%s\n' "$DIM" "$R"
+         printf "verify\n" > "$ST/selected"
+         bash "$HERE/engine.sh" >/dev/null 2>&1
+         menu_service ;;
+      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       0|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru

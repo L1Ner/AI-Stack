@@ -1,0 +1,13 @@
+id: aux
+order: 30
+name: Служебные сервисы
+why: "Помогают агенту: рабочий стол, локальные модели, инструменты"
+multi: true
+options:
+  - id: ghostdesk
+    name: GhostDesk (рабочий стол агента)
+    includes: [ghostdesk, mcp-ghostdesk]
+  - id: ollama
+    name: Ollama (локальные модели)
+    includes: [ollama]
+    settings: [models]

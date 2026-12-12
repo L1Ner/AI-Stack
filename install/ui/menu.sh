@@ -805,6 +805,7 @@ menu_slots() {
     done
     apply_slots && echo "   ${OK}✓ применено в конфиг OpenClaw${R}" || echo "   ${WARN}⚠ не применено — см. лог${R}"
     if [[ "$slot" == "embedModel" ]]; then
+      printf '   ⓘ локальный резерв (Ollama) добавит сервис в установку\n'
       printf '   добавить локальный резерв на Ollama? (y/n) '; IFS= read -r a
       if [[ "$a" == "y" ]]; then
         ROLE_SEL["local:ollama"]=1

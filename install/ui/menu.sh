@@ -145,7 +145,7 @@ menu_roles() {
     row "Назначение сервера" "$B"; hr
     n=0
     for f in $(role_files); do
-      r=$(role_field "$f" id); multi=$(role_is_multi "$f")
+      r=$(role_field "$f" id); if role_is_multi "$f"; then multi=true; else multi=false; fi
       if [[ "$multi" == true ]]; then
         row "  $(role_field "$f" name)  ·  можно несколько" "$DIM"
       else

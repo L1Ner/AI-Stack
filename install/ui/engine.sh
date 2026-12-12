@@ -96,6 +96,10 @@ TASKS=(
  "channels|openclaw|0|Каналы Telegram"
  "tgproxy|edge|0|Telegram Web Proxy"
  "compose|docker|0|Docker-сервисы"
+ "ollama|packages|0|Ollama (локальные модели)"
+ "ghostdesk|docker|0|GhostDesk (рабочий стол)"
+ "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
+ "n8n|compose|0|N8N"
  "backup|harden|0|Резервное копирование"
  "verify|packages|0|Проверка"
 )

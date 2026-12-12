@@ -536,6 +536,7 @@ queue_line() {
   sel="$(cat "$ST/selected" 2>/dev/null | tr '\n' ' ')"
   sel=$(cat "$ST/selected" 2>/dev/null || echo "")
   prog=$(cat "$ST/progress" 2>/dev/null || echo "0/0")
+  if ! job_running; then printf 'очередь: пусто'; return 0; fi
   o="очередь: ${prog}"
   [[ -n "$sel" ]] && o+=" · $(echo $sel | tr ' ' ',' | cut -c1-42)"
   printf '%s' "$o"
@@ -1472,8 +1473,9 @@ menu_services_list() {
 
 menu_card() {
   local id="$1" a qs=0 _l r rel vo vn _miss
-  local _files=("$ROOT/services.d/$id.yaml") _f _pid
-  for _f in "$ROOT/services.d"/*.yaml; do
+  local _sd="${ROOT:-$HERE}/services.d"
+  local _files=("$_sd/$id.yaml") _f _pid
+  for _f in "$_sd"/*.yaml; do
     [[ -r "$_f" ]] || continue
     _pid=$(sed -n 's/^parent:[[:space:]]*//p' "$_f" | head -1 | tr -d '" ')
     [[ "$_pid" == "$id" ]] && _files+=("$_f")

@@ -1438,7 +1438,9 @@ menu_baza() {
 
 
 svc_status() {
-  local id="$1" name="${NAME_OF[$1]:-$1}"
+  local id="$1" name="${NAME_OF[$1]:-$1}" chk
+  chk=$(sed -n 's/^check:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | sed 's/^"//; s/"$//')
+  if [[ -n "$chk" ]] && timeout 6 bash -c "$chk" >/dev/null 2>&1; then printf '✓ работает'; return; fi
   if grep -qa "✓ $name — готово" "$ST/engine.log" 2>/dev/null; then printf '✓ работает'; return; fi
   if job_running && grep -qa "$id" "$ST/selected" 2>/dev/null; then printf '⏳ установка'; return; fi
   if mm=$(req_missing "$id"); then printf '⏸ нужен %s' "$mm"; return; fi
@@ -1470,7 +1472,11 @@ menu_services_list() {
 
 menu_card() {
   local id="$1" a qs=0 _l r rel
-  while IFS= read -r _l; do [[ -n "$_l" ]] && qs=$((qs+1)); done < <(questions_for "$id")
+  local kids="$id" _j
+  for _j in "${!REG_IDS[@]}"; do [[ "${REG_PARENT[$_j]:-}" == "$id" ]] && kids+=" ${REG_IDS[$_j]}"; done
+  for _j in $kids; do
+    while IFS= read -r _l; do [[ -n "$_l" ]] && qs=$((qs+1)); done < <(questions_for "$_j")
+  done
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"

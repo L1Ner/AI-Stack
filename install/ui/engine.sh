@@ -11,6 +11,7 @@ oc_env_put() {
 }
 
 oc() {
+  cd /home/openclaw 2>/dev/null || true
   local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
   runuser -u openclaw -- env \
     HOME=/home/openclaw USER=openclaw LOGNAME=openclaw \

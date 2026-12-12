@@ -1146,11 +1146,9 @@ menu_setup() {
     fi ) >/dev/null 2>&1 &
   while :; do
     clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Настройка выбранных сервисов" "$B"
-    row "номер — ответить · Enter — назад" "$DIM"
-    [[ "${mswarn:-0}" != "0" ]] && row "⚠ models status: есть проблемы с авторизацией" "$WARN"
-    hr
+    local lines=("  номер — ответить · Enter — назад")
+    [[ "${mswarn:-0}" != "0" ]] && lines+=("  ⚠ models status: есть проблемы с авторизацией")
+    lines+=("")
     n=0; cursvc=""
     for line in "${qs[@]}"; do
       id="${line%%|*}"; rest="${line#*|}"
@@ -1162,7 +1160,7 @@ menu_setup() {
           local nd; nd=$(sed -n 's/^needs:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1)
           [[ -n "$nd" ]] && note="  ⚠ без настроек не заработает"
         fi
-        row ""; row "  ${NAME_OF[$id]:-$id}$note" "$C2"; cursvc="$id"
+        lines+=(""); lines+=("  ${NAME_OF[$id]:-$id}$note"); cursvc="$id"
       fi
       n=$((n+1))
       v2=""
@@ -1172,12 +1170,12 @@ menu_setup() {
       esac
       if [[ -n "$v2" ]]; then
         [[ "$type" == "secret" ]] && v2="••••${v2: -4}"
-        row "    ✓ $(printf '%2d' $n)) $prompt  —  $v2" "$OK"
+        lines+=("    ✓ $(printf '%2d' $n)) $prompt  —  $v2")
       else
-        row "    ○ $(printf '%2d' $n)) $prompt" "$DIM"
+        lines+=("    ○ $(printf '%2d' $n)) $prompt")
       fi
     done
-    hr
+    lines+=("")
     local filled=0
     for line in "${qs[@]}"; do
       rest="${line#*|}"
@@ -1187,9 +1185,12 @@ menu_setup() {
         profile.*) [[ -n "$(profile_get "${store#profile.}" 2>/dev/null)" ]] && filled=$((filled+1)) ;;
       esac
     done
-    row "Заполнено: $filled из ${#qs[@]}"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || return 0
+    lines+=("  Заполнено: $filled из ${#qs[@]}")
+    lines+=("" "  0) Назад")
+    box "Настройка выбранных сервисов" "${lines[@]}"
+    ask_num "Выбор [0-${#qs[@]}]: " || continue
+    a="$REPLY"
+    [[ "$a" == "0" ]] && return 0
     [[ -z "$a" ]] && return 0
     if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=${#qs[@]} )); then
       line="${qs[$((a-1))]}"

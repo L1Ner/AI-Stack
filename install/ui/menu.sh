@@ -704,64 +704,56 @@ JSON
 }
 
 menu_providers() {
-  local a id ep k n
+  local a id ep k n lines
   while :; do
-    clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Провайдеры" "$B"; hr
-    row "  СВОИ" "$DIM"
-    n=0
+    lines=("  СВОИ"); n=0
     while IFS='|' read -r id ep k; do
       [[ -n "$id" ]] || continue
       n=$((n+1))
       if [[ -n "$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)" ]]; then
-        row "   $(printf '%2d' $n)) $id  $ep  ✓ ключ · в конфиге" "$OK"
+        lines+=("   $(printf '%2d' $n)) $id  $ep  ✓ ключ · в конфиге")
       else
-        row "   $(printf '%2d' $n)) $id  $ep  ○ черновик" "$DIM"
+        lines+=("   $(printf '%2d' $n)) $id  $ep  ○ черновик")
       fi
     done < <(prov_list)
-    (( n == 0 )) && row "   пока нет своих провайдеров" "$DIM"
-    hr
-    row "  ВСТРОЕННЫЕ (OpenClaw)" "$DIM"
-    row "   Groq · Anthropic · OpenAI · Google · OpenRouter · GitHub Copilot" "$DIM"
-    row "   ⓘ подключить ключом здесь или входом в интерфейсе OpenClaw" "$DIM"
-    hr
-    row "  a) добавить свой   b) подключить встроенный"
-    row "  d) удалить         c) обновить каталог"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    (( n == 0 )) && lines+=("   пока нет своих провайдеров")
+    lines+=("" "  ВСТРОЕННЫЕ (OpenClaw)" "   Groq · Anthropic · OpenAI · Google · OpenRouter · GitHub Copilot" "   ⓘ подключить ключом здесь или входом в интерфейсе OpenClaw" "" "  a) добавить свой   b) подключить встроенный" "  d) удалить         c) обновить каталог" "  0) Назад")
+    clear
+    box "Провайдеры" "${lines[@]}"
+    printf '%s> %s' "$C2" "$R"
     IFS= read -r a || return 0
     case "$a" in
-      "") return 0 ;;
+      ""|0) return 0 ;;
       a|A) printf '\n   id провайдера (латиницей, напр. tw): '; IFS= read -r id
            [[ -z "$id" ]] && continue
            printf '   endpoint (https://…/v1): '; IFS= read -r ep
            printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
            [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1
            prov_add "$id" "$ep" "$k"
-           if materialize "$id" "$ep"; then echo "   ${OK}✓ провайдер записан в OpenClaw${R}"
-           else echo "   ${WARN}⚠ не удалось записать в OpenClaw — см. лог${R}"; fi
+           if materialize "$id" "$ep"; then echo "   ✓ провайдер записан в OpenClaw"
+           else echo "   ⚠ не удалось записать — см. лог"; fi
            sleep 1 ;;
-      b|B) printf '\n   1) Groq  2) Anthropic  3) OpenAI  4) Google  5) OpenRouter  6) GitHub Copilot\n   номер: '
-           IFS= read -r a
-           case "$a" in
+      b|B) clear; box "Встроенные провайдеры" "  1) Groq" "  2) Anthropic" "  3) OpenAI" "  4) Google" "  5) OpenRouter" "  6) GitHub Copilot"
+           ask_num "Выбор: " || continue
+           case "$REPLY" in
              1) id=groq ;; 2) id=anthropic ;; 3) id=openai ;; 4) id=google ;; 5) id=openrouter ;; 6) id=github-copilot ;; *) continue ;;
            esac
-           printf '\n   1) API-ключ   2) Вход через OpenClaw (OAuth)\n   выбор: '
-           IFS= read -r a
-           if [[ "$a" == "2" ]]; then
-             clear; echo "   Запускаю вход для $id…"; echo
-             oc models auth login "$id" || echo "   ${WARN}вход не завершён${R}"
-             read -r _
+           clear; box "Подключение: $id" "  1) API-ключ" "  2) Вход через OpenClaw (OAuth)"
+           ask_num "Выбор: " || continue
+           if [[ "$REPLY" == "2" ]]; then
+             clear; box "Вход: $id" "  запускаю openclaw models auth login…"
+             oc models auth login "$id" || echo "   вход не завершён"
+             pause
            else
              printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
-             [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1 && echo "   ${OK}✓ ключ сохранён${R}"
+             [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1 && echo "   ✓ ключ сохранён"
              sleep 1
            fi ;;
       d|D) printf '\n   id для удаления: '; IFS= read -r id
            [[ -n "$id" ]] && prov_del "$id" && keys_unset "LLM_${id^^}_KEY" 2>/dev/null
            oc config unset "models.providers.$id" >>"$ST/engine.log" 2>&1 || true
-           echo "   ${OK}удалён${R}"; sleep 1 ;;
-      c|C) echo "   обновление каталогов — позже"; sleep 1 ;;
+           echo "   ✓ удалён"; sleep 1 ;;
+      c|C) echo "   обновление каталогов — в карточке провайдера"; sleep 1 ;;
     esac
   done
 }
@@ -1272,74 +1264,64 @@ menu_service() {
   local a
   while :; do
     clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Диагностика" "$B"; hr
-    row "  1) Обновить систему (apt upgrade)"
-    row "  2) Обновления безопасности: $([ -f /etc/cron.d/appstack-auto ] && echo вкл || echo выкл)"
-    row "  3) Версии компонентов"
-    row "  4) Лог (с фильтром)"
-    row "  5) Повторить упавшую задачу"
-    row "  6) Домены сервисов"
-    row "  7) Язык: ${APPSTACK_LANG:-ru}"
-    row "  8) О программе"
-    row "  0) Назад"
-    printf '%s╚%s╝%s\n\n   %sВыбор [0-8]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || return 0
+    box "Диагностика" \
+      "  1) Обновить систему (apt upgrade)" \
+      "  2) Обновления безопасности: $([ -f /etc/cron.d/appstack-auto ] && echo вкл || echo выкл)" \
+      "  3) Версии компонентов" \
+      "  4) Лог (с фильтром)" \
+      "  5) Повторить упавшую задачу" \
+      "  6) Домены сервисов" \
+      "  7) Язык: ${APPSTACK_LANG:-ru}" \
+      "  8) О программе" \
+      "" "  0) Назад"
+    ask_num "Выбор [0-8]: " || continue
+    a="$REPLY"
     case "$a" in
-      ""|0) return 0 ;;
-      1) clear; echo "   обновляю систему…"; printf "upgrade\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
-         grep -aE "✓|⚠" "$ST/engine.log" | tail -3; read -r _ ;;
-      2) if [[ -f /etc/cron.d/appstack-auto ]]; then rm -f /etc/cron.d/appstack-auto; echo "   выключено"
+      0) return 0 ;;
+      1) clear; box "Обновление системы" "  запускаю apt upgrade…"
+         printf "upgrade\n" > "$ST/selected"; run_action bash "$HERE/engine.sh" >/dev/null 2>&1
+         clear; box "Обновление системы" "$(grep -aE '✓|⚠' "$ST/engine.log" | tail -3)"; pause ;;
+      2) if [[ -f /etc/cron.d/appstack-auto ]]; then rm -f /etc/cron.d/appstack-auto
          else printf '0 4 * * * root cd /root/ui && bash engine.sh >> /var/log/appstack-auto.log 2>&1\n' > /etc/cron.d/appstack-auto
-              chmod 644 /etc/cron.d/appstack-auto; echo "   включено (04:00 по времени сервера)"; fi; sleep 2 ;;
-      3) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Версии компонентов" "$B"; hr
-         row "  ОС:       $(. /etc/os-release; echo "$PRETTY_NAME")"
-         row "  ядро:     $(uname -r)"
-         row "  OpenClaw: $(oc --version 2>/dev/null | awk '{print $2}')"
-         row "  Node:     $(node -v 2>/dev/null || echo —)"
-         row "  Caddy:    $(caddy version 2>/dev/null | awk '{print $1}' || echo —)"
-         row "  Docker:   $(docker --version 2>/dev/null | awk '{print $3}' | tr -d , || echo —)"
-         row "  Ollama:   $(ollama --version 2>/dev/null | awk '{print $NF}' || echo —)"
-         row "  restic:   $(restic version 2>/dev/null | awk '{print $2}' || echo —)"
-         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
-      4) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Лог" "$B"; hr
-         row "  1) только ошибки"; row "  2) ошибки и предупреждения"; row "  3) всё"; row "  4) поиск"
-         printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-         IFS= read -r a
-         case "$a" in
+              chmod 644 /etc/cron.d/appstack-auto; fi; sleep 1 ;;
+      3) clear; box "Версии компонентов" \
+           "  ОС:       $(. /etc/os-release; echo "$PRETTY_NAME")" \
+           "  ядро:     $(uname -r)" \
+           "  OpenClaw: $(oc --version 2>/dev/null | awk '{print $2}')" \
+           "  Node:     $(node -v 2>/dev/null || echo —)" \
+           "  Caddy:    $(caddy version 2>/dev/null | awk '{print $1}' || echo —)" \
+           "  Docker:   $(docker --version 2>/dev/null | awk '{print $3}' | tr -d , || echo —)" \
+           "  Ollama:   $(ollama --version 2>/dev/null | awk '{print $NF}' || echo —)" \
+           "  restic:   $(restic version 2>/dev/null | awk '{print $2}' || echo —)"; pause ;;
+      4) clear; box "Лог" "  1) только ошибки" "  2) ошибки и предупреждения" "  3) всё" "  4) поиск" "" "  0) Назад"
+         ask_num "Выбор: " || continue
+         case "$REPLY" in
            1) grep -a '✗' "$ST/engine.log" | colored_log | less -R ;;
            2) grep -aE '✗|⚠' "$ST/engine.log" | colored_log | less -R ;;
            3) colored_log < "$ST/engine.log" | less -R ;;
            4) printf '   слово: '; IFS= read -r a; grep -a -- "$a" "$ST/engine.log" | colored_log | less -R ;;
          esac ;;
-      5) local bad bid; bad=$(grep -a '✗' "$ST/engine.log" 2>/dev/null | tail -1 | sed 's/.*✗ //; s/ —.*//')
-         if [[ -z "$bad" ]]; then echo "   упавших задач нет"; sleep 2; continue; fi
+      5) local bad bid i; bad=$(grep -a '✗' "$ST/engine.log" 2>/dev/null | tail -1 | sed 's/.*✗ //; s/ —.*//')
+         if [[ -z "$bad" ]]; then clear; box "Повтор задачи" "  упавших задач нет"; pause; continue; fi
          bid=""; for i in "${!REG_IDS[@]}"; do [[ "${REG_NAME[$i]}" == "$bad" ]] && bid="${REG_IDS[$i]}"; done
-         [[ -z "$bid" ]] && { echo "   не нашёл задачу «$bad»"; sleep 2; continue; }
-         printf '%s\n' "$bid" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
-         grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
-      6) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Домены сервисов" "$B"; hr
+         if [[ -z "$bid" ]]; then clear; box "Повтор задачи" "  не нашёл задачу «$bad»"; pause; continue; fi
+         printf '%s\n' "$bid" > "$ST/selected"; run_action bash "$HERE/engine.sh" >/dev/null 2>&1
+         clear; box "Повтор: $bad" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" | tail -4)"; pause ;;
+      6) local kl=()
          if [[ -r /etc/appstack/web.yaml ]]; then
            while IFS=':' read -r svc host; do
              svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
              [[ -z "$svc" || "$svc" == "hosts" || "$svc" == "web" ]] && continue
-             [[ -z "$host" ]] && row "  $(printf '%-12s' "$svc") только localhost" "$DIM" || row "  $(printf '%-12s' "$svc") https://$host"
+             if [[ -z "$host" ]]; then kl+=("  $(printf '%-12s' "$svc") только localhost")
+             else kl+=("  $(printf '%-12s' "$svc") https://$host"); fi
            done < /etc/appstack/web.yaml
-         else row "  web.yaml не найден" "$WARN"; fi
-         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
-      7) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Язык" "$B"; hr; row "  1) Русский   2) English"
-         printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-         IFS= read -r a; [[ "$a" == "1" ]] && APPSTACK_LANG=ru; [[ "$a" == "2" ]] && APPSTACK_LANG=en ;;
-      8) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "О программе" "$B"; hr
-         row "  AppStack — управление личным сервером"
-         row "  версия: 0.3 · лицензия: личное использование"
-         row "  документация: docs.openclaw.ai"
-         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
+         else kl+=("  web.yaml не найден"); fi
+         clear; box "Домены сервисов" "${kl[@]}"; pause ;;
+      7) clear; box "Язык" "  1) Русский" "  2) English" "" "  0) Назад"
+         ask_num "Выбор: " || continue
+         [[ "$REPLY" == "1" ]] && APPSTACK_LANG=ru
+         [[ "$REPLY" == "2" ]] && APPSTACK_LANG=en ;;
+      8) clear; box "О программе" "  AppStack — управление личным сервером" "  версия 0.3 · личное использование" "  документация: docs.openclaw.ai"; pause ;;
     esac
   done
 }

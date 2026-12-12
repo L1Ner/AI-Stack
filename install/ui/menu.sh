@@ -1259,6 +1259,8 @@ menu_service() {
     row "  6) Версии компонентов"
     hr
     row "  7) Перезагрузить сервер"
+    row "  8) Лог (с фильтром)"
+    row "  9) Повторить упавшую задачу"
     row "  0) Назад"
     printf '%s╚%s╝%s\n\n   %sВыбор [0-7]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0
@@ -1291,6 +1293,31 @@ menu_service() {
          row "  Ollama:   $(ollama --version 2>/dev/null | awk '{print $NF}' || echo —)"
          row "  restic:   $(restic version 2>/dev/null | awk '{print $2}' || echo —)"
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
+      8) clear
+         printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Лог установки" "$B"; hr
+         row "  1) только ошибки"
+         row "  2) ошибки и предупреждения"
+         row "  3) всё"
+         row "  4) поиск по слову"
+         printf '%s╚%s╝%s\n\n   %sВыбор [1-4]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+         IFS= read -r a
+         case "$a" in
+           1) grep -a '✗' "$ST/engine.log" | colored_log | less -R ;;
+           2) grep -aE '✗|⚠' "$ST/engine.log" | colored_log | less -R ;;
+           3) colored_log < "$ST/engine.log" | less -R ;;
+           4) printf '   слово: '; IFS= read -r a; grep -a -- "$a" "$ST/engine.log" | colored_log | less -R ;;
+         esac ;;
+      9) local bad nm bid
+         bad=$(grep -a '✗' "$ST/engine.log" 2>/dev/null | tail -1 | sed 's/.*✗ //; s/ —.*//')
+         if [[ -z "$bad" ]]; then echo "   ${OK}упавших задач нет${R}"; sleep 2; continue; fi
+         bid=""
+         for i in "${!REG_IDS[@]}"; do [[ "${REG_NAME[$i]}" == "$bad" ]] && bid="${REG_IDS[$i]}"; done
+         if [[ -z "$bid" ]]; then echo "   ${WARN}не нашёл задачу для «$bad»${R}"; sleep 2; continue; fi
+         echo "   повторяю: $bad ..."
+         printf '%s\n' "$bid" > "$ST/selected"
+         bash "$HERE/engine.sh" >/dev/null 2>&1
+         grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
       7) printf '   перезагрузить сервер? (y/n) '; IFS= read -r a
          [[ "$a" == "y" ]] && { echo "   перезагрузка…"; systemctl reboot; } ;;
     esac
@@ -1382,7 +1409,6 @@ draw_main() {
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
   row "  3) Запустить установку"
   row "  4) Диагностика и обслуживание"
-  row "  5) Лог"
   row "  0) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then

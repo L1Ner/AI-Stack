@@ -445,10 +445,31 @@ EXC
       om=${om:-nomic-embed-text}
       ollama pull "$om" >>"$LOG" 2>&1 && log "✓ Ollama + модель $om" ;;
     ghostdesk)
-      if command -v ghostdesk >/dev/null 2>&1; then
-        log "GhostDesk уже установлен"
+      local gt
+      gt=$(awk -F': *' '/^GHOSTDESK_TOKEN:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+      if [[ -z "$gt" ]]; then
+        gt=$(openssl rand -hex 24)
+        printf 'GHOSTDESK_TOKEN: %s\n' "$gt" >> /etc/appstack/secrets.yaml
+        chmod 600 /etc/appstack/secrets.yaml
+        log "сгенерирован GHOSTDESK_TOKEN"
+      fi
+      docker rm -f ghostdesk >>"$LOG" 2>&1 || true
+      if docker run -d --name ghostdesk --restart unless-stopped \
+           -p 127.0.0.1:3000:3000 \
+           -e GHOSTDESK_TOKEN="$gt" \
+           ghcr.io/yv17labs/ghostdesk:latest >>"$LOG" 2>&1; then
+        local i=0
+        while (( i < 30 )); do
+          curl -sf --max-time 3 http://127.0.0.1:3000/health/ready >/dev/null 2>&1 && break
+          sleep 2; i=$((i+1))
+        done
+        if curl -sf --max-time 3 http://127.0.0.1:3000/health/ready >/dev/null 2>&1; then
+          log "✓ GhostDesk готов: 127.0.0.1:3000/mcp (только localhost, токен в секретах)"
+        else
+          log "⚠ GhostDesk запущен, но /health/ready не ответил"
+        fi
       else
-        log "⚠ установщик GhostDesk не определён — нужна спецификация (пропущено)"
+        log "⚠ GhostDesk не запустился — причина в логе"
       fi ;;
     n8n)
       docker volume create n8n_data >>"$LOG" 2>&1

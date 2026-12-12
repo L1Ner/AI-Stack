@@ -1249,12 +1249,12 @@ menu_service() {
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "Обслуживание" "$B"; hr
-    row "  1) Обновить систему"
+    row "  1) Обновить систему (apt upgrade)"
     row "  2) Обновить OpenClaw"
     local ast; [[ -f /etc/cron.d/appstack-auto ]] && ast="вкл" || ast="выкл"
-    row "  3) Автообновление: $ast"
+    row "  3) Обновления безопасности: $ast"
     hr
-    row "  4) Бэкап сейчас"
+    row "  4) Бэкап OpenClaw сейчас"
     row "  5) Восстановить из бэкапа"
     row "  6) Версии компонентов"
     hr

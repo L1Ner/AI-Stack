@@ -1,0 +1,16 @@
+# AppStack: приоритет вендорских репозиториев над дистрибутивом.
+# Ставится в /etc/apt/preferences.d/appstack
+# Смысл: apt upgrade обновляет пакеты из вендорского репозитория (включая security),
+# но не подменяет их версиями дистрибутива.
+
+Package: caddy
+Pin: origin dl.cloudsmith.io
+Pin-Priority: 1001
+
+Package: docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+Pin: origin download.docker.com
+Pin-Priority: 1001
+
+Package: nodejs
+Pin: origin deb.nodesource.com
+Pin-Priority: 1001

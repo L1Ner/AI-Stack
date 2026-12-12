@@ -146,9 +146,9 @@ expand_roles() {
 # что требуется сервису (человеческим языком)
 req_label() {
   case "$1" in
-    server.vpn_domain) echo "домен VPN";;
-    server.domain)     echo "домен";;
-    server.acme_email) echo "email";;
+    vpn_domain|server.vpn_domain) echo "домен VPN";;
+    domain|server.domain) echo "домен";;
+    acme_email|server.acme_email) echo "email";;
     *) echo "${1##*.}";;
   esac
 }

@@ -675,7 +675,7 @@ menu_providers() {
 }
 
 
-SLOTS="model fallbacks utilityModel decisionModel imageModel imageGenModel voiceModel pdfModel"
+SLOTS="model fallbacks utilityModel decisionModel imageModel imageGenModel voiceModel pdfModel embedModel"
 slot_title() { case "$1" in
   model) echo "Основная модель (обязательно)";;
   fallbacks) echo "Резервные модели (fallbacks)";;
@@ -685,6 +685,7 @@ slot_title() { case "$1" in
   imageGenModel) echo "Генерация картинок";;
   voiceModel) echo "Голос: распознавание (STT)";;
   pdfModel) echo "PDF-документы";;
+  embedModel) echo "Модель эмбеддингов (память)";;
 esac; }
 
 all_models() {
@@ -700,6 +701,37 @@ for m in rows:
     if i: print(f"{pid}/{i}")
 PY
   done | sort -u
+}
+
+
+apply_slots() {
+  local m f u d im ig v p e
+  m=$(profile_get ai.model 2>/dev/null); f=$(profile_get ai.fallbacks 2>/dev/null)
+  u=$(profile_get ai.utilityModel 2>/dev/null); d=$(profile_get ai.decisionModel 2>/dev/null)
+  im=$(profile_get ai.imageModel 2>/dev/null); ig=$(profile_get ai.imageGenModel 2>/dev/null)
+  v=$(profile_get ai.voiceModel 2>/dev/null); p=$(profile_get ai.pdfModel 2>/dev/null)
+  [[ -z "$m" ]] && return 0
+  python3 - "$m" "$f" "$u" "$d" "$im" "$ig" "$v" "$p" <<'PY' > /tmp/slots.patch.json 2>/dev/null
+import json,sys
+m,f,u,d,im,ig,v,p=sys.argv[1:9]
+def slot(x):
+    if not x: return None
+    parts=[y for y in x.split(",") if y]
+    return parts[0] if len(parts)==1 else {"primary":parts[0],"fallbacks":parts[1:]}
+out={}
+if m: out["model"]=slot(f if False else m) if not f else {"primary":m,"fallbacks":[y for y in f.split(",") if y]}
+if u: out["utilityModel"]=u
+if d: out["decisionModel"]=d
+if im: out["imageModel"]=im
+if ig: out["mediaModels"]={"image":ig}
+if v: out["voiceModel"]=v
+if p: out["pdfModel"]=p
+json.dump({"agents":{"defaults":out}},open(1,"w"),ensure_ascii=False)
+PY
+  oc config patch --file /tmp/slots.patch.json --dry-run >>"$ST/engine.log" 2>&1 \
+    && oc config patch --file /tmp/slots.patch.json >>"$ST/engine.log" 2>&1 \
+    && return 0
+  return 1
 }
 
 menu_slots() {
@@ -756,12 +788,27 @@ menu_slots() {
         n=0
         for mid in "${ids[@]}"; do
           ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
-          (( ok )) || continue; n=$((n+1)); (( n==a )) && { profile_set "ai.$slot" "$mid"; break; }
+          (( ok )) || continue; n=$((n+1))
+          if (( n==a )); then
+            if [[ "$slot" == "fallbacks" ]]; then
+              local oldf; oldf=$(profile_get ai.fallbacks 2>/dev/null)
+              profile_set ai.fallbacks "${oldf:+$oldf,}$mid"
+            else
+              profile_set "ai.$slot" "$mid"
+            fi
+            break
+          fi
         done
         break
       fi
       q="$a"
     done
+    apply_slots && echo "   ${OK}✓ применено в конфиг OpenClaw${R}" || echo "   ${WARN}⚠ не применено — см. лог${R}"
+    if [[ "$slot" == "embedModel" ]]; then
+      printf '   пересобрать индекс памяти? (y/n) '; IFS= read -r a
+      if [[ "$a" == "y" ]]; then oc memory index >>"$ST/engine.log" 2>&1 && echo "   ${OK}✓ индекс пересобран${R}"; fi
+    fi
+    sleep 1
   done
 }
 

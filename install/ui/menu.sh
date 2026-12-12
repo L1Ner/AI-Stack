@@ -533,7 +533,7 @@ queue_line() {
     (( _keep )) && clean+="$_x "
   done
   [[ -n "$clean" ]] && printf '%s\n' $clean > "$ST/selected" 2>/dev/null
-  sel="$clean"
+  sel="$(cat "$ST/selected" 2>/dev/null | tr '\n' ' ')"
   sel=$(cat "$ST/selected" 2>/dev/null || echo "")
   prog=$(cat "$ST/progress" 2>/dev/null || echo "0/0")
   o="очередь: ${prog}"
@@ -1472,9 +1472,12 @@ menu_services_list() {
 
 menu_card() {
   local id="$1" a qs=0 _l r rel vo vn _miss
-  local kids="$id" _j _files=()
-  for _j in "${!REG_IDS[@]}"; do [[ "${REG_PARENT[$_j]:-}" == "$id" ]] && kids+=" ${REG_IDS[$_j]}"; done
-  for _j in $kids; do [[ -r "$ROOT/services.d/$_j.yaml" ]] && _files+=("$ROOT/services.d/$_j.yaml"); done
+  local _files=("$ROOT/services.d/$id.yaml") _f _pid
+  for _f in "$ROOT/services.d"/*.yaml; do
+    [[ -r "$_f" ]] || continue
+    _pid=$(sed -n 's/^parent:[[:space:]]*//p' "$_f" | head -1 | tr -d '" ')
+    [[ "$_pid" == "$id" ]] && _files+=("$_f")
+  done
   qs=$(awk '/^questions:/{f=1;next} f&&/^[a-zA-Z]/{f=0} f&&/^  - key:/{n++} END{print n+0}' "${_files[@]}" 2>/dev/null)
   vo=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
   vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')

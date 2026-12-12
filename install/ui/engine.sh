@@ -248,12 +248,22 @@ task_cmd() {
       su - openclaw -c "script -qec 'openclaw setup --baseline' /dev/null" >>"$LOG" 2>&1 || log "onboard вернул ошибку"
       log "onboard выполнен" ;;
     docker)
-      apt-get install -y -qq docker.io docker-compose-v2 >>"$LOG" 2>&1
-      systemctl enable --now docker >>"$LOG" 2>&1
+      export DEBIAN_FRONTEND=noninteractive
       if ! command -v docker >/dev/null 2>&1; then
-        log "✗ docker не установлен — причина в apt.log"; return 1
+        install -m0755 -d /etc/apt/keyrings
+        curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc >>"$LOG" 2>&1
+        chmod a+r /etc/apt/keyrings/docker.asc
+        . /etc/os-release
+        echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
+        apt-get update -qq >>"$APTLOG" 2>&1
+        apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >>"$APTLOG" 2>&1 || true
       fi
-      log "docker: $(docker --version 2>/dev/null), служба: $(systemctl is-active docker)" ;;
+      systemctl enable --now docker >>"$LOG" 2>&1
+      if command -v docker >/dev/null 2>&1; then
+        log "✓ Docker $(docker --version 2>/dev/null | awk '{print $3}' | tr -d ,), compose: $(docker compose version 2>/dev/null | head -1 | awk '{print $4}')"
+      else
+        log "✗ Docker не установился — причина в apt.log"
+      fi ;;
     models)
       local sch; sch=$(schema_snapshot) || return 1
       local key="${TIMEWEB_AI_KEY:-}"

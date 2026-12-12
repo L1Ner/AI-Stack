@@ -165,7 +165,7 @@ req_label() {
 req_missing() {
   local id="$1" d="$ROOT/services.d/$1.yaml" req key val
   [[ -r "$d" ]] || return 1
-  req=$(sed -n 's/^requires:[[:space:]]*//p' "$d" | head -1 | tr -d '"')
+  req=$(sed -n 's/^requires:[[:space:]]*//p' "$d" | head -1 | sed 's/#.*//' | tr -d '" ')
   [[ -z "$req" ]] && return 1
   key="${req##*.}"
   val=$(profile_get "$req" 2>/dev/null)

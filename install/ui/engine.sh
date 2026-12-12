@@ -655,7 +655,7 @@ svc_dir() {
 req_ok() {
   local id="$1" dir req key val
   dir=$(svc_dir); [[ -r "$dir/$id.yaml" ]] || return 0
-  req=$(sed -n 's/^requires:[[:space:]]*//p' "$dir/$id.yaml" | head -1 | tr -d '"')
+  req=$(sed -n 's/^requires:[[:space:]]*//p' "$dir/$id.yaml" | head -1 | sed 's/#.*//' | tr -d '" ')
   [[ -z "$req" ]] && return 0
   key="${req##*.}"
   val=$(awk -F': *' -v k="$key" '$1 ~ "^"k"$" {print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')

@@ -193,8 +193,18 @@ menu_roles() {
     fi
     hr
     n=0
+    local curg=""
     for f in $(role_files); do
       r=$(role_field "$f" id); if role_is_multi "$f"; then multi=true; else multi=false; fi
+      local g; g=$(role_field "$f" group)
+      if [[ "$g" != "$curg" ]]; then
+        row ""; case "$g" in
+          network) row "  СЕТЕВЫЕ СЕРВИСЫ" "$C2" ;;
+          ai)      row "  AI-СЕРВИСЫ" "$C2" ;;
+          *)       row "  ПРОЧЕЕ" "$C2" ;;
+        esac
+        curg="$g"
+      fi
       if [[ "$multi" == true ]]; then
         row "  $(role_field "$f" name)  ·  можно несколько" "$DIM"
       else
@@ -1222,8 +1232,6 @@ draw_main() {
   ts=$(date +%H:%M:%S)
   l1=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 2 | sed -n 1p | cut -c1-64)
   l2=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 1 | cut -c1-64)
-  row "${l1:-[$ts] —}" "$DIM"
-  row "${l2:-[$ts] —}" "$DIM"
   row "$(queue_line)" "$DIM"
   row "$(base_line)" "$DIM"
   local nw=0 nrun=0
@@ -1238,8 +1246,9 @@ draw_main() {
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
   row "  3) Запустить установку"
-  row "  4) Лог"
-  row "  5) Выход"
+  row "  4) Проверка и диагностика"
+  row "  5) Лог"
+  row "  6) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
     printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
@@ -1285,14 +1294,24 @@ while :; do
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
       4|e|E) : ;;
-      4) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      4) clear; printf '%sПроверка и диагностика%s\n\n' "$B" "$R"
+         printf "verify\n" > "$ST/selected"
+         bash "$HERE/engine.sh" >/dev/null 2>&1
+         clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Проверка и диагностика" "$B"; hr
+         grep -aE "✓|⚠|✗" "$ST/engine.log" 2>/dev/null | tail -14 | colored_log
+         hr; row "порты: $(ss -ltn 2>/dev/null | grep -c LISTEN) слушают" "$DIM"
+         row "диск: $(df -h / | awk "NR==2{print \$5}") · RAM: $(free -m | awk "/Mem:/{print \$3"/"\$2" MB"}")" "$DIM"
+         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         read -r _ ;;
+      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr
          grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      5|q|Q) clear; exit 0 ;;
+      6|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
            echo "   язык: $APPSTACK_LANG"; sleep 1 ;;
       "") : ;;

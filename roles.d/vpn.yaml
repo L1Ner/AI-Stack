@@ -1,4 +1,5 @@
 id: vpn
+group: network
 order: 10
 name: VPN-сервер
 why: "Доступ в интернет через ваш сервер"

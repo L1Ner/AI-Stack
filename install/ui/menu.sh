@@ -790,7 +790,10 @@ menu_slots() {
         ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
         (( ok )) || continue
         n=$((n+1)); (( n > 15 )) && continue
-        row "  $(printf '%2d' $n)) $mid"
+        local base="${mid#*/}" dup
+        dup=$(printf '%s\n' "${ids[@]}" | awk -F/ -v b="$base" '$NF==b' | wc -l)
+        if (( dup > 1 )); then row "  $(printf '%2d' $n)) $mid  [${dup} провайдера]" "$DIM"
+        else row "  $(printf '%2d' $n)) $mid"; fi
       done
       row "найдено: $n из ${#ids[@]}" "$DIM"
       printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"

@@ -1536,7 +1536,7 @@ box() {                      # box "заголовок" "строка" "" "ст�
   row "$title" "$B"; hr
   local l
   for l in "$@"; do
-    if [[ -z "$l" ]]; then hr; else row "$l"; fi
+    if [[ -z "$l" ]]; then row ""; else row "$l"; fi
   done
   printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
 }
@@ -1564,7 +1564,7 @@ draw_main() {
   row "AppStack · $(hostname -s)" "$B"
   row "${cpu} · x${cores} · ${virt}   RAM ${ram} · SWAP ${swap}   диск ${disk}%"
   row ":443 $(diag_443) · caddy: $(diag_caddy) · туннели: $(diag_tun) · время: $(diag_time) · сеть: $(diag_net)"
-  hr
+  row ""
   sp=$(status_plain); scol=""
   case "$sp" in ◐*) scol="$WARN" ;; ●*) scol="$OK" ;; *) [[ "$sp" == *✗* ]] && scol="$NO" ;; esac
   row "$sp" "$scol"
@@ -1577,7 +1577,7 @@ draw_main() {
     if job_running; then nrun=$((nrun+1)); elif req_missing "${REG_IDS[$i]}" >/dev/null 2>&1; then nw=$((nw+1)); fi
   done
   (( nw > 0 )) && row "⏸ ждут настроек: $nw · ⏳ в работе: $nrun" "$WARN"
-  hr
+  row ""
   row "  1) Сервисы"
   row "  2) База (инфраструктура)"
   local pend; pend=$(pending_setup)

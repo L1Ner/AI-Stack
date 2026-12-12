@@ -1423,8 +1423,8 @@ menu_baza() {
     row "База (инфраструктура)" "$B"; hr
     for id in "${ids[@]}"; do
       n=$((n+1))
-      local vn; vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
-      printf '  %2d) %-24s %s%s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")" "${vn:+  [$vn]}"
+      local bw; bw=$(sed -n 's/^why:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+      printf '  %2d) %-20s %s\n' "$n" "${NAME_OF[$id]:-$id}" "${bw:-$(svc_status "$id")}"
     done
     hr; row "  Enter — установить всё базовое" "$DIM"; row "  0) Назад" "$DIM"
     printf '%s╚%s╝%s\n\n   %sВыбор: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"

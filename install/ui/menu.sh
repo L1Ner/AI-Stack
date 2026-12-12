@@ -622,12 +622,18 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "Провайдер AI · шаг 4 из 5" "$B"
     row "Основная модель агента" "$B"; hr
-    row "поиск: ${q:-*}   (текст — фильтр, * — сброс)" "$DIM"
+    row "поиск: ${q:-*}   (слова через пробел, * — сброс)" "$DIM"
     n=0
+    local w ok
     for mid in "${ids[@]}"; do
-      [[ -n "$q" && "${mid,,}" != *"${q,,}"* ]] && continue
+      ok=1
+      for w in $q; do
+        [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }
+      done
+      (( ok )) || continue
       n=$((n+1)); row "  $(printf '%2d' $n)) $mid"
     done
+    row "найдено: $n из ${#ids[@]}" "$DIM"
     [[ $n == 0 ]] && row "  ничего не найдено — * для сброса" "$WARN"
     printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0
@@ -636,7 +642,9 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then
       n=0
       for mid in "${ids[@]}"; do
-        [[ -n "$q" && "${mid,,}" != *"${q,,}"* ]] && continue
+        ok=1
+        for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+        (( ok )) || continue
         n=$((n+1)); (( n==a )) && MODELS_PRIMARY="$mid"
       done
       break

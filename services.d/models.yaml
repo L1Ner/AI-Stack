@@ -10,6 +10,11 @@ order: 60
 check: "oc models status"
 install: "oc config set --batch-file + oc models set"
 questions:
+  - key: providers
+    prompt: "Провайдеры и ключи"
+    why: "Сначала подключите провайдера: endpoint и ключ. Потом выберем модели"
+    type: action
+    store: none
   - key: provider
     prompt: "Провайдер AI"
     why: "От него зависят модели и цена"

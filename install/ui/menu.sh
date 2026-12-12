@@ -881,7 +881,9 @@ menu_setup() {
       line="${qs[$((a-1))]}"
       id="${line%%|*}"; rest="${line#*|}"
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
-      if [[ "$key" == "provider" ]]; then
+      if [[ "$key" == "providers" ]]; then
+        menu_providers
+      elif [[ "$key" == "provider" ]]; then
         provider_setup
       else
         STEP=$a; TOTAL=${#qs[@]}
@@ -918,11 +920,10 @@ draw_main() {
   row "  2) Настройки сервисов"
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
-  row "  3) Провайдеры"
-  row "  4) Запустить установку"
-  row "  5) Проверка"
-  row "  6) Лог"
-  row "  7) Выход"
+  row "  3) Запустить установку"
+  row "  4) Проверка"
+  row "  5) Лог"
+  row "  6) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
     printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
@@ -948,8 +949,7 @@ while :; do
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
          fi ;;
       2) menu_setup ;;
-      3) menu_providers ;;
-      4) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
+      3) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else
            ids=$(sel_ids)
            if [[ -z "$ids" ]]; then echo "   ${NO}не выбрано ни одного сервиса${R}"; sleep 1
@@ -961,7 +961,7 @@ while :; do
              echo "   ${OK}Установка запущена в фоне${R}"; sleep 1
            fi
          fi ;;
-      5) mkdir -p "$ST"; printf 'verify\n' > "$ST/selected"
+      4) mkdir -p "$ST"; printf 'verify\n' > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
          clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Проверка сервера" "$B"; hr
@@ -969,14 +969,14 @@ while :; do
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
       4|e|E) : ;;
-      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr
          grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      7|q|Q) clear; exit 0 ;;
+      6|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
            echo "   язык: $APPSTACK_LANG"; sleep 1 ;;
       "") : ;;

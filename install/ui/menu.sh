@@ -1109,7 +1109,15 @@ service_summary() {
 
 menu_setup() {
   local ids id line key type store prompt why opts src v
-  ids=$(sel_ids)
+  local scope="${1:-}"
+  if [[ -n "$scope" ]]; then
+    ids="$scope"
+    local j; for j in "${!REG_IDS[@]}"; do
+      [[ "${REG_PARENT[$j]:-}" == "$scope" ]] && ids+=" ${REG_IDS[$j]}"
+    done
+  else
+    ids=$(sel_ids)
+  fi
   if [[ -z "$ids" ]]; then clear; echo "   ${WARN}сначала выберите роли (пункт 1)${R}"; sleep 2; return; fi
   local qs=()
   # базовые сервисы тоже имеют вопросы (домен, email у Caddy)
@@ -1278,7 +1286,7 @@ menu_service() {
          fi; sleep 2 ;;
       4) clear; echo "   запускаю бэкап…"; printf "backup\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
          grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
-      5) menu_open ;;
+      4) menu_open ;;
       6) clear; printf '   восстановить последний бэкап? (y/n) '; IFS= read -r a
          if [[ "$a" == "y" ]]; then printf "restore\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
            grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; fi; read -r _ ;;
@@ -1406,6 +1414,27 @@ menu_open() {
 }
 
 
+menu_baza() {
+  local a i n=0 ids=()
+  for i in "${!REG_IDS[@]}"; do [[ "${REG_KIND[$i]}" == "base" ]] && ids+=("${REG_IDS[$i]}"); done
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "База (инфраструктура)" "$B"; hr
+    for id in "${ids[@]}"; do
+      n=$((n+1)); printf '  %2d) %-24s %s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")"
+    done
+    hr; row "  Enter — установить всё базовое" "$DIM"; row "  0) Назад" "$DIM"
+    printf '%s╚%s╝%s\n\n   %sВыбор: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    [[ "$a" == "0" ]] && return 0
+    printf '%s\n' "${ids[@]}" > "$ST/selected"
+    setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
+    echo "   ${OK}установка базы запущена${R}"; sleep 2
+  done
+}
+
+
 draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
@@ -1431,13 +1460,12 @@ draw_main() {
   done
   (( nw > 0 )) && row "⏸ ждут настроек: $nw · ⏳ в работе: $nrun" "$WARN"
   hr
-  row "  1) Роли сервера        (выбрано: $(count_sel))"
-  row "  2) Настройки сервисов"
+  row "  1) Сервисы"
+  row "  2) База (инфраструктура)"
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
-  row "  3) Запустить установку"
-  row "  4) Диагностика и обслуживание"
-  row "  5) Открыть"
+  row "  3) Диагностика и обслуживание"
+  row "  4) Открыть"
   row "  0) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
@@ -1458,13 +1486,13 @@ while :; do
   draw_main
   if IFS= read -r ans; then
     case "$ans" in
-      1) menu_roles
+      1) menu_services
          if job_running; then
            sel_ids > "$ST/queue" 2>/dev/null || true
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
          fi ;;
-      2) menu_setup ;;
-      3) menu_confirm_install
+      2) menu_baza ;;
+      3) menu_service
          if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else
            ids=$(sel_ids)
@@ -1499,7 +1527,7 @@ while :; do
          printf "verify\n" > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
          menu_service ;;
-      5) menu_open ;;
+      4) menu_open ;;
       6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
@@ -1511,7 +1539,7 @@ while :; do
          printf "verify\n" > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
          menu_service ;;
-      5) menu_open ;;
+      4) menu_open ;;
       6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       0|q|Q) clear; exit 0 ;;

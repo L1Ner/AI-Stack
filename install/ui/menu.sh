@@ -915,6 +915,15 @@ menu_slots() {
     apply_slots && echo "   ${OK}✓ применено в конфиг OpenClaw${R}" || echo "   ${WARN}⚠ не применено — см. лог${R}"
     if [[ "$slot" == "embedModel" ]]; then
       printf '   ⓘ локальный резерв (Ollama) добавит сервис в установку\n'
+      printf '   включить локальную Ollama как резерв? (y/n) '; IFS= read -r _oll
+      if [[ "$_oll" == "y" ]]; then
+        ROLE_SEL["aux:ollama"]=1
+        add_with_deps ollama 2>/dev/null || true
+        printf 'ollama\n' >> "$ST/queue" 2>/dev/null || true
+        profile_set ai.embed_local "nomic-embed-text" 2>/dev/null || true
+        echo "   ${OK}✓ Ollama включена (nomic-embed-text)${R}"
+      fi
+      printf '   ⓘ локальный резерв (Ollama) добавит сервис в установку\n'
       printf '   добавить локальный резерв на Ollama? (y/n) '; IFS= read -r a
       if [[ "$a" == "y" ]]; then
         ROLE_SEL["local:ollama"]=1
@@ -1549,6 +1558,32 @@ menu_card() {
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
     esac
   done
+}
+
+
+# ── мини-библиотека UI (рефакторинг) ────────────────────────────────
+box() {                      # box "заголовок" "строка" "" "строка" ...
+  local title="$1"; shift
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "$title" "$B"; hr
+  local l
+  for l in "$@"; do
+    if [[ -z "$l" ]]; then hr; else row "$l"; fi
+  done
+  printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+}
+ask_num() {                  # ask_num "Выбор [0-9]: " -> REPLY
+  local p="$1" v
+  printf '%s%s%s' "$C2" "$p" "$R"
+  IFS= read -r v || return 1
+  [[ "$v" =~ ^[0-9]+$ ]] || { echo "   нет такого пункта"; sleep 1; REPLY=""; return 1; }
+  REPLY="$v"
+}
+pause() { printf '\n   Enter — продолжить'; read -r _; }
+run_action() {               # run_action функция [аргументы]
+  "$@"; local rc=$?
+  (( rc != 0 )) && { printf '%s⚠ действие завершилось с кодом %s%s\n' "$WARN" "$rc" "$R"; }
+  return 0
 }
 
 

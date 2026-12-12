@@ -186,7 +186,7 @@ menu_roles() {
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Назначение сервера" "$B"
+    row "Роли сервера" "$B"
     if job_running; then
       row "⏳ идёт установка: $(tr ' ' ',' < "$ST/selected" 2>/dev/null | cut -c1-44)" "$WARN"
       row "   c — отменить (только если ещё не начались задачи)" "$DIM"
@@ -198,7 +198,7 @@ menu_roles() {
       if [[ "$multi" == true ]]; then
         row "  $(role_field "$f" name)  ·  можно несколько" "$DIM"
       else
-        row "  $(role_field "$f" name)  ·  только один" "$WARN"
+        row "  $(role_field "$f" name)  ·  только один" "$DIM"
       fi
       while IFS='|' read -r opt name; do
         n=$((n+1))
@@ -1111,7 +1111,11 @@ menu_setup() {
   done
   if (( ${#qs[@]} == 0 )); then clear; echo "   у выбранных сервисов нет настроек"; sleep 2; return; fi
   local a n cursvc v2 mswarn=""
-  mswarn=$(oc models status 2>/dev/null | grep -icE 'error|unauthorized|invalid' || true)
+  mswarn=$(cat "$ST/models_warn" 2>/dev/null || echo 0)
+  ( if command -v openclaw >/dev/null 2>&1; then
+      n=$(oc models status 2>/dev/null | grep -icE 'error|unauthorized|invalid' || true)
+      echo "${n:-0}" > "$ST/models_warn"
+    fi ) >/dev/null 2>&1 &
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
@@ -1184,6 +1188,24 @@ menu_setup() {
 
 
 # ─────────────── главное меню ───────────────
+diag_time() {
+  local tz
+  tz=$(timedatectl show -p Timezone --value 2>/dev/null)
+  [[ -z "$tz" ]] && tz=$(cat /etc/timezone 2>/dev/null)
+  printf '%s' "${tz:-UTC}"
+}
+diag_caddy() {
+  command -v caddy >/dev/null 2>&1 || { printf 'нет'; return; }
+  systemctl is-active --quiet caddy 2>/dev/null && printf 'активен' || printf 'не активен'
+}
+diag_net() {
+  local ok=0
+  curl -s -o /dev/null -m 4 https://registry.npmjs.org/-/ping 2>/dev/null && ok=$((ok+1))
+  curl -s -o /dev/null -m 4 https://api.telegram.org 2>/dev/null && ok=$((ok+1))
+  curl -s -o /dev/null -m 4 https://github.com 2>/dev/null && ok=$((ok+1))
+  printf '%s/3' "$ok"
+}
+
 draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
@@ -1211,7 +1233,7 @@ draw_main() {
   done
   (( nw > 0 )) && row "⏸ ждут настроек: $nw · ⏳ в работе: $nrun" "$WARN"
   hr
-  row "  1) Назначение сервера        (выбрано: $(count_sel))"
+  row "  1) Роли сервера        (выбрано: $(count_sel))"
   row "  2) Настройки сервисов"
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"

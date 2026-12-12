@@ -526,7 +526,14 @@ base_line() {
 }
 
 queue_line() {
-  local sel prog i o=""
+  local sel prog i o="" clean="" _x _keep
+  for _x in $(cat "$ST/selected" 2>/dev/null); do
+    _keep=0
+    for i in "${!REG_IDS[@]}"; do [[ "${REG_IDS[$i]}" == "$_x" ]] && _keep=1; done
+    (( _keep )) && clean+="$_x "
+  done
+  [[ -n "$clean" ]] && printf '%s\n' $clean > "$ST/selected" 2>/dev/null
+  sel="$clean"
   sel=$(cat "$ST/selected" 2>/dev/null || echo "")
   prog=$(cat "$ST/progress" 2>/dev/null || echo "0/0")
   o="очередь: ${prog}"
@@ -1464,76 +1471,68 @@ menu_services_list() {
 }
 
 menu_card() {
-  local id="$1" a qs=0 _l r rel
+  local id="$1" a qs=0 _l r rel vo vn _miss
   local kids="$id" _j _files=()
   for _j in "${!REG_IDS[@]}"; do [[ "${REG_PARENT[$_j]:-}" == "$id" ]] && kids+=" ${REG_IDS[$_j]}"; done
   for _j in $kids; do [[ -r "$ROOT/services.d/$_j.yaml" ]] && _files+=("$ROOT/services.d/$_j.yaml"); done
   qs=$(awk '/^questions:/{f=1;next} f&&/^[a-zA-Z]/{f=0} f&&/^  - key:/{n++} END{print n+0}' "${_files[@]}" 2>/dev/null)
+  vo=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+  vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
   while :; do
+    local lines=()
+    [[ -n "$vn" ]] && lines+=("  реализация: $vn")
+    if _miss=$(req_missing "$id"); then lines+=("  ⓘ чтобы заработал, заполните: $_miss"); fi
+    lines+=("" "  1) Настройки            ($qs вопросов)" "  2) Установить / Обновить" "  3) Статус и логи" "  4) Бэкап и восстановление" "  5) Связанные сервисы" "  6) Домен")
+    [[ -n "$vo" ]] && lines+=("  7) Сменить реализацию")
+    lines+=("  8) Удалить сервис" "" "  0) Назад")
     clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    local vn; vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
-    row "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "$B"
-    local _miss; if _miss=$(req_missing "$id"); then row "  ⓘ чтобы заработал, заполните: $_miss" "$WARN"; fi
-    [[ -n "$vn" ]] && row "реализация: $vn" "$DIM"
-    hr
-    row "  1) Настройки            ($qs вопросов)"
-    row "  2) Установить / Обновить"
-    row "  3) Статус и логи"
-    row "  4) Бэкап"
-    row "  5) Связанные сервисы"
-    local vo; vo=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
-    [[ -n "$vo" ]] && row "  6) Сменить реализацию"
-    hr; row "  0) Назад" "$DIM"
-    printf '%s╚%s╝%s\n\n   %sВыбор [0-5]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || return 0
+    box "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "${lines[@]}"
+    ask_num "Выбор: " || continue
+    a="$REPLY"
     case "$a" in
-      ""|0) return 0 ;;
-      1) menu_setup "$id"
-         if mm=$(req_missing "$id"); then
-           printf '\n   ⏸ для установки нужно: %s\n' "$mm"
-           local rk; rk=$(sed -n 's/^requires:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" | head -1 | sed 's/#.*//' | tr -d ' "')
-           local qr; qr=$(questions_for "$id" | awk -F'|' -v k="$rk" '$1==k || $3 ~ k {print; exit}')
-           if [[ -n "$qr" ]]; then
-             IFS='|' read -r _k _t _s _p _w _o _src _v <<<"$qr"
-             ask_question "$_k" "${_t:-string}" "$_s" "$_p" "$_w" "$_o" "$_src" ""
-           else
-             printf '   введите значение: '; local vv; IFS= read -r vv
-             [[ -n "$vv" ]] && profile_set "server.$rk" "$vv"
-           fi
-           if ! req_missing "$id" >/dev/null 2>&1; then
-             printf '   ${OK}✓ параметр задан — запускаю установку${R}\n'
-             printf '%s\n' "$id" > "$ST/selected"
-             setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
-           fi
-         fi ;;
+      0) return 0 ;;
+      1) menu_setup "$id" ;;
       2) printf '%s\n' "$id" > "$ST/selected"
          setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
-         echo "   ${OK}установка $id запущена в фоне${R}"; sleep 2 ;;
-      3) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Статус: $(svc_status "$id")"; hr
-         grep -aE "✓|⚠|✗" "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
-         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
-      4) printf 'backup\n' > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
-         grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
-      6) local vo2 alts=() _i2 _vn
-         vo2=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" | head -1 | tr -d '"')
-         for _i2 in "${!REG_IDS[@]}"; do
-           _vn=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/${REG_IDS[$_i2]}.yaml" 2>/dev/null | head -1 | tr -d '"')
-           [[ "$_vn" == "$vo2" ]] && alts+=("${REG_IDS[$_i2]}")
+         printf '   ✓ установка %s запущена в фоне\n' "$id"; sleep 2 ;;
+      3) clear; box "Статус: $(svc_status "$id")" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" 2>/dev/null | tail -8)"; pause ;;
+      4) clear; box "Бэкап" "  1) Сделать сейчас" "  2) Восстановить из последнего" "" "  0) Назад"
+         ask_num "Выбор: " || continue
+         case "$REPLY" in
+           1) printf 'backup\n' > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1; clear; box "Бэкап" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" | tail -4)"; pause ;;
+           2) printf 'restore\n' > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1; clear; box "Восстановление" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" | tail -4)"; pause ;;
+         esac ;;
+      5) rel=$(sed -n '/^relations:/,/^[a-z]/p' "$ROOT/services.d/$id.yaml" 2>/dev/null | grep -oE 'service: [a-z0-9-]+' | awk '{print $2}')
+         local rl=(); if [[ -z "$rel" ]]; then rl+=("  нет связей"); else for r in $rel; do rl+=("  • ${NAME_OF[$r]:-$r} ($(svc_status "$r"))"); done; fi
+         clear; box "Связанные сервисы" "${rl[@]}"; pause ;;
+      6) local cur; cur=$(awk -v k="$id" '$1==k":"{print $2}' /etc/appstack/web.yaml 2>/dev/null | tr -d '"')
+         clear; box "Домен" "  сейчас: ${cur:-не задан}" "" "  введите новый домен (Enter — оставить):"
+         IFS= read -r a
+         if [[ -n "$a" ]]; then
+           python3 - "$id" "$a" <<'PY' 2>/dev/null
+import sys,re,os
+sid,host=sys.argv[1],sys.argv[2]
+f='/etc/appstack/web.yaml'
+lines=open(f).read().splitlines() if os.path.exists(f) else ['web:','  hosts:']
+out=[];done=False
+for l in lines:
+    if re.match(r'\s+'+re.escape(sid)+r':',l): out.append(f'    {sid}: {host}'); done=True
+    else: out.append(l)
+if not done: out.append(f'    {sid}: {host}')
+open(f,'w').write('\n'.join(out)+'\n')
+PY
+           echo "   ✓ домен сохранён: $a"; sleep 1
+         fi ;;
+      7) local alts=() _i2 _vn2; for _i2 in "${!REG_IDS[@]}"; do
+           _vn2=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/${REG_IDS[$_i2]}.yaml" 2>/dev/null | head -1 | tr -d '"')
+           [[ "$_vn2" == "$vo" ]] && alts+=("${REG_IDS[$_i2]}")
          done
-         clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Реализация VPN" "$B"; hr
-         local _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); row "  $_k) ${NAME_OF[$_i2]:-$_i2}"; done
-         printf '%s╚%s╝%s\n\n   %sВыбор: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-         IFS= read -r _vn
-         if [[ "$_vn" =~ ^[0-9]+$ ]] && (( _vn>=1 && _vn<=${#alts[@]} )); then id="${alts[$((_vn-1))]}"; fi
-         continue ;;
-      5) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Связанные сервисы" "$B"; hr
-         rel=$(sed -n '/^relations:/,/^[a-z]/p' "$ROOT/services.d/$id.yaml" 2>/dev/null | grep -oE 'service: [a-z0-9-]+' | awk '{print $2}')
-         if [[ -z "$rel" ]]; then row "  нет связей" "$DIM"; else for r in $rel; do row "  • ${NAME_OF[$r]:-$r} ($(svc_status "$r"))"; done; fi
-         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
+         local vl=() _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); vl+=("  $_k) ${NAME_OF[$_i2]:-$_i2}"); done
+         clear; box "Реализация" "${vl[@]}"; ask_num "Выбор: " || continue
+         (( REPLY>=1 && REPLY<=${#alts[@]} )) && id="${alts[$((REPLY-1))]}" ;;
+      8) clear; box "Удалить ${NAME_OF[$id]:-$id}?" "  Будут удалены контейнеры, конфиг, данные" "" "  Введите YES для подтверждения:"
+         IFS= read -r a
+         [[ "$a" == "YES" ]] && { echo "   удаление — в следующей версии"; sleep 2; } ;;
     esac
   done
 }

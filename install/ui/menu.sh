@@ -623,17 +623,21 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     row "Провайдер AI · шаг 4 из 5" "$B"
     row "Основная модель агента" "$B"; hr
     row "поиск: ${q:-*}   (слова через пробел, * — сброс)" "$DIM"
-    n=0
-    local w ok
+    n=0; local w ok shown=0 tag
     for mid in "${ids[@]}"; do
       ok=1
       for w in $q; do
         [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }
       done
       (( ok )) || continue
-      n=$((n+1)); row "  $(printf '%2d' $n)) $mid"
+      n=$((n+1))
+      (( n > 20 )) && continue          # ограничение вывода
+      tag=""
+      [[ "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]] && tag=" ${C2}[E]${R}"
+      row "  $(printf '%2d' $n)) $mid$tag"
+      shown=$((shown+1))
     done
-    row "найдено: $n из ${#ids[@]}" "$DIM"
+    row "найдено: $n из ${#ids[@]}$( (( n > 20 )) && printf ' · показаны первые 20 — уточните поиск' )" "$DIM"
     [[ $n == 0 ]] && row "  ничего не найдено — * для сброса" "$WARN"
     printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0

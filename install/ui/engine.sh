@@ -451,11 +451,12 @@ EXC
         log "⚠ нет GHOSTDESK_TOKEN — сначала установите GhostDesk"
       else
         oc mcp remove ghostdesk >>"$LOG" 2>&1 || true
+        # --no-probe: работает при запущенном gateway (probe требует offline)
         if oc mcp add ghostdesk --url http://127.0.0.1:3000/mcp --transport streamable-http \
-             --header "Authorization=Bearer $mt" --timeout 60 >>"$LOG" 2>&1; then
-          log "✓ MCP ghostdesk зарегистрирован"
-          oc mcp probe ghostdesk >>"$LOG" 2>&1 && log "✓ probe ghostdesk: инструменты доступны" \
-            || log "⚠ probe ghostdesk не прошёл — см. лог"
+             --header "Authorization=Bearer $mt" --timeout 60 --no-probe >>"$LOG" 2>&1; then
+          oc mcp reload >>"$LOG" 2>&1 || true
+          log "✓ MCP ghostdesk зарегистрирован (streamable-http)"
+          log "  статус: $(oc mcp status 2>/dev/null | grep -i ghostdesk | head -1)"
         else
           log "⚠ MCP ghostdesk не зарегистрирован — см. лог"
         fi

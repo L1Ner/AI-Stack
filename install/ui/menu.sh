@@ -688,96 +688,69 @@ service_summary() {
 }
 
 menu_setup() {
-  local ids id line key type store prompt why opts src validate
+  local ids id line key type store prompt why opts src v
   ids=$(sel_ids)
-  if [[ -z "$ids" ]]; then clear; echo "   ${WARN}сначала выберите сервисы (пункт 1)${R}"; sleep 2; return; fi
+  if [[ -z "$ids" ]]; then clear; echo "   ${WARN}сначала выберите роли (пункт 1)${R}"; sleep 2; return; fi
   local qs=()
   for id in $ids; do
     while IFS= read -r line; do [[ -n "$line" ]] && qs+=("$id|$line"); done < <(questions_for "$id")
   done
   if (( ${#qs[@]} == 0 )); then clear; echo "   у выбранных сервисов нет настроек"; sleep 2; return; fi
-  TOTAL=${#qs[@]}; STEP=0
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Настройка выбранных сервисов" "$B"; hr
-  row "Вопросов: $TOTAL · можно пропускать (Enter) и настроить позже"
-  row "Установка при этом продолжается в фоне"
-  printf '%s╚%s╝%s\n\n   Enter — начать' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  read -r _
-  local i=0 cursvc=""
-  while (( i < ${#qs[@]} )); do
-    line="${qs[$i]}"
-    id="${line%%|*}"; rest="${line#*|}"
-    STEP=$((i+1))
-    IFS='|' read -r key type store prompt why opts src validate <<<"$rest"
-    if [[ -n "$cursvc" && "$id" != "$cursvc" ]]; then service_summary "$cursvc"; fi
-    cursvc="$id"
-    if [[ "$key" == "provider" ]]; then
-      provider_setup && { i=$((i+4)); continue; }
-      i=$((i+1)); continue
-    fi
-    ask_question "$key" "$type" "$store" "$prompt" "$why" "$opts" "$src" ""
-    case $? in
-      1) (( i>0 )) && i=$((i-1)); continue ;;
-      2) break ;;
-    esac
-    i=$((i+1))
-  done
-  [[ -n "$cursvc" ]] && service_summary "$cursvc"
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Настройка завершена" "$OK"; hr
-  row "Ответы сохранены · движок применит их на следующем шаге"
-  printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  read -r _
-}
-
-menu_settings() {
-  local a
+  local a n cursvc v2
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Настройка сервера" "$B"
-    local st1="○" st2="○" st3="○" st4="○" st5="○" st6="○" st7="○"
-    [[ -n "${DOMAIN:-}" ]] && st1="●"
-    [[ -n "${ACME_EMAIL:-}" ]] && st2="●"
-    [[ -n "${PROVIDER_NAME:-}" ]] && st3="●"
-    [[ -n "$(keys_get TIMEWEB_AI_KEY 2>/dev/null)" ]] && st4="●"
-    [[ -n "${MODELS_PRIMARY:-}" ]] && st5="●"
-    [[ -n "${EMBED_MODE:-}" ]] && st6="●"
-    [[ -n "${S3_BUCKET:-}" ]] && st7="●"
-    row "  ${st1}1 домен  ${st2}2 email  ${st3}3 провайдер  ${st4}4 ключ  ${st5}5 модели  ${st6}6 эмбеддинги  ${st7}7 S3" "$DIM"
+    row "Настройка выбранных сервисов" "$B"
+    row "номер — ответить · Enter — назад" "$DIM"
     hr
-    row "  1) Домен          ${DOMAIN:-—}"
-    row "  2) ACME email     ${ACME_EMAIL:-—}"
-    row "  3) Провайдер AI   ${PROVIDER_NAME:-—}"
-    row "  4) API-ключ       $(keys_mask TIMEWEB_AI_KEY 2>/dev/null || echo —)"
-    row "  5) Модели         ${MODELS_PRIMARY:-—}"
-    row "  6) Эмбеддинги     ${EMBED_MODE:-remote}"
-    row "  7) Бэкап S3       ${S3_BUCKET:-—}"
-    hr; row "Enter — назад"
-    printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    job_running && printf '   %sУстановка идёт — изменения применятся после завершения%s\n' "$WARN" "$R"
-    printf '   %s> %s' "$C2" "$R"
+    n=0; cursvc=""
+    for line in "${qs[@]}"; do
+      id="${line%%|*}"; rest="${line#*|}"
+      IFS='|' read -r key type store prompt why opts src v <<<"$rest"
+      if [[ "$id" != "$cursvc" ]]; then
+        row ""; row "  ${NAME_OF[$id]:-$id}" "$C2"; cursvc="$id"
+      fi
+      n=$((n+1))
+      v2=""
+      case "$store" in
+        secrets.*) v2=$(keys_get "${store#secrets.}" 2>/dev/null) ;;
+        profile.*) v2=$(profile_get "${store#profile.}" 2>/dev/null) ;;
+      esac
+      if [[ -n "$v2" ]]; then
+        [[ "$type" == "secret" ]] && v2="••••${v2: -4}"
+        row "    ✓ $(printf '%2d' $n)) $prompt  —  $v2" "$OK"
+      else
+        row "    ○ $(printf '%2d' $n)) $prompt" "$DIM"
+      fi
+    done
+    hr
+    local filled=0
+    for line in "${qs[@]}"; do
+      rest="${line#*|}"
+      IFS='|' read -r key type store prompt why opts src v <<<"$rest"
+      case "$store" in
+        secrets.*) [[ -n "$(keys_get "${store#secrets.}" 2>/dev/null)" ]] && filled=$((filled+1)) ;;
+        profile.*) [[ -n "$(profile_get "${store#profile.}" 2>/dev/null)" ]] && filled=$((filled+1)) ;;
+      esac
+    done
+    row "Заполнено: $filled из ${#qs[@]}"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0
-    case "$a" in
-      "") return 0 ;;
-      1) printf '\n   Домен: '; IFS= read -r DOMAIN ;;
-      2) printf '\n   Email: '; IFS= read -r ACME_EMAIL ;;
-      3) prov_menu ;;
-      4) key_set_checked ;;
-      5) models_menu; apply_models ;;
-      6) embeddings_menu ;;
-      7) printf '\n   S3 bucket: '; IFS= read -r S3_BUCKET
-         printf '   S3 endpoint: '; IFS= read -r S3_ENDPOINT
-         printf '   S3 access key: '; IFS= read -r S3_AK
-         printf '   S3 secret: '; IFS= read -rs S3_SK; echo
-         [[ -n "$S3_AK" ]] && keys_set S3_ACCESS_KEY "$S3_AK" >/dev/null 2>&1
-         [[ -n "$S3_SK" ]] && keys_set S3_SECRET_KEY "$S3_SK" >/dev/null 2>&1
-         [[ -n "$S3_BUCKET" && -n "$S3_ENDPOINT" ]] && keys_set RESTIC_REPOSITORY "s3:${S3_ENDPOINT}/${S3_BUCKET}/openclaw/restic-$(hostname -s)" >/dev/null 2>&1 ;;
-    esac
+    [[ -z "$a" ]] && return 0
+    if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=${#qs[@]} )); then
+      line="${qs[$((a-1))]}"
+      id="${line%%|*}"; rest="${line#*|}"
+      IFS='|' read -r key type store prompt why opts src v <<<"$rest"
+      if [[ "$key" == "provider" ]]; then
+        provider_setup
+      else
+        STEP=$a; TOTAL=${#qs[@]}
+        ask_question "$key" "$type" "$store" "$prompt" "$why" "$opts" "$src" ""
+      fi
+    fi
   done
 }
+
 
 # ─────────────── главное меню ───────────────
 draw_main() {

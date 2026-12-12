@@ -454,7 +454,11 @@ EXC
       if [[ -z "$mt" ]]; then
         log "⚠ нет GHOSTDESK_TOKEN — сначала установите GhostDesk"
       else
-        oc mcp remove ghostdesk >>"$LOG" 2>&1 || true
+        if oc mcp show ghostdesk >/dev/null 2>&1; then
+          log "MCP ghostdesk уже зарегистрирован — пропускаю добавление"
+          oc mcp reload >>"$LOG" 2>&1 || true
+          continue
+        fi
         # --no-probe: работает при запущенном gateway (probe требует offline)
         if oc mcp add ghostdesk --url http://127.0.0.1:3000/mcp --transport streamable-http \
              --header "Authorization=Bearer $mt" --timeout 60 --no-probe >>"$LOG" 2>&1; then

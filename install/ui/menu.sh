@@ -839,11 +839,24 @@ JSON
         row "Смена модели эмбеддингов" "$B"; hr
         row "  было:  $prev"
         row "  стало: $newm"
-        row "  ⓘ векторы могут не совпадать — проверьте через tools/embed-check.sh" "$DIM"
+        row "  ⓘ проверяю совместимость векторов…" "$DIM"
         hr
         printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
         echo
         echo "   память сейчас:"; oc memory status 2>/dev/null | sed 's/^/     /' | head -5
+        echo
+        if [[ -x "$ROOT/tools/embed-check.sh" ]]; then
+          local pid1="${prev%%/*}" pid2="${newm%%/*}" ep1 ep2 k1 k2 m1 m2
+          ep1=$(awk -v p="$pid1" '$0 ~ "- id: "p"$"{f=1} f&&/endpoint:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
+          ep2=$(awk -v p="$pid2" '$0 ~ "- id: "p"$"{f=1} f&&/endpoint:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
+          k1=$(keys_get "LLM_${pid1^^}_KEY" 2>/dev/null); k2=$(keys_get "LLM_${pid2^^}_KEY" 2>/dev/null)
+          m1="${prev#*/}"; m2="${newm#*/}"
+          if [[ -n "$ep1" && -n "$ep2" ]]; then
+            "$ROOT/tools/embed-check.sh" "$ep1" "$k1" "$m1" "$ep2" "$k2" "$m2" --samples 5 2>/dev/null | tail -4 | sed 's/^/     /'
+          else
+            echo "     проверка недоступна: локальный провайдер или нет endpoint"
+          fi
+        fi
         echo
         printf '   пересобрать индекс памяти? (y/n) '; IFS= read -r a
         [[ "$a" == "y" ]] && oc memory index >>"$ST/engine.log" 2>&1 && echo "   ${OK}✓ индекс пересобран${R}"
@@ -968,17 +981,7 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
   profile_set ai.model "${MODELS_PRIMARY:-}"
   keys_set LLM_MODEL "${MODELS_PRIMARY:-}" >/dev/null 2>&1
 
-  # все модели или выбранные
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Провайдер AI · шаг 5 из 5" "$B"; hr
-  row "  1) Только выбранные (рекомендуется)"
-  row "  2) Все модели провайдера"
-  row "ⓘ Модель можно поменять позже: appstack model set <имя>" "$DIM"
-  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-  IFS= read -r a || a=1
-  MODEL_ADD_ALL=0; [[ "$a" == "2" ]] && MODEL_ADD_ALL=1
-  printf '\n   %s✓ сохранено: %s%s\n' "$OK" "${MODELS_PRIMARY:-—}" "$R"
+  printf '\n   %s✓ сохранено: %s · каталог выгружается целиком%s\n' "$OK" "${MODELS_PRIMARY:-—}" "$R"
   sleep 1
   return 0
 }
@@ -1018,12 +1021,14 @@ menu_setup() {
     while IFS= read -r line; do [[ -n "$line" ]] && qs+=("$id|$line"); done < <(questions_for "$id")
   done
   if (( ${#qs[@]} == 0 )); then clear; echo "   у выбранных сервисов нет настроек"; sleep 2; return; fi
-  local a n cursvc v2
+  local a n cursvc v2 mswarn=""
+  mswarn=$(oc models status 2>/dev/null | grep -icE 'error|unauthorized|invalid' || true)
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "Настройка выбранных сервисов" "$B"
     row "номер — ответить · Enter — назад" "$DIM"
+    [[ "${mswarn:-0}" != "0" ]] && row "⚠ models status: есть проблемы с авторизацией" "$WARN"
     hr
     n=0; cursvc=""
     for line in "${qs[@]}"; do
@@ -1105,9 +1110,8 @@ draw_main() {
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
   row "  3) Запустить установку"
-  row "  4) Проверка"
-  row "  5) Лог"
-  row "  6) Выход"
+  row "  4) Лог"
+  row "  5) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
     printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
@@ -1145,7 +1149,7 @@ while :; do
              echo "   ${OK}Установка запущена в фоне${R}"; sleep 1
            fi
          fi ;;
-      4) mkdir -p "$ST"; printf 'verify\n' > "$ST/selected"
+      v) mkdir -p "$ST"; printf 'verify\n' > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
          clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Проверка сервера" "$B"; hr
@@ -1153,14 +1157,14 @@ while :; do
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
       4|e|E) : ;;
-      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      4) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr
          grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      6|q|Q) clear; exit 0 ;;
+      5|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
            echo "   язык: $APPSTACK_LANG"; sleep 1 ;;
       "") : ;;

@@ -169,7 +169,7 @@ menu_roles() {
     if [[ "$a" =~ ^[0-9]+$ ]]; then
       n=0
       for f in $(role_files); do
-        r=$(role_field "$f" id); multi=$(role_is_multi "$f")
+        r=$(role_field "$f" id); if role_is_multi "$f"; then multi=true; else multi=false; fi
         while IFS='|' read -r opt name; do
           n=$((n+1))
           if (( a == n )); then
@@ -1017,6 +1017,11 @@ menu_setup() {
   ids=$(sel_ids)
   if [[ -z "$ids" ]]; then clear; echo "   ${WARN}сначала выберите роли (пункт 1)${R}"; sleep 2; return; fi
   local qs=()
+  # базовые сервисы тоже имеют вопросы (домен, email у Caddy)
+  local i
+  for i in "${!REG_IDS[@]}"; do
+    [[ "${REG_KIND[$i]}" == "base" ]] && ids="$ids ${REG_IDS[$i]}"
+  done
   for id in $ids; do
     while IFS= read -r line; do [[ -n "$line" ]] && qs+=("$id|$line"); done < <(questions_for "$id")
   done

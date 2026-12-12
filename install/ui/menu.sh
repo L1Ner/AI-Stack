@@ -1242,6 +1242,60 @@ diag_time() {
   fi
 }
 
+menu_service() {
+  local a
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Обслуживание" "$B"; hr
+    row "  1) Обновить систему"
+    row "  2) Обновить OpenClaw"
+    row "  3) Автообновление: $( [[ -f /etc/cron.d/appstack-auto ] && echo "вкл" || echo "выкл" )"
+    hr
+    row "  4) Бэкап сейчас"
+    row "  5) Восстановить из бэкапа"
+    row "  6) Версии компонентов"
+    hr
+    row "  7) Перезагрузить сервер"
+    row "  0) Назад"
+    printf '%s╚%s╝%s\n\n   %sВыбор [0-7]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    case "$a" in
+      ""|0) return 0 ;;
+      1) clear; echo "   обновляю систему…"; printf "upgrade\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
+         echo "   ${OK}готово${R}"; read -r _ ;;
+      2) clear; echo "   обновляю OpenClaw…"
+         oc update 2>&1 | tail -6; read -r _ ;;
+      3) if [[ -f /etc/cron.d/appstack-auto ]]; then
+           rm -f /etc/cron.d/appstack-auto; echo "   ${WARN}автообновление выключено${R}"
+         else
+           printf '0 4 * * * root cd /root/ui && bash engine.sh >> /var/log/appstack-auto.log 2>&1\n' > /etc/cron.d/appstack-auto
+           chmod 644 /etc/cron.d/appstack-auto; echo "   ${OK}автообновление включено (04:00 по времени сервера)${R}"
+         fi; sleep 2 ;;
+      4) clear; echo "   запускаю бэкап…"; printf "backup\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
+         grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
+      5) clear; printf '   восстановить последний бэкап? (y/n) '; IFS= read -r a
+         if [[ "$a" == "y" ]]; then printf "restore\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
+           grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; fi; read -r _ ;;
+      6) clear
+         printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Версии компонентов" "$B"; hr
+         row "  ОС:       $(. /etc/os-release; echo "$PRETTY_NAME")"
+         row "  ядро:     $(uname -r)"
+         row "  OpenClaw: $(oc --version 2>/dev/null | awk '{print $2}')"
+         row "  Node:     $(node -v 2>/dev/null || echo —)"
+         row "  Caddy:    $(caddy version 2>/dev/null | awk '{print $1}' || echo —)"
+         row "  Docker:   $(docker --version 2>/dev/null | awk '{print $3}' | tr -d , || echo —)"
+         row "  Ollama:   $(ollama --version 2>/dev/null | awk '{print $NF}' || echo —)"
+         row "  restic:   $(restic version 2>/dev/null | awk '{print $2}' || echo —)"
+         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
+      7) printf '   перезагрузить сервер? (y/n) '; IFS= read -r a
+         [[ "$a" == "y" ]] && { echo "   перезагрузка…"; systemctl reboot; } ;;
+    esac
+  done
+}
+
+
 draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
@@ -1273,8 +1327,9 @@ draw_main() {
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
   row "  3) Запустить установку"
   row "  4) Проверка и диагностика"
-  row "  5) Лог"
-  row "  6) Выход"
+  row "  5) Обслуживание"
+  row "  6) Лог"
+  row "  0) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
     printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
@@ -1337,7 +1392,10 @@ while :; do
          grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      6|q|Q) clear; exit 0 ;;
+      5) menu_service ;;
+      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+         tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
+      0|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
            echo "   язык: $APPSTACK_LANG"; sleep 1 ;;
       "") : ;;

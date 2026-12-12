@@ -12,35 +12,11 @@ install: "oc config set --batch-file + oc models set"
 questions:
   - key: providers
     prompt: "Провайдеры и ключи"
-    why: "Сначала подключите провайдера: endpoint и ключ. Потом выберем модели"
+    why: "Подключите провайдера: endpoint и ключ. После этого скачается каталог моделей"
     type: action
     store: none
-  - key: provider
-    prompt: "Провайдер AI"
-    why: "От него зависят модели и цена"
-    type: choice
-    source: providers.d
-    store: profile.ai.provider_id
   - key: models_slots
     prompt: "Модели по назначениям"
-    why: "Основная, резервная, вспомогательная, картинки, голос, PDF — из подключённых провайдеров"
+    why: "Основная, резервные, вспомогательная, решения, картинки, голос, PDF — из всех провайдеров с ключами"
     type: action
     store: none
-  - key: api_key
-    prompt: "API-ключ"
-    why: "Ключ — пропуск к модели. Хранится только на вашем сервере"
-    type: secret
-    store: secrets.TIMEWEB_AI_KEY
-    validate: "http_models"
-  - key: model
-    prompt: "Модель"
-    why: "Можно взять рекомендованную или выбрать вручную"
-    type: choice
-    source: "provider.models"
-    store: profile.ai.models
-  - key: embeddings
-    prompt: "Эмбеддинги"
-    why: "Нужны для памяти: агент будет помнить прошлые разговоры"
-    type: choice
-    options: [remote, hybrid, local]
-    store: profile.ai.memory

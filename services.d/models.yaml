@@ -21,6 +21,11 @@ questions:
     type: choice
     source: providers.d
     store: profile.ai.provider_id
+  - key: models_slots
+    prompt: "Модели по назначениям"
+    why: "Основная, резервная, вспомогательная, картинки, голос, PDF — из подключённых провайдеров"
+    type: action
+    store: none
   - key: api_key
     prompt: "API-ключ"
     why: "Ключ — пропуск к модели. Хранится только на вашем сервере"

@@ -8,3 +8,9 @@ order: 45
 minutes: 6
 check: "systemctl is-active wpp-panel >/dev/null 2>&1 || systemctl is-active web-panel-proxy >/dev/null 2>&1"
 install: "WPP installer (5 служб, AmneziaWG)"
+questions:
+  - key: vpn_domain
+    prompt: "Домен для VPN"
+    why: "Отдельное имя для VPN-панели. Должно указывать на тот же IP, что и основной домен"
+    store: profile.server.vpn_domain
+    validate: "domain"

@@ -674,6 +674,95 @@ menu_providers() {
   done
 }
 
+
+SLOTS="model fallbacks utilityModel decisionModel imageModel voiceModel pdfModel"
+slot_title() { case "$1" in
+  model) echo "Основная модель (обязательно)";;
+  fallbacks) echo "Резервные модели";;
+  utilityModel) echo "Вспомогательная (дешёвая)";;
+  decisionModel) echo "Модель принятия решений";;
+  imageModel) echo "Картинки (понимание)";;
+  voiceModel) echo "Голос (распознавание/синтез)";;
+  pdfModel) echo "PDF-документы";;
+esac; }
+
+all_models() {
+  local f
+  for f in /etc/appstack/model-catalogs/*.json; do
+    [[ -r "$f" ]] || continue
+    python3 - "$f" <<'PY' 2>/dev/null
+import json,sys,os
+d=json.load(open(sys.argv[1])); pid=os.path.basename(sys.argv[1]).split('.')[0]
+rows=d.get('data', d if isinstance(d,list) else [])
+for m in rows:
+    i=m.get('id') or m.get('name')
+    if i: print(f"{pid}/{i}")
+PY
+  done | sort -u
+}
+
+menu_slots() {
+  local a slot ids=() q="" n mid w ok cur
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Модели по назначениям" "$B"
+    row "номер — назначить · Enter — назад" "$DIM"
+    hr
+    n=0
+    for slot in $SLOTS; do
+      n=$((n+1)); cur=$(profile_get "ai.$slot" 2>/dev/null)
+      if [[ -n "$cur" ]]; then row "  ✓ $(printf '%2d' $n)) $(slot_title "$slot")  —  $cur" "$OK"
+      else row "  ○ $(printf '%2d' $n)) $(slot_title "$slot")" "$DIM"; fi
+    done
+    hr; row "c) обновить каталог провайдеров" "$DIM"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    [[ -z "$a" ]] && return 0
+    if [[ "$a" == "c" ]]; then
+      echo "   обновление каталога — позже"; sleep 1; continue
+    fi
+    [[ "$a" =~ ^[0-9]+$ ]] || continue
+    slot=$(echo $SLOTS | cut -d' ' -f"$a")
+    [[ -n "$slot" ]] || continue
+    mapfile -t ids < <(all_models)
+    if (( ${#ids[@]} == 0 )); then
+      echo "   ${WARN}каталогов нет — сначала подключите провайдера и скачайте каталог${R}"; sleep 2; continue
+    fi
+    q=""
+    while :; do
+      clear
+      printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+      row "$(slot_title "$slot")" "$B"
+      row "поиск: ${q:-*} · 0) ввести вручную · 9) не задавать" "$DIM"; hr
+      n=0
+      for mid in "${ids[@]}"; do
+        ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+        (( ok )) || continue
+        n=$((n+1)); (( n > 15 )) && continue
+        row "  $(printf '%2d' $n)) $mid"
+      done
+      row "найдено: $n из ${#ids[@]}" "$DIM"
+      printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      IFS= read -r a || break
+      [[ -z "$a" ]] && break
+      [[ "$a" == "*" ]] && { q=""; continue; }
+      if [[ "$a" == "9" ]]; then profile_set "ai.$slot" ""; break; fi
+      if [[ "$a" == "0" ]]; then printf '   модель: '; IFS= read -r mid
+        [[ -n "$mid" ]] && profile_set "ai.$slot" "$mid"; break; fi
+      if [[ "$a" =~ ^[0-9]+$ ]]; then
+        n=0
+        for mid in "${ids[@]}"; do
+          ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+          (( ok )) || continue; n=$((n+1)); (( n==a )) && { profile_set "ai.$slot" "$mid"; break; }
+        done
+        break
+      fi
+      q="$a"
+    done
+  done
+}
+
 provider_setup() {
   local ep key code ids=() mid a q="" n i mname
   local purpose="${1:-chat}"
@@ -883,6 +972,8 @@ menu_setup() {
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
       if [[ "$key" == "providers" ]]; then
         menu_providers
+      elif [[ "$key" == "models_slots" ]]; then
+        menu_slots
       elif [[ "$key" == "provider" ]]; then
         provider_setup
       else

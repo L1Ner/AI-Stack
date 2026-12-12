@@ -497,34 +497,25 @@ PY
 ask_question() {
   local key="$1" type="$2" store="$3" prompt="$4" why="$5" opts="$6" src="$7" val="$8"
   local a
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Шаг $STEP из $TOTAL" "$DIM"
-  row "$prompt" "$B"; hr
-  [[ -n "$why" ]] && row "ⓘ $why" "$DIM"
+  printf '\n   %s%s%s\n' "$B" "$prompt" "$R"
+  [[ -n "$why" ]] && printf '   %sⓘ %s%s\n' "$DIM" "$why" "$R"
   local cur=""
   case "$store" in
     secrets.*) cur=$(keys_get "${store#secrets.}" 2>/dev/null) ;;
     profile.*) cur=$(profile_get "${store#profile.}" 2>/dev/null) ;;
   esac
-  [[ -n "$cur" ]] && row "сейчас: $cur" "$OK"
+  [[ -n "$cur" ]] && printf '   %sсейчас: %s%s\n' "$OK" "$cur" "$R"
   hr
   case "$type" in
     choice)
-      if [[ "$src" == "providers.d" ]]; then
-        local i=0 f
-        for f in "$ROOT/providers.d"/*.json; do i=$((i+1)); row "  $i) $(prov_field "$f" name)"; done
-      elif [[ -n "$opts" ]]; then
-        row "  варианты: $opts"
-      fi
-      row "Enter — пропустить · b — назад · q — выйти"
-      printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      [[ -n "$opts" ]] && printf '   %sварианты: %s%s\n' "$DIM" "$opts" "$R"
+      printf '   %sEnter — пропустить · b — назад · q — выйти%s\n   %s> %s' "$DIM" "$R" "$C2" "$R"
       IFS= read -r a || a="" ;;
     secret)
-      printf '%s╚%s╝%s\n\n   %sb — назад · q — выйти%s\n   %sввод скрыт> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$DIM" "$R" "$C2" "$R"
+      printf '   %sb — назад · q — выйти%s\n   %sввод скрыт> %s' "$DIM" "$R" "$C2" "$R"
       IFS= read -rs a; echo ;;
     *)
-      printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      printf '   %s> %s' "$C2" "$R"
       IFS= read -r a || a="" ;;
   esac
   [[ "$a" == "b" || "$a" == "B" ]] && return 1
@@ -675,7 +666,8 @@ menu_providers() {
 }
 
 
-SLOTS="model fallbacks utilityModel decisionModel imageModel imageGenModel voiceModel pdfModel embedModel"
+SLOTS="model imageModel voiceModel embedModel fallbacks utilityModel decisionModel imageGenModel pdfModel"
+SLOT_MAIN_COUNT=4
 slot_title() { case "$1" in
   model) echo "Основная модель (обязательно)";;
   fallbacks) echo "Резервные модели (fallbacks)";;
@@ -744,7 +736,9 @@ menu_slots() {
     hr
     n=0
     for slot in $SLOTS; do
-      n=$((n+1)); cur=$(profile_get "ai.$slot" 2>/dev/null)
+      n=$((n+1))
+      (( n == SLOT_MAIN_COUNT + 1 )) && { row ""; row "  Дополнительно (необязательно)" "$DIM"; }
+      cur=$(profile_get "ai.$slot" 2>/dev/null)
       if [[ -n "$cur" ]]; then row "  ✓ $(printf '%2d' $n)) $(slot_title "$slot")  —  $cur" "$OK"
       else row "  ○ $(printf '%2d' $n)) $(slot_title "$slot")" "$DIM"; fi
     done
@@ -758,12 +752,13 @@ menu_slots() {
       row "Что значит каждый слот" "$B"; hr
       row "Основная      — с ней агент отвечает в чате. Обязательна." 
       row "Резервные     — включаются, если основная недоступна."
-      row "Вспомогательная — дешёвая для служебного: заголовки, сжатие."
-      row "Решения       — для выбора/оценки вариантов, если включено."
+      row "Вспомогательная — дешёвая для служебного. НЕ обязательна."
+      row "Решения       — почти никогда не нужна. НЕ обязательна."
       row "Распознавание картинок — читает изображения, которые вы прислали."
       row "Генерация картинок     — создаёт изображения по описанию."
       row "Голос (STT)   — превращает речь в текст."
-      row "PDF           — разбирает PDF. Пусто = как распознавание картинок."
+      row "PDF           — разбирает PDF. Если не задана — используется"
+      row "                модель распознавания картинок."
       row "Эмбеддинги    — память: поиск по прошлым разговорам. Смена → переиндексация."
       printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
       read -r _; continue

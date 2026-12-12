@@ -1474,7 +1474,10 @@ menu_card() {
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "$B"; hr
+    local vn; vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+    row "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "$B"
+    [[ -n "$vn" ]] && row "реализация: $vn" "$DIM"
+    hr
     row "  1) Настройки            ($qs вопросов)"
     row "  2) Установить / Обновить"
     row "  3) Статус и логи"

@@ -607,7 +607,15 @@ provider_setup() {
     mapfile -t ids < <(python3 -c "
 import json;d=json.load(open('/tmp/oc-models.json'));rows=d.get('data',d if isinstance(d,list) else [])
 print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
-    printf '   %s✓ ключ верный, моделей: %s%s\n' "$OK" "${#ids[@]}" "$R"
+    if (( ${#ids[@]} == 0 )); then
+      printf '   %s⚠ провайдер вернул пустой список моделей%s\n' "$WARN" "$R"
+      printf '   введите имя модели вручную: '
+      IFS= read -r mname
+      [[ -z "$mname" ]] && return 0
+      ids=("$mname")
+    else
+      printf '   %s✓ ключ верный, моделей: %s%s\n' "$OK" "${#ids[@]}" "$R"
+    fi
   else
     printf '   %s⚠ список моделей не получен (HTTP %s)%s\n' "$WARN" "$code" "$R"
     printf '   введите имя модели вручную: '
@@ -633,7 +641,11 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
       n=$((n+1))
       (( n > 20 )) && continue          # ограничение вывода
       tag=""
-      [[ "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]] && tag=" ${C2}[E]${R}"
+      if [[ "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]]; then
+        tag=" ${C2}[E]${R}"
+      elif [[ "${mid,,}" =~ (vl|vision|4o|gemini|claude|llava|pixtral) ]]; then
+        tag=" ${WARN}[V]${R}"
+      fi
       row "  $(printf '%2d' $n)) $mid$tag"
       shown=$((shown+1))
     done

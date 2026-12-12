@@ -836,6 +836,24 @@ JSON
           && echo "   ${OK}✓ Ollama включена как локальный резерв${R}" \
           || echo "   ${WARN}⚠ не удалось добавить провайдера Ollama${R}"
       fi
+      local prev; prev=$(profile_get ai.embed_prev 2>/dev/null)
+      local newm; newm=$(profile_get ai.embedModel 2>/dev/null)
+      if [[ -n "$prev" && "$prev" != "$newm" ]]; then
+        clear
+        printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+        row "Смена модели эмбеддингов" "$B"; hr
+        row "  было:  $prev"
+        row "  стало: $newm"
+        row "  ⓘ векторы могут не совпадать — проверьте через tools/embed-check.sh" "$DIM"
+        hr
+        printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+        echo
+        echo "   память сейчас:"; oc memory status 2>/dev/null | sed 's/^/     /' | head -5
+        echo
+        printf '   пересобрать индекс памяти? (y/n) '; IFS= read -r a
+        [[ "$a" == "y" ]] && oc memory index >>"$ST/engine.log" 2>&1 && echo "   ${OK}✓ индекс пересобран${R}"
+      fi
+      [[ -n "$newm" ]] && profile_set ai.embed_prev "$newm"
       printf '   пересобрать индекс памяти? (y/n) '; IFS= read -r a
       if [[ "$a" == "y" ]]; then oc memory index >>"$ST/engine.log" 2>&1 && echo "   ${OK}✓ индекс пересобран${R}"; fi
     fi

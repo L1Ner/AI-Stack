@@ -7,7 +7,12 @@ deps: [packages]
 order: 60
 minutes: 4
 check: "systemctl is-active ollama >/dev/null 2>&1 && curl -sf http://127.0.0.1:11434/api/tags >/dev/null"
-install: "curl -fsSL https://ollama.com/install.sh | sh; systemctl enable --now ollama"
+install: |
+  curl -fsSL https://ollama.com/install.sh | sh
+  systemctl enable --now ollama
+  # модель берём ту же, что выбрана у облачного провайдера
+  MODEL=$(grep -A1 'embed_local' /etc/appstack/profile.yaml | tail -1 | awk '{print $2}')
+  [ -n "$MODEL" ] && ollama pull "$MODEL" || ollama pull nomic-embed-text
 questions:
   - key: ollama_embed
     prompt: "Локальная модель эмбеддингов"

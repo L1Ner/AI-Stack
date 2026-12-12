@@ -132,7 +132,12 @@ expand_roles() {
       opt="${key#*:}"
       local inc; inc=$(awk -v o="$opt" '
         /^  - id:/{cur=$3} cur==o && /^    includes:/{sub(/^    includes: */,"");gsub(/[\[\]]/,"");print}' "$f")
-      for id in ${inc//,/ }; do CHOSEN[$id]=1; done
+      for id in ${inc//,/ }; do
+        if [[ "$id" == "wpp" && -z "$(profile_get server.vpn_domain 2>/dev/null)" ]]; then
+          echo "   ${WARN}⚠ Web Panel Proxy без домена VPN не установится — задайте его в настройках${R}"; sleep 2
+        fi
+        CHOSEN[$id]=1
+      done
     done
   done
 }
@@ -142,7 +147,12 @@ menu_roles() {
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Назначение сервера" "$B"; hr
+    row "Назначение сервера" "$B"
+    if job_running; then
+      row "⏳ идёт установка: $(tr ' ' ',' < "$ST/selected" 2>/dev/null | cut -c1-44)" "$WARN"
+      row "   c — отменить (только если ещё не начались задачи)" "$DIM"
+    fi
+    hr
     n=0
     for f in $(role_files); do
       r=$(role_field "$f" id); if role_is_multi "$f"; then multi=true; else multi=false; fi
@@ -154,7 +164,9 @@ menu_roles() {
       while IFS='|' read -r opt name; do
         n=$((n+1))
         if [[ "$multi" == true ]]; then
-          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    [x] $(printf '%2d' $n)) $name" "$OK"
+          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then
+            local mk=""; job_running && mk=" ⏳"
+            row "    [x] $(printf '%2d' $n)) $name$mk" "$OK"
           else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
         else
           if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    (•) $(printf '%2d' $n)) $name" "$OK"
@@ -166,6 +178,21 @@ menu_roles() {
     printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || break
     [[ -z "$a" ]] && break
+    if [[ "$a" == "c" || "$a" == "C" ]]; then
+      if job_running; then
+        local pr; pr=$(cat "$ST/progress" 2>/dev/null || echo "0/0")
+        if [[ "${pr%%/*}" == "0" ]]; then
+          pkill -f "engine.sh" 2>/dev/null && echo "   ${WARN}установка отменена${R}" || echo "   ${NO}не удалось отменить${R}"
+          printf 'отменено
+' > "$ST/status"
+        else
+          echo "   ${NO}нельзя отменить: уже выполнено ${pr%%/*} задач${R}"
+        fi
+      else
+        echo "   установка не запущена"
+      fi
+      sleep 2; continue
+    fi
     if [[ "$a" =~ ^[0-9]+$ ]]; then
       n=0
       for f in $(role_files); do

@@ -1250,7 +1250,8 @@ menu_service() {
     row "Обслуживание" "$B"; hr
     row "  1) Обновить систему"
     row "  2) Обновить OpenClaw"
-    row "  3) Автообновление: $( [[ -f /etc/cron.d/appstack-auto ] && echo "вкл" || echo "выкл" )"
+    local ast; [[ -f /etc/cron.d/appstack-auto ]] && ast="вкл" || ast="выкл"
+    row "  3) Автообновление: $ast"
     hr
     row "  4) Бэкап сейчас"
     row "  5) Восстановить из бэкапа"

@@ -1391,49 +1391,34 @@ menu_queue() {
 
 
 menu_open() {
-  local f=/etc/appstack/web.yaml svc host a
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Открыть" "$B"; hr
+  local f=/etc/appstack/web.yaml svc host lines=()
   if [[ -r "$f" ]]; then
     while IFS=':' read -r svc host; do
-      svc=$(echo "$svc" | tr -d ' ')
-      host=$(echo "$host" | tr -d ' "')
+      svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
       [[ -z "$svc" || "$svc" == "hosts" || "$svc" == "web" ]] && continue
-      if [[ -z "$host" ]]; then
-        row "  $(printf '%-12s' "$svc") только localhost" "$DIM"
-      else
-        row "  $(printf '%-12s' "$svc") https://$host" "$OK"
-      fi
+      if [[ -z "$host" ]]; then lines+=("  $(printf '%-12s' "$svc") только localhost")
+      else lines+=("  $(printf '%-12s' "$svc") https://$host"); fi
     done < "$f"
   else
-    row "  web.yaml не найден — домены не настроены" "$WARN"
+    lines+=("  web.yaml не найден — домены не настроены")
   fi
-  hr
-  row "  GhostDesk MCP   http://127.0.0.1:3000/mcp" "$DIM"
-  row "  Ollama          http://127.0.0.1:11434" "$DIM"
-  printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  read -r _
+  lines+=("" "  GhostDesk MCP   http://127.0.0.1:3000/mcp" "  Ollama          http://127.0.0.1:11434")
+  clear
+  box "Открыть" "${lines[@]}"
+  pause
 }
 
 
 menu_baza() {
-  local a
-  while :; do
-    clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "База (инфраструктура)" "$B"; hr
-    row "  Базовые пакеты   $([ -f /var/lib/dpkg/status ] && echo "✓ $(dpkg -l | grep -c '^ii') пакетов" || echo '✗ нет')"
-    row "  SSH              $(systemctl is-active ssh 2>/dev/null) · пароль $([ -s /etc/ssh/sshd_config ] && grep -qi '^PasswordAuthentication no' /etc/ssh/sshd_config && echo выключен || echo включён)"
-    row "  Firewall         ufw $(ufw status 2>/dev/null | head -1 | awk '{print $2}') · fail2ban $(systemctl is-active fail2ban 2>/dev/null)"
-    row "  Caddy            $(caddy version 2>/dev/null | awk '{print $1}' || echo —) · $(systemctl is-active caddy 2>/dev/null)"
-    row "  Docker           $(docker --version 2>/dev/null | awk '{print $3}' | tr -d , || echo —) · compose $(docker compose version 2>/dev/null | awk '{print $4}' || echo —)"
-    hr
-    row "  Enter — проверить заново · 0) Назад" "$DIM"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || return 0
-    [[ "$a" == "0" ]] && return 0
-  done
+  clear
+  box "База (инфраструктура)" \
+    "  Базовые пакеты   ✓ $(dpkg -l 2>/dev/null | grep -c '^ii') пакетов" \
+    "  SSH              $(systemctl is-active ssh 2>/dev/null) · пароль $([ -s /etc/ssh/sshd_config ] && grep -qi '^PasswordAuthentication no' /etc/ssh/sshd_config && echo выключен || echo включён)" \
+    "  Firewall         ufw $(ufw status 2>/dev/null | head -1 | awk '{print $2}') · fail2ban $(systemctl is-active fail2ban 2>/dev/null)" \
+    "  Caddy            $(caddy version 2>/dev/null | awk '{print $1}' || echo —) · $(systemctl is-active caddy 2>/dev/null)" \
+    "  Docker           $(docker --version 2>/dev/null | awk '{print $3}' | tr -d , || echo —) · compose $(docker compose version 2>/dev/null | awk '{print $4}' || echo —)" \
+    "" "  Enter — проверить заново · 0) Назад"
+  read -r _ || true
 }
 
 
@@ -1451,37 +1436,30 @@ svc_status() {
 }
 
 menu_services_list() {
-  local a i n=0 id vn grp curg=""
-  local ids=()
+  local a i n id grp curg="" vn
+  local ids=() lines=()
   for i in "${!REG_IDS[@]}"; do
     [[ "${REG_KIND[$i]}" == "service" ]] || continue
     [[ "${REG_IDS[$i]}" == "tgproxy" ]] && continue
     ids+=("${REG_IDS[$i]}")
   done
   while :; do
-    clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Сервисы" "$B"; hr
-    n=0
+    lines=(); n=0; curg=""
     for id in "${ids[@]}"; do
       grp=$(sed -n 's/^group:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
-      case "$grp" in
-        vpn) grp="VPN" ;;
-        ai)  grp="AI-АГЕНТЫ" ;;
-        *)   grp="ДОПОЛНИТЕЛЬНЫЕ" ;;
-      esac
-      if [[ "$grp" != "$curg" ]]; then row ""; row "  $grp" "$C2"; curg="$grp"; fi
+      case "$grp" in vpn) grp="VPN";; ai) grp="AI-АГЕНТЫ";; *) grp="ДОПОЛНИТЕЛЬНЫЕ";; esac
+      if [[ "$grp" != "$curg" ]]; then lines+=(""); lines+=("  $grp"); curg="$grp"; fi
       n=$((n+1))
-      printf '  %2d) %-22s %s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")"
+      lines+=("  $(printf '%2d' $n)) $(printf '%-22s' "${NAME_OF[$id]:-$id}") $(svc_status "$id")")
     done
-    hr
-    row "  база: caddy $(systemctl is-active caddy 2>/dev/null) · docker $(systemctl is-active docker 2>/dev/null) · ssh $(systemctl is-active ssh 2>/dev/null)" "$DIM"
-    row "  b) состояние базы · 0) Назад" "$DIM"
-    printf '%s╚%s╝%s\n\n   %sВыбор [0-%d]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$n" "$R"
-    IFS= read -r a || return 0
-    [[ -z "$a" || "$a" == "0" ]] && return 0
-    [[ "$a" == "b" || "$a" == "B" ]] && { menu_baza; continue; }
-    if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then menu_card "${ids[$((a-1))]}"; fi
+    lines+=("" "  база: caddy $(systemctl is-active caddy 2>/dev/null) · docker $(systemctl is-active docker 2>/dev/null) · ssh $(systemctl is-active ssh 2>/dev/null)" "  b) состояние базы · 0) Назад")
+    clear
+    box "Сервисы" "${lines[@]}"
+    ask_num "Выбор [0-$n]: " || continue
+    a="$REPLY"
+    [[ "$a" == "0" ]] && return 0
+    [[ "$a" == "b" ]] && { menu_baza; continue; }
+    (( a>=1 && a<=n )) && menu_card "${ids[$((a-1))]}"
   done
 }
 

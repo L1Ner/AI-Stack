@@ -425,6 +425,29 @@ EXC
         log "⚠ БД в снимке не найдена"
       fi
       log "проверьте $dst и только потом подменяйте рабочие каталоги" ;;
+    ollama)
+      if ! command -v ollama >/dev/null 2>&1; then
+        curl -fsSL https://ollama.com/install.sh | sh >>"$LOG" 2>&1
+      fi
+      systemctl enable --now ollama >>"$LOG" 2>&1
+      local om
+      om=$(awk -F': *' '/embed_local/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+      om=${om:-nomic-embed-text}
+      ollama pull "$om" >>"$LOG" 2>&1 && log "✓ Ollama + модель $om" ;;
+    ghostdesk)
+      if command -v ghostdesk >/dev/null 2>&1; then
+        log "GhostDesk уже установлен"
+      else
+        log "⚠ установщик GhostDesk не определён — нужна спецификация (пропущено)"
+      fi ;;
+    n8n)
+      docker volume create n8n_data >>"$LOG" 2>&1
+      docker rm -f n8n >>"$LOG" 2>&1 || true
+      if docker run -d --name n8n --restart unless-stopped -p 127.0.0.1:5678:5678 -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n >>"$LOG" 2>&1; then
+        log "✓ N8N запущен на 127.0.0.1:5678"
+      else
+        log "⚠ N8N не запустился — причина в логе"
+      fi ;;
     verify)
       # согласованность версий и состояния
       local cli gw act

@@ -563,6 +563,25 @@ run_task() {
   log "✓ $desc — готово"
 }
 
+
+svc_dir() {
+  local d
+  for d in "$HERE/services.d" "$HERE/../services.d" /root/ui/services.d /etc/appstack/services.d; do
+    [[ -d "$d" ]] && { printf '%s' "$d"; return 0; }
+  done
+}
+
+# проверка обязательных настроек сервиса (requires: profile.path)
+req_ok() {
+  local id="$1" dir req key val
+  dir=$(svc_dir); [[ -r "$dir/$id.yaml" ]] || return 0
+  req=$(sed -n 's/^requires:[[:space:]]*//p' "$dir/$id.yaml" | head -1 | tr -d '"')
+  [[ -z "$req" ]] && return 0
+  key="${req##*.}"
+  val=$(awk -F': *' -v k="$key" '$1 ~ "^"k"$" {print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+  [[ -n "$val" ]]
+}
+
 wait_deps() {
   local deps="$1" d
   local -a arr=()
@@ -585,6 +604,9 @@ main() {
     IFS='|' read -r name deps crit desc <<<"$entry"
     if ! want "$name"; then
       echo "$name" >> "$SKIP"; log "– $desc — не выбрано"; continue
+    fi
+    if ! req_ok "$name"; then
+      echo "$name" >> "$SKIP"; log "⏸ $desc — ждёт настройки (обязательный параметр не задан)"; continue
     fi
     ( if ! wait_deps "$deps"; then
         echo "$name" >> "$SKIP"; log "– $desc — пропущено (зависимость не выполнена)"; exit 0

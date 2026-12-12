@@ -574,6 +574,106 @@ EMB_RE='(embed|bge|e5|gte|nomic|mxbai|jina)'
 GEN_RE='(dall-e|dalle|flux|sdxl|stable-diffusion|midjourney|imagen|clip)'
 VIS_RE='(vl|vision|4o|gemini|claude|llava|pixtral|qwen-vl)'
 
+
+# ── провайдеры ──────────────────────────────────────────────────────
+PROVYAML=/etc/appstack/providers.yaml
+prov_list() { [[ -r "$PROVYAML" ]] || return 0; awk '/^  - id:/{id=$3} /^    endpoint:/{e=$2} /^    key:/{k=$2} id!=""{print id"|"e"|"k}' "$PROVYAML"; }
+prov_add() { local id="$1" ep="$2" key="$3"; mkdir -p /etc/appstack; touch "$PROVYAML"
+  if grep -q "^  - id: $id$" "$PROVYAML"; then
+    python3 - "$PROVYAML" "$id" "$ep" <<'PY'
+import sys,re
+f,i,e=sys.argv[1],sys.argv[2],sys.argv[3]
+s=open(f).read()
+s=re.sub(r'(  - id: '+re.escape(i)+r'\n    endpoint: ).*', r'\g<1>'+e, s)
+open(f,'w').write(s)
+PY
+  else
+    [[ -s "$PROVYAML" ]] || echo "providers:" > "$PROVYAML"
+    printf '  - id: %s\n    endpoint: %s\n    key: LLM_%s_KEY\n' "$id" "$ep" "${id^^}" >> "$PROVYAML"
+  fi
+}
+prov_del() { local id="$1"; [[ -r "$PROVYAML" ]] || return 0
+  python3 - "$PROVYAML" "$id" <<'PY'
+import sys,re
+f,i=sys.argv[1],sys.argv[2]
+s=open(f).read()
+s=re.sub(r'  - id: '+re.escape(i)+r'\n(    .*\n)*', '', s)
+open(f,'w').write(s)
+PY
+}
+materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)
+  [[ -n "$k" && -n "$ep" ]] || return 0
+  cat > /tmp/prov.patch.json <<JSON
+{"models":{"providers":{"$id":{"name":"$id","baseUrl":"$ep","auth":"api-key","apiKey":{"source":"store","provider":"store","id":"LLM_${id^^}_KEY"}}}}}
+JSON
+  oc config patch --file /tmp/prov.patch.json --dry-run >>"$ST/engine.log" 2>&1 \
+    && oc config patch --file /tmp/prov.patch.json >>"$ST/engine.log" 2>&1 && return 0
+  return 1
+}
+
+menu_providers() {
+  local a id ep k n
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Провайдеры" "$B"; hr
+    row "  СВОИ" "$DIM"
+    n=0
+    while IFS='|' read -r id ep k; do
+      [[ -n "$id" ]] || continue
+      n=$((n+1))
+      if [[ -n "$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)" ]]; then
+        row "   $(printf '%2d' $n)) $id  $ep  ✓ ключ · в конфиге" "$OK"
+      else
+        row "   $(printf '%2d' $n)) $id  $ep  ○ черновик" "$DIM"
+      fi
+    done < <(prov_list)
+    (( n == 0 )) && row "   пока нет своих провайдеров" "$DIM"
+    hr
+    row "  ВСТРОЕННЫЕ (OpenClaw)" "$DIM"
+    row "   Groq · Anthropic · OpenAI · Google · OpenRouter · GitHub Copilot" "$DIM"
+    row "   ⓘ подключить ключом здесь или входом в интерфейсе OpenClaw" "$DIM"
+    hr
+    row "  a) добавить свой   b) подключить встроенный"
+    row "  d) удалить         c) обновить каталог"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    case "$a" in
+      "") return 0 ;;
+      a|A) printf '\n   id провайдера (латиницей, напр. tw): '; IFS= read -r id
+           [[ -z "$id" ]] && continue
+           printf '   endpoint (https://…/v1): '; IFS= read -r ep
+           printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
+           [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1
+           prov_add "$id" "$ep" "$k"
+           if materialize "$id" "$ep"; then echo "   ${OK}✓ провайдер записан в OpenClaw${R}"
+           else echo "   ${WARN}⚠ не удалось записать в OpenClaw — см. лог${R}"; fi
+           sleep 1 ;;
+      b|B) printf '\n   1) Groq  2) Anthropic  3) OpenAI  4) Google  5) OpenRouter  6) GitHub Copilot\n   номер: '
+           IFS= read -r a
+           case "$a" in
+             1) id=groq ;; 2) id=anthropic ;; 3) id=openai ;; 4) id=google ;; 5) id=openrouter ;; 6) id=github-copilot ;; *) continue ;;
+           esac
+           printf '\n   1) API-ключ   2) Вход через OpenClaw (OAuth)\n   выбор: '
+           IFS= read -r a
+           if [[ "$a" == "2" ]]; then
+             clear; echo "   Запускаю вход для $id…"; echo
+             oc models auth login "$id" || echo "   ${WARN}вход не завершён${R}"
+             read -r _
+           else
+             printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
+             [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1 && echo "   ${OK}✓ ключ сохранён${R}"
+             sleep 1
+           fi ;;
+      d|D) printf '\n   id для удаления: '; IFS= read -r id
+           [[ -n "$id" ]] && prov_del "$id" && keys_unset "LLM_${id^^}_KEY" 2>/dev/null
+           oc config unset "models.providers.$id" >>"$ST/engine.log" 2>&1 || true
+           echo "   ${OK}удалён${R}"; sleep 1 ;;
+      c|C) echo "   обновление каталогов — позже"; sleep 1 ;;
+    esac
+  done
+}
+
 provider_setup() {
   local ep key code ids=() mid a q="" n i mname
   local purpose="${1:-chat}"
@@ -818,10 +918,11 @@ draw_main() {
   row "  2) Настройки сервисов"
   local pend; pend=$(pending_setup)
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
-  row "  3) Запустить установку"
-  row "  4) Проверка"
-  row "  5) Лог"
-  row "  6) Выход"
+  row "  3) Провайдеры"
+  row "  4) Запустить установку"
+  row "  5) Проверка"
+  row "  6) Лог"
+  row "  7) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
     printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
@@ -847,7 +948,8 @@ while :; do
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
          fi ;;
       2) menu_setup ;;
-      3) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
+      3) menu_providers ;;
+      4) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else
            ids=$(sel_ids)
            if [[ -z "$ids" ]]; then echo "   ${NO}не выбрано ни одного сервиса${R}"; sleep 1
@@ -859,7 +961,7 @@ while :; do
              echo "   ${OK}Установка запущена в фоне${R}"; sleep 1
            fi
          fi ;;
-      4) mkdir -p "$ST"; printf 'verify\n' > "$ST/selected"
+      5) mkdir -p "$ST"; printf 'verify\n' > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
          clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Проверка сервера" "$B"; hr
@@ -867,14 +969,14 @@ while :; do
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
       4|e|E) : ;;
-      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr
          grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      6|q|Q) clear; exit 0 ;;
+      7|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
            echo "   язык: $APPSTACK_LANG"; sleep 1 ;;
       "") : ;;

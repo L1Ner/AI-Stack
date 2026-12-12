@@ -1278,7 +1278,8 @@ menu_service() {
          fi; sleep 2 ;;
       4) clear; echo "   запускаю бэкап…"; printf "backup\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
          grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
-      5) clear; printf '   восстановить последний бэкап? (y/n) '; IFS= read -r a
+      5) menu_open ;;
+      6) clear; printf '   восстановить последний бэкап? (y/n) '; IFS= read -r a
          if [[ "$a" == "y" ]]; then printf "restore\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
            grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; fi; read -r _ ;;
       6) clear
@@ -1378,6 +1379,33 @@ menu_queue() {
 }
 
 
+menu_open() {
+  local f=/etc/appstack/web.yaml svc host a
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Открыть" "$B"; hr
+  if [[ -r "$f" ]]; then
+    while IFS=':' read -r svc host; do
+      svc=$(echo "$svc" | tr -d ' ')
+      host=$(echo "$host" | tr -d ' "')
+      [[ -z "$svc" || "$svc" == "hosts" || "$svc" == "web" ]] && continue
+      if [[ -z "$host" ]]; then
+        row "  $(printf '%-12s' "$svc") только localhost" "$DIM"
+      else
+        row "  $(printf '%-12s' "$svc") https://$host" "$OK"
+      fi
+    done < "$f"
+  else
+    row "  web.yaml не найден — домены не настроены" "$WARN"
+  fi
+  hr
+  row "  GhostDesk MCP   http://127.0.0.1:3000/mcp" "$DIM"
+  row "  Ollama          http://127.0.0.1:11434" "$DIM"
+  printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  read -r _
+}
+
+
 draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
@@ -1409,6 +1437,7 @@ draw_main() {
   [[ "$pend" != "0" ]] && row "  ⚠ осталось настроить: $pend (пункт 2)" "$WARN"
   row "  3) Запустить установку"
   row "  4) Диагностика и обслуживание"
+  row "  5) Открыть"
   row "  0) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
@@ -1470,7 +1499,8 @@ while :; do
          printf "verify\n" > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
          menu_service ;;
-      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      5) menu_open ;;
+      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr
@@ -1481,7 +1511,8 @@ while :; do
          printf "verify\n" > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
          menu_service ;;
-      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      5) menu_open ;;
+      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       0|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru

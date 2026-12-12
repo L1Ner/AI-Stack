@@ -1450,7 +1450,9 @@ svc_status() {
 menu_services_list() {
   local a i n=0 ids=() id
   for i in "${!REG_IDS[@]}"; do
-    [[ "${REG_KIND[$i]}" == "service" ]] && ids+=("${REG_IDS[$i]}")
+    [[ "${REG_KIND[$i]}" == "service" ]] || continue
+    [[ "${REG_IDS[$i]}" == "tgproxy" ]] && continue
+    ids+=("${REG_IDS[$i]}")
   done
   while :; do
     clear
@@ -1488,6 +1490,8 @@ menu_card() {
     row "  3) Статус и логи"
     row "  4) Бэкап"
     row "  5) Связанные сервисы"
+    local vo; vo=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+    [[ -n "$vo" ]] && row "  6) Сменить реализацию"
     hr; row "  0) Назад" "$DIM"
     printf '%s╚%s╝%s\n\n   %sВыбор [0-5]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0
@@ -1520,6 +1524,19 @@ menu_card() {
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
       4) printf 'backup\n' > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
          grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
+      6) local vo2 alts=() _i2 _vn
+         vo2=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" | head -1 | tr -d '"')
+         for _i2 in "${!REG_IDS[@]}"; do
+           _vn=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/${REG_IDS[$_i2]}.yaml" 2>/dev/null | head -1 | tr -d '"')
+           [[ "$_vn" == "$vo2" ]] && alts+=("${REG_IDS[$_i2]}")
+         done
+         clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Реализация VPN" "$B"; hr
+         local _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); row "  $_k) ${NAME_OF[$_i2]:-$_i2}"; done
+         printf '%s╚%s╝%s\n\n   %sВыбор: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+         IFS= read -r _vn
+         if [[ "$_vn" =~ ^[0-9]+$ ]] && (( _vn>=1 && _vn<=${#alts[@]} )); then id="${alts[$((_vn-1))]}"; fi
+         continue ;;
       5) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Связанные сервисы" "$B"; hr
          rel=$(sed -n '/^relations:/,/^[a-z]/p' "$ROOT/services.d/$id.yaml" 2>/dev/null | grep -oE 'service: [a-z0-9-]+' | awk '{print $2}')

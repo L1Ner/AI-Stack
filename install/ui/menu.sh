@@ -202,7 +202,13 @@ menu_roles() {
             row "    [x] $(printf '%2d' $n)) $name$mk" "$OK"
           else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
         else
-          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then row "    (•) $(printf '%2d' $n)) $name" "$OK"
+          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then
+            local mk2="" inc2 st2
+            inc2=$(awk -v o="$opt" '/^  - id:/{cur=$3} cur==o && /^    includes:/{sub(/^    includes: */,"");gsub(/[\[\]]/,"");print}' "$f")
+            if job_running; then mk2=" ⏳"
+            elif st2=$(role_state "$inc2"); then mk2=" $st2"
+            fi
+            row "    (•) $(printf '%2d' $n)) $name$mk2" "$OK"
           else row "    ( ) $(printf '%2d' $n)) $name" "$DIM"; fi
         fi
       done < <(role_opts "$f")

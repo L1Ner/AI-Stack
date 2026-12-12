@@ -565,8 +565,9 @@ run_task() {
 
 
 svc_dir() {
-  local d
-  for d in "$HERE/services.d" "$HERE/../services.d" /root/ui/services.d /etc/appstack/services.d; do
+  local d base
+  base=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  for d in "$base/services.d" /root/ui/services.d /etc/appstack/services.d "$base/../services.d"; do
     [[ -d "$d" ]] && { printf '%s' "$d"; return 0; }
   done
 }

@@ -1428,6 +1428,15 @@ menu_services_list() {
     [[ "${REG_IDS[$i]}" == "tgproxy" ]] && continue
     ids+=("${REG_IDS[$i]}")
   done
+  local _ord=(vpn ai other) _g _sorted=()
+  for _g in "${_ord[@]}"; do
+    for id in "${ids[@]}"; do
+      grp=$(sed -n 's/^group:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+      case "$grp" in vpn) grp=vpn;; ai) grp=ai;; *) grp=other;; esac
+      [[ "$grp" == "$_g" ]] && _sorted+=("$id")
+    done
+  done
+  ids=("${_sorted[@]}")
   while :; do
     lines=(); n=0; curg=""
     for id in "${ids[@]}"; do
@@ -1578,7 +1587,10 @@ draw_main() {
   row "  3) Диагностика и обслуживание"
   row "  4) Открыть"
   row "  0) Выход"
-  printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  [[ -n "$l1" ]] && printf ' %s\n' "$l1"
+  [[ -n "$l2" ]] && printf ' %s\n' "$l2"
+  printf '\n'
   if job_running; then
     printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
   else

@@ -1297,6 +1297,59 @@ menu_service() {
 }
 
 
+menu_confirm_install() {
+  local ids id name mins=0 ports="" a n=0
+  ids=$(sel_ids)
+  if [[ -z "$ids" ]]; then clear; echo "   ${WARN}сначала выберите роли (пункт 1)${R}"; sleep 2; return; fi
+  for id in $ids; do
+    n=$((n+1))
+    local d="$ROOT/services.d/$id.yaml"
+    local mm; mm=$(sed -n 's/^minutes:[[:space:]]*//p' "$d" 2>/dev/null | head -1)
+    [[ -n "$mm" ]] && mins=$((mins+mm))
+    local pp; pp=$(sed -n 's/^ports:[[:space:]]*//p' "$d" 2>/dev/null | head -1 | tr -d '[]"')
+    [[ -n "$pp" ]] && ports+="$pp "
+  done
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Что изменится" "$B"; hr
+  for id in $ids; do row "  • ${NAME_OF[$id]:-$id}"; done
+  hr
+  row "  Сервисов: $n   ·   время: ~${mins:-10} мин"
+  row "  Порты: ${ports:-—}" "$DIM"
+  row "  База (всегда): пакеты, SSH+firewall, Caddy" "$DIM"
+  row "  Установка идёт в фоне — можно выйти из меню" "$DIM"
+  hr
+  row "  Enter — начать · 0 — назад" "$WARN"
+  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+  IFS= read -r a || return 0
+  [[ "$a" == "0" || -n "$a" ]] && return 0
+  sel_ids > "$ST/selected"
+  setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
+  echo "   ${OK}установка запущена в фоне${R}"; sleep 2
+}
+
+menu_queue() {
+  local ids id name st a
+  ids=$(sel_ids)
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Очередь задач" "$B"; hr
+  if [[ -z "$ids" ]]; then row "  ничего не выбрано" "$DIM"; else
+    for id in $ids; do
+      name="${NAME_OF[$id]:-$id}"
+      if grep -qa "✓ $name — готово" "$ST/engine.log" 2>/dev/null; then st="✓ готово"
+      elif job_running && grep -qa "→ $name" "$ST/engine.log" 2>/dev/null; then st="⏳ выполняется"
+      elif grep -qa "⏸ $name — ждёт настройки" "$ST/engine.log" 2>/dev/null; then st="⏸ ждёт настройки"
+      else st="○ в очереди"; fi
+      row "  $(printf '%-28s' "$name") $st"
+    done
+  fi
+  hr; row "прогресс: $(cat "$ST/progress" 2>/dev/null || echo 0/0)" "$DIM"
+  printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  read -r _
+}
+
+
 draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
@@ -1329,7 +1382,8 @@ draw_main() {
   row "  3) Запустить установку"
   row "  4) Проверка и диагностика"
   row "  5) Обслуживание"
-  row "  6) Лог"
+  row "  6) Очередь"
+  row "  7) Лог"
   row "  0) Выход"
   printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   if job_running; then
@@ -1356,7 +1410,8 @@ while :; do
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
          fi ;;
       2) menu_setup ;;
-      3) if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
+      3) menu_confirm_install
+         if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else
            ids=$(sel_ids)
            if [[ -z "$ids" ]]; then echo "   ${NO}не выбрано ни одного сервиса${R}"; sleep 1
@@ -1387,7 +1442,8 @@ while :; do
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
       5) menu_service ;;
-      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      6) menu_queue ;;
+      7) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr
@@ -1395,7 +1451,8 @@ while :; do
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
       5) menu_service ;;
-      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      6) menu_queue ;;
+      7) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       0|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru

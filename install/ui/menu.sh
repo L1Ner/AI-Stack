@@ -123,6 +123,16 @@ declare -A ROLE_SEL      # "role:opt" = 1
 ROLE_SEL["vpn:none"]=1
 role_is_multi() { [[ "$(role_field "$1" multi)" == "true" ]]; }
 
+
+add_with_deps() {
+  local id="$1" f="$ROOT/services.d/$1.yaml" deps d
+  [[ "${CHOSEN[$id]:-0}" == 1 ]] && return 0
+  CHOSEN[$id]=1
+  [[ -r "$f" ]] || return 0
+  deps=$(sed -n 's/^deps:[[:space:]]*//p' "$f" | head -1 | tr -d '[]"')
+  for d in ${deps//,/ }; do [[ -n "$d" ]] && add_with_deps "$d"; done
+}
+
 expand_roles() {
   local f r opt id
   for f in $(role_files); do
@@ -136,7 +146,7 @@ expand_roles() {
         if [[ "$id" == "wpp" && -z "$(profile_get server.vpn_domain 2>/dev/null)" ]]; then
           echo "   ${WARN}⚠ Web Panel Proxy без домена VPN не установится — задайте его в настройках${R}"; sleep 2
         fi
-        CHOSEN[$id]=1
+        add_with_deps "$id"
       done
     done
   done

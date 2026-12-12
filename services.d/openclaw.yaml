@@ -1,5 +1,6 @@
 id: openclaw
 kind: service
+ports: [18789]
 minutes: 6
 name: OpenClaw
 group: ai

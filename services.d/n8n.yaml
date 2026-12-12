@@ -5,6 +5,7 @@ group: ai
 critical: false
 deps: [docker, compose]
 order: 65
+ports: [5678]
 minutes: 5
 check: "docker ps --format '{{.Names}}' | grep -q n8n"
 install: "docker compose up -d (сервис n8n)"

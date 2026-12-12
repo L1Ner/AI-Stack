@@ -1,5 +1,6 @@
 id: edge
 kind: base
+ports: [80, 443]
 minutes: 2
 name: Caddy (HTTPS)
 group: network

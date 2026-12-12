@@ -5,6 +5,7 @@ group: desktop
 critical: false
 deps: [packages]
 order: 55
+ports: [3000]
 minutes: 6
 check: "pgrep -f '/usr/local/bin/ghostdesk' >/dev/null"
 install: "ghostdesk installer (sway + wayvnc + websockify + ghostdesk)"

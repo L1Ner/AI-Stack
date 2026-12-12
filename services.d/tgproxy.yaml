@@ -5,6 +5,7 @@ group: vpn
 critical: false
 deps: [packages, edge]
 order: 46
+ports: [8888]
 minutes: 4
 check: "ss -ltn 2>/dev/null | grep -q ':8888 '"
 install: "mtproto-proxy + Caddy route + WARP egress"

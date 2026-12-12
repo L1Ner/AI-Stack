@@ -582,6 +582,18 @@ req_ok() {
   [[ -n "$val" ]]
 }
 
+port_check() {
+  local id="$1" dir ports p
+  dir=$(svc_dir); [[ -r "$dir/$id.yaml" ]] || return 0
+  ports=$(sed -n 's/^ports:[[:space:]]*//p' "$dir/$id.yaml" | head -1 | tr -d '[]"')
+  [[ -z "$ports" ]] && return 0
+  for p in ${ports//,/ }; do
+    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$p$"; then
+      log "⚠ порт $p уже занят — $id может не запуститься"
+    fi
+  done
+}
+
 wait_deps() {
   local deps="$1" d
   local -a arr=()
@@ -605,6 +617,7 @@ main() {
     if ! want "$name"; then
       echo "$name" >> "$SKIP"; log "– $desc — не выбрано"; continue
     fi
+    port_check "$name"
     if ! req_ok "$name"; then
       echo "$name" >> "$SKIP"; log "⏸ $desc — ждёт настройки (обязательный параметр не задан)"; continue
     fi

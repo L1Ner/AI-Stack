@@ -569,6 +569,98 @@ pending_setup() {
 }
 
 
+
+provider_setup() {
+  local ep key code ids=() mid a q="" n i mname
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Провайдер AI · шаг 1 из 5" "$B"
+  row "Адрес провайдера" "$B"; hr
+  row "ⓘ URL API моделей, обычно заканчивается на /v1" "$DIM"
+  row "сейчас: $(keys_get LLM_ENDPOINT 2>/dev/null || echo —)" "$DIM"
+  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+  IFS= read -r ep; ep="${ep%/}"
+  [[ -z "$ep" ]] && return 1
+  keys_set LLM_ENDPOINT "$ep" >/dev/null 2>&1
+
+  # проверка доступности endpoint
+  code=$(timeout 10 curl -s -o /dev/null -w '%{http_code}' "$ep/models" 2>/dev/null)
+  if [[ "$code" == "000" ]]; then
+    printf '\n   %s✗ endpoint недоступен (нет ответа)%s\n   Enter — повторить' "$NO" "$R"; read -r _; return 1
+  fi
+  printf '\n   %s✓ endpoint отвечает (HTTP %s)%s\n' "$OK" "$code" "$R"
+
+  # ключ
+  printf '\n   API-ключ (ввод скрыт): '
+  IFS= read -rs key; echo
+  if [[ -z "$key" ]]; then
+    printf '   %sпропущено — модели спросим позже%s\n' "$WARN" "$R"; sleep 1; return 0
+  fi
+  keys_set LLM_API_KEY "$key" >/dev/null 2>&1
+
+  code=$(timeout 15 curl -s -o /tmp/oc-models.json -w '%{http_code}' \
+           -H "Authorization: Bearer $key" "$ep/models" 2>/dev/null)
+  if [[ "$code" == "200" ]]; then
+    mkdir -p /etc/appstack/model-catalogs
+    local h; h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
+    cp /tmp/oc-models.json "/etc/appstack/model-catalogs/$h.json"
+    mapfile -t ids < <(python3 -c "
+import json;d=json.load(open('/tmp/oc-models.json'));rows=d.get('data',d if isinstance(d,list) else [])
+print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
+    printf '   %s✓ ключ верный, моделей: %s%s\n' "$OK" "${#ids[@]}" "$R"
+  else
+    printf '   %s⚠ список моделей не получен (HTTP %s)%s\n' "$WARN" "$code" "$R"
+    printf '   введите имя модели вручную: '
+    IFS= read -r mname
+    [[ -z "$mname" ]] && return 0
+    ids=("$mname")
+  fi
+
+  # выбор основной модели
+  while :; do
+    clear
+    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+    row "Провайдер AI · шаг 4 из 5" "$B"
+    row "Основная модель агента" "$B"; hr
+    row "поиск: ${q:-*}   (текст — фильтр, * — сброс)" "$DIM"
+    n=0
+    for mid in "${ids[@]}"; do
+      [[ -n "$q" && "${mid,,}" != *"${q,,}"* ]] && continue
+      n=$((n+1)); row "  $(printf '%2d' $n)) $mid"
+    done
+    [[ $n == 0 ]] && row "  ничего не найдено — * для сброса" "$WARN"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    IFS= read -r a || return 0
+    [[ -z "$a" ]] && return 0
+    [[ "$a" == "*" ]] && { q=""; continue; }
+    if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then
+      n=0
+      for mid in "${ids[@]}"; do
+        [[ -n "$q" && "${mid,,}" != *"${q,,}"* ]] && continue
+        n=$((n+1)); (( n==a )) && MODELS_PRIMARY="$mid"
+      done
+      break
+    fi
+    q="$a"
+  done
+  profile_set ai.model "${MODELS_PRIMARY:-}"
+  keys_set LLM_MODEL "${MODELS_PRIMARY:-}" >/dev/null 2>&1
+
+  # все модели или выбранные
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Провайдер AI · шаг 5 из 5" "$B"; hr
+  row "  1) Только выбранные (рекомендуется)"
+  row "  2) Все модели провайдера"
+  row "ⓘ Модель можно поменять позже: appstack model set <имя>" "$DIM"
+  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+  IFS= read -r a || a=1
+  MODEL_ADD_ALL=0; [[ "$a" == "2" ]] && MODEL_ADD_ALL=1
+  printf '\n   %s✓ сохранено: %s%s\n' "$OK" "${MODELS_PRIMARY:-—}" "$R"
+  sleep 1
+  return 0
+}
+
 service_summary() {
   local sid="$1" line filled=0 total=0 rest=""
   clear
@@ -620,6 +712,10 @@ menu_setup() {
     IFS='|' read -r key type store prompt why opts src validate <<<"$rest"
     if [[ -n "$cursvc" && "$id" != "$cursvc" ]]; then service_summary "$cursvc"; fi
     cursvc="$id"
+    if [[ "$key" == "provider" ]]; then
+      provider_setup && { i=$((i+4)); continue; }
+      i=$((i+1)); continue
+    fi
     ask_question "$key" "$type" "$store" "$prompt" "$why" "$opts" "$src" ""
     case $? in
       1) (( i>0 )) && i=$((i-1)); continue ;;

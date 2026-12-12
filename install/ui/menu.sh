@@ -572,6 +572,7 @@ pending_setup() {
 
 provider_setup() {
   local ep key code ids=() mid a q="" n i mname
+  local purpose="${1:-chat}"
   clear
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   row "Провайдер AI · шаг 1 из 5" "$B"
@@ -631,6 +632,7 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     row "Провайдер AI · шаг 4 из 5" "$B"
     row "Основная модель агента" "$B"; hr
     row "поиск: ${q:-*}   (слова через пробел, * — сброс)" "$DIM"
+    row "  0) ввести имя модели вручную" "$DIM"
     n=0; local w ok shown=0 tag
     for mid in "${ids[@]}"; do
       ok=1
@@ -638,6 +640,9 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
         [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }
       done
       (( ok )) || continue
+      # для чата скрываем чистые эмбеддинги; для эмбеддингов — только они
+      if [[ "$purpose" == "chat" && "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]]; then continue; fi
+      if [[ "$purpose" == "embed" && ! "${mid,,}" =~ (embed|bge|e5|gte|nomic|mxbai|jina) ]]; then continue; fi
       n=$((n+1))
       (( n > 20 )) && continue          # ограничение вывода
       tag=""
@@ -655,6 +660,11 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     IFS= read -r a || return 0
     [[ -z "$a" ]] && return 0
     [[ "$a" == "*" ]] && { q=""; continue; }
+    if [[ "$a" == "0" ]]; then
+      printf '\n   имя модели: '; IFS= read -r mname
+      [[ -n "$mname" ]] && { MODELS_PRIMARY="$mname"; break; }
+      continue
+    fi
     if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then
       n=0
       for mid in "${ids[@]}"; do

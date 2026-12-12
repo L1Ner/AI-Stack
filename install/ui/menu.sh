@@ -973,12 +973,11 @@ provider_setup() {
   local ep key code ids=() mid a q="" n i mname
   local purpose="${1:-chat}"
   clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Провайдер AI · шаг 1 из 5" "$B"
-  row "Адрес провайдера" "$B"; hr
-  row "ⓘ URL API моделей, обычно заканчивается на /v1" "$DIM"
-  row "сейчас: $(keys_get LLM_ENDPOINT 2>/dev/null || echo —)" "$DIM"
-  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+  box "Провайдер AI · шаг 1 из 4" \
+    "  Адрес провайдера" \
+    "  ⓘ URL API моделей, обычно заканчивается на /v1" \
+    "  сейчас: $(keys_get LLM_ENDPOINT 2>/dev/null || echo —)"
+  printf '%s> %s' "$C2" "$R"
   IFS= read -r ep; ep="${ep%/}"
   [[ -z "$ep" ]] && return 1
   keys_set LLM_ENDPOINT "$ep" >/dev/null 2>&1
@@ -1027,11 +1026,9 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
   # выбор основной модели
   while :; do
     clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Провайдер AI · шаг 4 из 5" "$B"
-    row "Основная модель агента" "$B"; hr
-    row "поиск: ${q:-*}   (слова через пробел, * — сброс)" "$DIM"
-    row "  0) ввести имя модели вручную" "$DIM"
+    local mlines=("  Основная модель агента")
+    mlines+=("")
+    mlines+=("  поиск: ${q:-*}   (слова через пробел, * — сброс)" "  0) ввести имя модели вручную")
     n=0; local w ok shown=0 tag
     for mid in "${ids[@]}"; do
       ok=1
@@ -1052,12 +1049,13 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
       elif [[ "${mid,,}" =~ $GEN_RE ]]; then tag=" ${NO}[G]${R}"
       elif [[ "${mid,,}" =~ $VIS_RE ]]; then tag=" ${WARN}[V]${R}"
       fi
-      row "  $(printf '%2d' $n)) $mid$tag"
+      mlines+=("  $(printf '%2d' $n)) $mid$tag")
       shown=$((shown+1))
     done
-    row "найдено: $n из ${#ids[@]}$( (( n > 20 )) && printf ' · показаны первые 20 — уточните поиск' )" "$DIM"
-    [[ $n == 0 ]] && row "  ничего не найдено — * для сброса" "$WARN"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    mlines+=("  найдено: $n из ${#ids[@]}")
+    [[ $n == 0 ]] && mlines+=("  ничего не найдено — * для сброса")
+    box "Провайдер AI · шаг 3 из 4 · модель" "${mlines[@]}"
+    printf '%s> %s' "$C2" "$R"
     IFS= read -r a || return 0
     [[ -z "$a" ]] && return 0
     [[ "$a" == "*" ]] && { q=""; continue; }

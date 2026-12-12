@@ -675,14 +675,15 @@ menu_providers() {
 }
 
 
-SLOTS="model fallbacks utilityModel decisionModel imageModel voiceModel pdfModel"
+SLOTS="model fallbacks utilityModel decisionModel imageModel imageGenModel voiceModel pdfModel"
 slot_title() { case "$1" in
   model) echo "Основная модель (обязательно)";;
-  fallbacks) echo "Резервные модели";;
+  fallbacks) echo "Резервные модели (fallbacks)";;
   utilityModel) echo "Вспомогательная (дешёвая)";;
   decisionModel) echo "Модель принятия решений";;
-  imageModel) echo "Картинки (понимание)";;
-  voiceModel) echo "Голос (распознавание/синтез)";;
+  imageModel) echo "Распознавание картинок";;
+  imageGenModel) echo "Генерация картинок";;
+  voiceModel) echo "Голос: распознавание (STT)";;
   pdfModel) echo "PDF-документы";;
 esac; }
 

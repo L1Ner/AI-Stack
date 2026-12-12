@@ -734,6 +734,7 @@ menu_slots() {
       clear
       printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
       row "$(slot_title "$slot")" "$B"
+      row "каталог: все провайдеры, где введён ключ · поиск по названию" "$DIM"
       row "поиск: ${q:-*} · 0) ввести вручную · 9) не задавать" "$DIM"; hr
       n=0
       for mid in "${ids[@]}"; do

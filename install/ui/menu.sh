@@ -1216,6 +1216,32 @@ diag_net() {
   printf '%s/3' "$ok"
 }
 
+user_tz_get() {
+  local cached ip tz
+  cached=$(profile_get server.user_tz 2>/dev/null)
+  [[ -n "$cached" ]] && { printf '%s' "$cached"; return; }
+  ip="${SSH_CLIENT%% *}"
+  if [[ -n "$ip" ]]; then
+    tz=$(curl -s -m 4 "https://ipinfo.io/$ip/timezone" 2>/dev/null)
+  fi
+  if [[ "$tz" == */* ]]; then
+    profile_set server.user_tz "$tz" 2>/dev/null
+    printf '%s' "$tz"
+  fi
+}
+diag_time() {
+  local st ut
+  st=$(timedatectl show -p Timezone --value 2>/dev/null)
+  [[ -z "$st" ]] && st=$(cat /etc/timezone 2>/dev/null)
+  st="${st:-UTC}"
+  ut=$(user_tz_get)
+  if [[ -n "$ut" && "$ut" != "$st" ]]; then
+    printf '%s · вы %s' "$st" "$ut"
+  else
+    printf '%s' "$st"
+  fi
+}
+
 draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)

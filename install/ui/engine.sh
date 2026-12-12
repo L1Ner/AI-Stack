@@ -444,6 +444,22 @@ EXC
       om=$(awk -F': *' '/embed_local/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
       om=${om:-nomic-embed-text}
       ollama pull "$om" >>"$LOG" 2>&1 && log "✓ Ollama + модель $om" ;;
+    mcp-ghostdesk)
+      local mt
+      mt=$(awk -F': *' '/^GHOSTDESK_TOKEN:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+      if [[ -z "$mt" ]]; then
+        log "⚠ нет GHOSTDESK_TOKEN — сначала установите GhostDesk"
+      else
+        oc mcp remove ghostdesk >>"$LOG" 2>&1 || true
+        if oc mcp add ghostdesk --url http://127.0.0.1:3000/mcp --transport streamable-http \
+             --header "Authorization=Bearer $mt" --timeout 60 >>"$LOG" 2>&1; then
+          log "✓ MCP ghostdesk зарегистрирован"
+          oc mcp probe ghostdesk >>"$LOG" 2>&1 && log "✓ probe ghostdesk: инструменты доступны" \
+            || log "⚠ probe ghostdesk не прошёл — см. лог"
+        else
+          log "⚠ MCP ghostdesk не зарегистрирован — см. лог"
+        fi
+      fi ;;
     ghostdesk)
       local gt
       gt=$(awk -F': *' '/^GHOSTDESK_TOKEN:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')

@@ -1256,42 +1256,26 @@ menu_service() {
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Обслуживание" "$B"; hr
+    row "Диагностика" "$B"; hr
     row "  1) Обновить систему (apt upgrade)"
-    row "  2) Обновить OpenClaw"
-    local ast; [[ -f /etc/cron.d/appstack-auto ]] && ast="вкл" || ast="выкл"
-    row "  3) Обновления безопасности: $ast"
-    hr
-    row "  4) Бэкап OpenClaw сейчас"
-    row "  5) Восстановить из бэкапа"
-    row "  6) Версии компонентов"
-    hr
-    row "  7) Перезагрузить сервер"
-    row "  8) Лог (с фильтром)"
-    row "  9) Повторить упавшую задачу"
+    row "  2) Обновления безопасности: $([ -f /etc/cron.d/appstack-auto ] && echo вкл || echo выкл)"
+    row "  3) Версии компонентов"
+    row "  4) Лог (с фильтром)"
+    row "  5) Повторить упавшую задачу"
+    row "  6) Домены сервисов"
+    row "  7) Язык: ${APPSTACK_LANG:-ru}"
+    row "  8) О программе"
     row "  0) Назад"
-    printf '%s╚%s╝%s\n\n   %sВыбор [0-7]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    printf '%s╚%s╝%s\n\n   %sВыбор [0-8]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0
     case "$a" in
       ""|0) return 0 ;;
       1) clear; echo "   обновляю систему…"; printf "upgrade\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
-         echo "   ${OK}готово${R}"; read -r _ ;;
-      2) clear; echo "   обновляю OpenClaw…"
-         oc update 2>&1 | tail -6; read -r _ ;;
-      3) if [[ -f /etc/cron.d/appstack-auto ]]; then
-           rm -f /etc/cron.d/appstack-auto; echo "   ${WARN}автообновление выключено${R}"
-         else
-           printf '0 4 * * * root cd /root/ui && bash engine.sh >> /var/log/appstack-auto.log 2>&1\n' > /etc/cron.d/appstack-auto
-           chmod 644 /etc/cron.d/appstack-auto; echo "   ${OK}автообновление включено (04:00 по времени сервера)${R}"
-         fi; sleep 2 ;;
-      4) clear; echo "   запускаю бэкап…"; printf "backup\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
-         grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
-      4) menu_open ;;
-      6) clear; printf '   восстановить последний бэкап? (y/n) '; IFS= read -r a
-         if [[ "$a" == "y" ]]; then printf "restore\n" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
-           grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; fi; read -r _ ;;
-      6) clear
-         printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         grep -aE "✓|⚠" "$ST/engine.log" | tail -3; read -r _ ;;
+      2) if [[ -f /etc/cron.d/appstack-auto ]]; then rm -f /etc/cron.d/appstack-auto; echo "   выключено"
+         else printf '0 4 * * * root cd /root/ui && bash engine.sh >> /var/log/appstack-auto.log 2>&1\n' > /etc/cron.d/appstack-auto
+              chmod 644 /etc/cron.d/appstack-auto; echo "   включено (04:00 по времени сервера)"; fi; sleep 2 ;;
+      3) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Версии компонентов" "$B"; hr
          row "  ОС:       $(. /etc/os-release; echo "$PRETTY_NAME")"
          row "  ядро:     $(uname -r)"
@@ -1302,14 +1286,10 @@ menu_service() {
          row "  Ollama:   $(ollama --version 2>/dev/null | awk '{print $NF}' || echo —)"
          row "  restic:   $(restic version 2>/dev/null | awk '{print $2}' || echo —)"
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
-      8) clear
-         printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Лог установки" "$B"; hr
-         row "  1) только ошибки"
-         row "  2) ошибки и предупреждения"
-         row "  3) всё"
-         row "  4) поиск по слову"
-         printf '%s╚%s╝%s\n\n   %sВыбор [1-4]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      4) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Лог" "$B"; hr
+         row "  1) только ошибки"; row "  2) ошибки и предупреждения"; row "  3) всё"; row "  4) поиск"
+         printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
          IFS= read -r a
          case "$a" in
            1) grep -a '✗' "$ST/engine.log" | colored_log | less -R ;;
@@ -1317,18 +1297,32 @@ menu_service() {
            3) colored_log < "$ST/engine.log" | less -R ;;
            4) printf '   слово: '; IFS= read -r a; grep -a -- "$a" "$ST/engine.log" | colored_log | less -R ;;
          esac ;;
-      9) local bad nm bid
-         bad=$(grep -a '✗' "$ST/engine.log" 2>/dev/null | tail -1 | sed 's/.*✗ //; s/ —.*//')
-         if [[ -z "$bad" ]]; then echo "   ${OK}упавших задач нет${R}"; sleep 2; continue; fi
-         bid=""
-         for i in "${!REG_IDS[@]}"; do [[ "${REG_NAME[$i]}" == "$bad" ]] && bid="${REG_IDS[$i]}"; done
-         if [[ -z "$bid" ]]; then echo "   ${WARN}не нашёл задачу для «$bad»${R}"; sleep 2; continue; fi
-         echo "   повторяю: $bad ..."
-         printf '%s\n' "$bid" > "$ST/selected"
-         bash "$HERE/engine.sh" >/dev/null 2>&1
+      5) local bad bid; bad=$(grep -a '✗' "$ST/engine.log" 2>/dev/null | tail -1 | sed 's/.*✗ //; s/ —.*//')
+         if [[ -z "$bad" ]]; then echo "   упавших задач нет"; sleep 2; continue; fi
+         bid=""; for i in "${!REG_IDS[@]}"; do [[ "${REG_NAME[$i]}" == "$bad" ]] && bid="${REG_IDS[$i]}"; done
+         [[ -z "$bid" ]] && { echo "   не нашёл задачу «$bad»"; sleep 2; continue; }
+         printf '%s\n' "$bid" > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1
          grep -aE "✓|⚠|✗" "$ST/engine.log" | tail -4; read -r _ ;;
-      7) printf '   перезагрузить сервер? (y/n) '; IFS= read -r a
-         [[ "$a" == "y" ]] && { echo "   перезагрузка…"; systemctl reboot; } ;;
+      6) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Домены сервисов" "$B"; hr
+         if [[ -r /etc/appstack/web.yaml ]]; then
+           while IFS=':' read -r svc host; do
+             svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
+             [[ -z "$svc" || "$svc" == "hosts" || "$svc" == "web" ]] && continue
+             [[ -z "$host" ]] && row "  $(printf '%-12s' "$svc") только localhost" "$DIM" || row "  $(printf '%-12s' "$svc") https://$host"
+           done < /etc/appstack/web.yaml
+         else row "  web.yaml не найден" "$WARN"; fi
+         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
+      7) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "Язык" "$B"; hr; row "  1) Русский   2) English"
+         printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+         IFS= read -r a; [[ "$a" == "1" ]] && APPSTACK_LANG=ru; [[ "$a" == "2" ]] && APPSTACK_LANG=en ;;
+      8) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         row "О программе" "$B"; hr
+         row "  AppStack — управление личным сервером"
+         row "  версия: 0.3 · лицензия: личное использование"
+         row "  документация: docs.openclaw.ai"
+         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; read -r _ ;;
     esac
   done
 }
@@ -1415,40 +1409,41 @@ menu_open() {
 
 
 menu_baza() {
-  local a i n=0 ids=()
-  for i in "${!REG_IDS[@]}"; do [[ "${REG_KIND[$i]}" == "base" ]] && ids+=("${REG_IDS[$i]}"); done
+  local a
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "База (инфраструктура)" "$B"; hr
-    for id in "${ids[@]}"; do
-      n=$((n+1))
-      local bw; bw=$(sed -n 's/^why:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
-      printf '  %2d) %-20s %s\n' "$n" "${NAME_OF[$id]:-$id}" "${bw:-$(svc_status "$id")}"
-    done
-    hr; row "  Enter — установить всё базовое" "$DIM"; row "  0) Назад" "$DIM"
-    printf '%s╚%s╝%s\n\n   %sВыбор: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+    row "  Базовые пакеты   $([ -f /var/lib/dpkg/status ] && echo "✓ $(dpkg -l | grep -c '^ii') пакетов" || echo '✗ нет')"
+    row "  SSH              $(systemctl is-active ssh 2>/dev/null) · пароль $([ -s /etc/ssh/sshd_config ] && grep -qi '^PasswordAuthentication no' /etc/ssh/sshd_config && echo выключен || echo включён)"
+    row "  Firewall         ufw $(ufw status 2>/dev/null | head -1 | awk '{print $2}') · fail2ban $(systemctl is-active fail2ban 2>/dev/null)"
+    row "  Caddy            $(caddy version 2>/dev/null | awk '{print $1}' || echo —) · $(systemctl is-active caddy 2>/dev/null)"
+    row "  Docker           $(docker --version 2>/dev/null | awk '{print $3}' | tr -d , || echo —) · compose $(docker compose version 2>/dev/null | awk '{print $4}' || echo —)"
+    hr
+    row "  Enter — проверить заново · 0) Назад" "$DIM"
+    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
     IFS= read -r a || return 0
     [[ "$a" == "0" ]] && return 0
-    printf '%s\n' "${ids[@]}" > "$ST/selected"
-    setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
-    echo "   ${OK}установка базы запущена${R}"; sleep 2
   done
 }
 
 
 svc_status() {
-  local id="$1" name="${NAME_OF[$1]:-$1}" chk
+  local id="$1" name="${NAME_OF[$1]:-$1}" chk mm
   chk=$(sed -n 's/^check:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | sed 's/^"//; s/"$//')
-  if [[ -n "$chk" ]] && timeout 6 bash -c "$chk" >/dev/null 2>&1; then printf '✓ работает'; return; fi
-  if grep -qa "✓ $name — готово" "$ST/engine.log" 2>/dev/null; then printf '✓ работает'; return; fi
+  if [[ -n "$chk" ]] && timeout 6 bash -c "$chk" >/dev/null 2>&1; then
+    if mm=$(req_missing "$id"); then printf '◔ не настроен: %s' "$mm"; else printf '✓ работает'; fi
+    return
+  fi
+  if grep -qa "✓ $name — готово" "$ST/engine.log" 2>/dev/null; then printf '◔ не настроен'; return; fi
   if job_running && grep -qa "$id" "$ST/selected" 2>/dev/null; then printf '⏳ установка'; return; fi
-  if mm=$(req_missing "$id"); then printf '⏸ нужен %s' "$mm"; return; fi
+  if mm=$(req_missing "$id"); then printf '◔ не настроен: %s' "$mm"; return; fi
   printf '○ не установлен'
 }
 
 menu_services_list() {
-  local a i n=0 ids=() id
+  local a i n=0 id vn grp curg=""
+  local ids=()
   for i in "${!REG_IDS[@]}"; do
     [[ "${REG_KIND[$i]}" == "service" ]] || continue
     [[ "${REG_IDS[$i]}" == "tgproxy" ]] && continue
@@ -1460,14 +1455,23 @@ menu_services_list() {
     row "Сервисы" "$B"; hr
     n=0
     for id in "${ids[@]}"; do
+      grp=$(sed -n 's/^group:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
+      case "$grp" in
+        vpn) grp="VPN" ;;
+        ai)  grp="AI-АГЕНТЫ" ;;
+        *)   grp="ДОПОЛНИТЕЛЬНЫЕ" ;;
+      esac
+      if [[ "$grp" != "$curg" ]]; then row ""; row "  $grp" "$C2"; curg="$grp"; fi
       n=$((n+1))
-      local vn; vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
-      printf '  %2d) %-24s %s%s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")" "${vn:+  [$vn]}"
+      printf '  %2d) %-22s %s\n' "$n" "${NAME_OF[$id]:-$id}" "$(svc_status "$id")"
     done
-    hr; row "  0) Назад" "$DIM"
+    hr
+    row "  база: caddy $(systemctl is-active caddy 2>/dev/null) · docker $(systemctl is-active docker 2>/dev/null) · ssh $(systemctl is-active ssh 2>/dev/null)" "$DIM"
+    row "  b) состояние базы · 0) Назад" "$DIM"
     printf '%s╚%s╝%s\n\n   %sВыбор [0-%d]: %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$n" "$R"
     IFS= read -r a || return 0
     [[ -z "$a" || "$a" == "0" ]] && return 0
+    [[ "$a" == "b" || "$a" == "B" ]] && { menu_baza; continue; }
     if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then menu_card "${ids[$((a-1))]}"; fi
   done
 }
@@ -1483,6 +1487,7 @@ menu_card() {
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     local vn; vn=$(sed -n 's/^variant_name:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | tr -d '"')
     row "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "$B"
+    local _miss; if _miss=$(req_missing "$id"); then row "  ⓘ чтобы заработал, заполните: $_miss" "$WARN"; fi
     [[ -n "$vn" ]] && row "реализация: $vn" "$DIM"
     hr
     row "  1) Настройки            ($qs вопросов)"

@@ -1,0 +1,66 @@
+# Рекомендуемые модели по назначениям.
+# Используются как «быстрый выбор» в диалоге и как дефолты.
+# Формат ссылки: <provider>/<model>. provider = bundled (из OpenClaw) или custom id.
+
+slots:
+  model:
+    title: Основная модель агента
+    required: true
+    recommend:
+      - tw/deepseek/deepseek-flash          # дешёвая, быстрая
+      - or/anthropic/claude-haiku-5-5       # лучше следует инструкциям
+      - groq/llama-3.3-70b-versatile        # бесплатный лимит
+  fallbacks:
+    title: Резервные модели
+    required: false
+    recommend:
+      - or/anthropic/claude-haiku-5-5
+      - tw/dashscope/qwen3.5-flash
+  utilityModel:
+    title: Вспомогательная (дешёвая)
+    required: false
+    recommend:
+      - tw/deepseek/deepseek-flash
+      - groq/llama-3.1-8b-instant
+  decisionModel:
+    title: Модель принятия решений
+    required: false
+    recommend:
+      - tw/deepseek/deepseek-flash
+  imageModel:
+    title: Картинки (понимание)
+    required: false
+    recommend:
+      - or/google/gemini-2.5-flash
+      - or/openai/gpt-4.1-mini
+      - tw/anthropic/claude-haiku-5-5
+  voiceModel:
+    title: Голос (распознавание/синтез)
+    required: false
+    recommend:
+      - or/openai/whisper-1
+  pdfModel:
+    title: PDF-документы
+    required: false
+    recommend:
+      - or/anthropic/claude-haiku-5-5
+      - or/google/gemini-2.5-flash
+
+# Провайдеры, которые уже есть в OpenClaw (bundled) —
+# пользователь вводит только ключ, endpoint уже известен.
+bundled:
+  - id: openai
+    name: OpenAI
+    env: OPENAI_API_KEY
+  - id: anthropic
+    name: Anthropic
+    env: ANTHROPIC_API_KEY
+  - id: groq
+    name: Groq (есть бесплатный лимит)
+    env: GROQ_API_KEY
+  - id: google
+    name: Google (Gemini)
+    env: GEMINI_API_KEY
+  - id: openrouter
+    name: OpenRouter
+    env: OPENROUTER_API_KEY

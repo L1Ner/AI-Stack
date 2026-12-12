@@ -502,7 +502,12 @@ ask_question() {
   row "Шаг $STEP из $TOTAL" "$DIM"
   row "$prompt" "$B"; hr
   [[ -n "$why" ]] && row "ⓘ $why" "$DIM"
-  [[ -n "$val" ]] && row "сейчас: $val" "$DIM"
+  local cur=""
+  case "$store" in
+    secrets.*) cur=$(keys_get "${store#secrets.}" 2>/dev/null) ;;
+    profile.*) cur=$(profile_get "${store#profile.}" 2>/dev/null) ;;
+  esac
+  [[ -n "$cur" ]] && row "сейчас: $cur" "$OK"
   hr
   case "$type" in
     choice)
@@ -512,19 +517,32 @@ ask_question() {
       elif [[ -n "$opts" ]]; then
         row "  варианты: $opts"
       fi
-      row "Enter — пропустить (настроить позже)"
+      row "Enter — пропустить · b — назад · q — выйти"
       printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
       IFS= read -r a || a="" ;;
     secret)
-      printf '%s╚%s╝%s\n\n   %sввод скрыт> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
+      printf '%s╚%s╝%s\n\n   %sb — назад · q — выйти%s\n   %sввод скрыт> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$DIM" "$R" "$C2" "$R"
       IFS= read -rs a; echo ;;
     *)
       printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
       IFS= read -r a || a="" ;;
   esac
+  [[ "$a" == "b" || "$a" == "B" ]] && return 1
+  [[ "$a" == "q" || "$a" == "Q" ]] && return 2
   [[ -z "$a" ]] && return 0
   case "$store" in
-    *domain*) [[ "$a" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || { printf '\n   %s✗ не похоже на домен: %s%s\n   Enter — повторить' "$NO" "$a" "$R"; read -r _; return 0; } ;;
+    *domain*)
+      if ! [[ "$a" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+        printf '\n   %s✗ не похоже на домен: %s%s\n   Enter — повторить' "$NO" "$a" "$R"; read -r _; return 0
+      fi
+      local ip me
+      ip=$(getent hosts "$a" 2>/dev/null | awk '{print $1; exit}')
+      me=$(timeout 5 curl -s https://api.ipify.org 2>/dev/null)
+      if [[ -n "$ip" && -n "$me" && "$ip" != "$me" ]]; then
+        printf '\n   %s⚠ домен указывает на %s, а сервер %s%s\n   всё равно сохранить? (y/n) ' "$WARN" "$ip" "$me" "$R"
+        local ok; IFS= read -r ok
+        [[ "$ok" == "y" || "$ok" == "Y" ]] || return 0
+      fi ;;
     *email*)  [[ "$a" =~ ^[^@]+@[^@]+\.[A-Za-z]{2,}$ ]] || { printf '\n   %s✗ не похоже на email: %s%s\n   Enter — повторить' "$NO" "$a" "$R"; read -r _; return 0; } ;;
   esac
   case "$store" in
@@ -550,6 +568,33 @@ pending_setup() {
   echo "$n"
 }
 
+
+service_summary() {
+  local sid="$1" line filled=0 total=0 rest=""
+  clear
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "Настройка: ${NAME_OF[$sid]:-$sid}" "$B"; hr
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    total=$((total+1))
+    local key type store prompt why opts src v
+    IFS='|' read -r key type store prompt why opts src v <<<"$line"
+    local val=""
+    case "$store" in
+      secrets.*) val=$(keys_get "${store#secrets.}" 2>/dev/null) ;;
+      profile.*) val=$(profile_get "${store#profile.}" 2>/dev/null) ;;
+    esac
+    if [[ -n "$val" ]]; then filled=$((filled+1)); row "  ✓ $prompt" "$OK"
+    else row "  ○ $prompt" "$DIM"; rest+="    · $prompt"$'\n'; fi
+  done < <(questions_for "$sid")
+  hr
+  row "Заполнено: $filled из $total"
+  [[ -n "$rest" ]] && row "Осталось:" "$WARN"
+  [[ -n "$rest" ]] && printf '%s' "$rest" | while IFS= read -r l; do row "$l" "$DIM"; done
+  printf '%s╚%s╝%s\n\n   Enter — дальше' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  read -r _
+}
+
 menu_setup() {
   local ids id line key type store prompt why opts src validate
   ids=$(sel_ids)
@@ -567,12 +612,22 @@ menu_setup() {
   row "Установка при этом продолжается в фоне"
   printf '%s╚%s╝%s\n\n   Enter — начать' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   read -r _
-  for line in "${qs[@]}"; do
-    STEP=$((STEP+1))
+  local i=0 cursvc=""
+  while (( i < ${#qs[@]} )); do
+    line="${qs[$i]}"
     id="${line%%|*}"; rest="${line#*|}"
+    STEP=$((i+1))
     IFS='|' read -r key type store prompt why opts src validate <<<"$rest"
+    if [[ -n "$cursvc" && "$id" != "$cursvc" ]]; then service_summary "$cursvc"; fi
+    cursvc="$id"
     ask_question "$key" "$type" "$store" "$prompt" "$why" "$opts" "$src" ""
+    case $? in
+      1) (( i>0 )) && i=$((i-1)); continue ;;
+      2) break ;;
+    esac
+    i=$((i+1))
   done
+  [[ -n "$cursvc" ]] && service_summary "$cursvc"
   clear
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   row "Настройка завершена" "$OK"; hr

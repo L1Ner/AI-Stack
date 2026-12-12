@@ -8,3 +8,5 @@ deps: [packages, edge]
 order: 50
 check: "command -v openclaw"
 install: "official-installer"
+
+needs: [models, channels]   # без них работает, но не отвечает

@@ -1112,7 +1112,13 @@ menu_setup() {
       id="${line%%|*}"; rest="${line#*|}"
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
       if [[ "$id" != "$cursvc" ]]; then
-        row ""; row "  ${NAME_OF[$id]:-$id}" "$C2"; cursvc="$id"
+        local note=""
+        if mm=$(req_missing "$id"); then note="  ⏸ нужен: $mm"
+        else
+          local nd; nd=$(sed -n 's/^needs:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1)
+          [[ -n "$nd" ]] && note="  ⚠ без настроек не заработает"
+        fi
+        row ""; row "  ${NAME_OF[$id]:-$id}$note" "$C2"; cursvc="$id"
       fi
       n=$((n+1))
       v2=""
@@ -1154,6 +1160,11 @@ menu_setup() {
       else
         STEP=$a; TOTAL=${#qs[@]}
         ask_question "$key" "$type" "$store" "$prompt" "$why" "$opts" "$src" ""
+        if ! req_missing "$id" >/dev/null 2>&1; then
+          local q; q=$(cat "$ST/queue" 2>/dev/null || true)
+          [[ "$q" != *"$id"* ]] && printf '%s\n' "${q:+$q }$id" > "$ST/queue" 2>/dev/null || true
+          job_running || echo "   ${OK}✓ требования выполнены — задача $id уйдёт в очередь${R}"
+        fi
       fi
     fi
   done

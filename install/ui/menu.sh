@@ -1386,7 +1386,8 @@ while :; do
          row "диск: $(df -h / | awk "NR==2{print \$5}") · RAM: $(free -m | awk "/Mem:/{print \$3"/"\$2" MB"}")" "$DIM"
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      5) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      5) menu_service ;;
+      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr

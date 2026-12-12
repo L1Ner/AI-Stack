@@ -118,7 +118,32 @@ task_cmd() {
           && log "gum установлен: $(gum --version 2>/dev/null)"
       fi
       apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip >>"$APTLOG" 2>&1
-      log "пакеты установлены: $(dpkg -l curl jq ufw fail2ban 2>/dev/null | awk '/^ii/{print $2}' | tr '\n' ' ')" ;;
+      log "пакеты установлены: $(dpkg -l curl jq ufw fail2ban 2>/dev/null | awk '/^ii/{print $2}' | tr '\n' ' ')"
+
+      # ── swap ────────────────────────────────────────────────────────
+      if ! swapon --show 2>/dev/null | grep -q .; then
+        local mem_mb sz_mb
+        mem_mb=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
+        if   (( mem_mb <= 2048 )); then sz_mb=2048
+        elif (( mem_mb <= 4096 )); then sz_mb=4096
+        else                            sz_mb=4096
+        fi
+        log "→ swap нет, создаю ${sz_mb} МБ…"
+        if fallocate -l "${sz_mb}M" /swapfile >>"$LOG" 2>&1 \
+           && chmod 600 /swapfile \
+           && mkswap /swapfile >>"$LOG" 2>&1 \
+           && swapon /swapfile >>"$LOG" 2>&1; then
+          grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          echo 'vm.swappiness=10' > /etc/sysctl.d/99-appstack.conf
+          sysctl -q vm.swappiness=10 2>/dev/null || true
+          log "✓ swap ${sz_mb} МБ создан (swappiness=10)"
+        else
+          log "⚠ swap создать не удалось — причина в логе"
+        fi
+      else
+        log "swap уже есть: $(swapon --show=SIZE --noheadings 2>/dev/null | head -1 | tr -d ' ')"
+      fi ;;
+
     upgrade)
       export DEBIAN_FRONTEND=noninteractive
       log "→ обновляю систему…"

@@ -1571,8 +1571,6 @@ draw_main() {
   ts=$(date +%H:%M:%S)
   l1=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 2 | sed -n 1p | cut -c1-64)
   l2=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 1 | cut -c1-64)
-  row "$(queue_line)" "$DIM"
-  row "$(base_line)" "$DIM"
   local nw=0 nrun=0
   for i in "${!REG_IDS[@]}"; do
     [[ "${CHOSEN[${REG_IDS[$i]}]:-0}" == 1 ]] || continue

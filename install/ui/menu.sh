@@ -1472,13 +1472,10 @@ menu_services_list() {
 
 menu_card() {
   local id="$1" a qs=0 _l r rel
-  local kids="$id" _j
+  local kids="$id" _j _files=()
   for _j in "${!REG_IDS[@]}"; do [[ "${REG_PARENT[$_j]:-}" == "$id" ]] && kids+=" ${REG_IDS[$_j]}"; done
-  local _n
-  for _j in $kids; do
-    _n=$(questions_for "$_j" 2>/dev/null | wc -l)
-    qs=$((qs + _n))
-  done
+  for _j in $kids; do [[ -r "$ROOT/services.d/$_j.yaml" ]] && _files+=("$ROOT/services.d/$_j.yaml"); done
+  qs=$(awk '/^questions:/{f=1;next} f&&/^[a-zA-Z]/{f=0} f&&/^  - key:/{n++} END{print n+0}' "${_files[@]}" 2>/dev/null)
   while :; do
     clear
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"

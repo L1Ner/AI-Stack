@@ -540,17 +540,26 @@ prov_models_used() {  # $1 = provider id -> сколько моделей про
 
 prov_list() {
   [[ -r "$PROVYAML" ]] || return 0
-  local id ep key nmodels
+  local id ep key nmodels h has
+  local tmp; tmp=$(mktemp)
+  awk -v OFS='|' '
+    /^  - id:/ { if (id != "") print id, e, k; id = $3; e = ""; k = ""; next }
+    /^    endpoint:/ { e = $2 }
+    /^    key:/ { k = $2 }
+    END { if (id != "") print id, e, k }
+  ' "$PROVYAML" > "$tmp"
   while IFS='|' read -r id ep key; do
     [[ -n "$id" ]] || continue
     nmodels=0
-    local h; h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-    [[ -r "/etc/appstack/model-catalogs/$h.json" ]] && \
-      nmodels=$(python3 -c "import json;d=json.load(open('/etc/appstack/model-catalogs/$h.json'));print(len(d.get('data',[])))" 2>/dev/null || echo 0)
-    local has="○"
+    h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
+    if [[ -r "/etc/appstack/model-catalogs/$h.json" ]]; then
+      nmodels=$(python3 -c "import json;print(len(json.load(open('/etc/appstack/model-catalogs/$h.json')).get('data',[])))" 2>/dev/null || echo 0)
+    fi
+    has="○"
     [[ -n "$(keys_get "$key" 2>/dev/null)" ]] && has="✓"
     printf '%s|%s|%s|%s|%s\n' "$id" "$ep" "$key" "$has" "$nmodels"
-  done < <(awk '/^  - id:/{id=$3} /^    endpoint:/{e=$2} /^    key:/{k=$2} id!=""{print id"|"e"|"k}' "$PROVYAML")
+  done < "$tmp"
+  rm -f "$tmp"
 }
 prov_add() { local id="$1" ep="$2" key="$3"; mkdir -p /etc/appstack; touch "$PROVYAML"
   if grep -q "^  - id: $id$" "$PROVYAML"; then

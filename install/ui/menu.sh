@@ -519,7 +519,39 @@ VIS_RE='(vl|vision|4o|gemini|claude|llava|pixtral|qwen-vl)'
 
 # ── провайдеры ──────────────────────────────────────────────────────
 PROVYAML=/etc/appstack/providers.yaml
-prov_list() { [[ -r "$PROVYAML" ]] || return 0; awk '/^  - id:/{id=$3} /^    endpoint:/{e=$2} /^    key:/{k=$2} id!=""{print id"|"e"|"k}' "$PROVYAML"; }
+prov_used_slots() {   # $1 = provider id -> строки вида "слот: model"
+  local pid="$1" slot val
+  for slot in model fallbacks utilityModel decisionModel imageModel voiceModel pdfModel embedModel; do
+    val=$(profile_get "ai.$slot" 2>/dev/null)
+    [[ -z "$val" ]] && continue
+    if [[ "$slot" == "fallbacks" ]]; then
+      local IFS=','; local f
+      for f in $val; do [[ "$f" == "$pid/"* ]] && printf '%s: %s\n' "$slot" "$f"; done
+    else
+      [[ "$val" == "$pid/"* ]] && printf '%s: %s\n' "$slot" "$val"
+    fi
+  done
+}
+
+prov_models_used() {  # $1 = provider id -> сколько моделей провайдера назначено
+  prov_used_slots "$1" | wc -l | tr -d ' '
+}
+
+
+prov_list() {
+  [[ -r "$PROVYAML" ]] || return 0
+  local id ep key nmodels
+  while IFS='|' read -r id ep key; do
+    [[ -n "$id" ]] || continue
+    nmodels=0
+    local h; h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
+    [[ -r "/etc/appstack/model-catalogs/$h.json" ]] && \
+      nmodels=$(python3 -c "import json;d=json.load(open('/etc/appstack/model-catalogs/$h.json'));print(len(d.get('data',[])))" 2>/dev/null || echo 0)
+    local has="○"
+    [[ -n "$(keys_get "$key" 2>/dev/null)" ]] && has="✓"
+    printf '%s|%s|%s|%s|%s\n' "$id" "$ep" "$key" "$has" "$nmodels"
+  done < <(awk '/^  - id:/{id=$3} /^    endpoint:/{e=$2} /^    key:/{k=$2} id!=""{print id"|"e"|"k}' "$PROVYAML")
+}
 prov_add() { local id="$1" ep="$2" key="$3"; mkdir -p /etc/appstack; touch "$PROVYAML"
   if grep -q "^  - id: $id$" "$PROVYAML"; then
     python3 - "$PROVYAML" "$id" "$ep" <<'PY'
@@ -545,8 +577,20 @@ PY
 }
 materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)
   [[ -n "$k" && -n "$ep" ]] || return 0
+  # модели из каталога (если скачан) — чтобы провайдер был валиден по схеме
+  local h models="[]"
+  h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
+  if [[ -r "/etc/appstack/model-catalogs/$h.json" ]]; then
+    models=$(python3 -c "
+import json
+d=json.load(open('/etc/appstack/model-catalogs/$h.json'))
+rows=d.get('data', d if isinstance(d,list) else [])
+out=[{'id':m['id'],'name':m['id']} for m in rows if m.get('id')][:40]
+print(json.dumps(out, ensure_ascii=False))
+" 2>/dev/null || echo "[]")
+  fi
   cat > /tmp/prov.patch.json <<JSON
-{"models":{"providers":{"$id":{"name":"$id","baseUrl":"$ep","auth":"api-key","apiKey":{"source":"store","provider":"store","id":"LLM_${id^^}_KEY"}}}}}
+{"models":{"providers":{"$id":{"name":"$id","baseUrl":"$ep","auth":"api-key","apiKey":{"source":"store","provider":"store","id":"LLM_${id^^}_KEY"},"models":$models}}}}
 JSON
   oc config patch --file /tmp/prov.patch.json --dry-run >>"$ST/engine.log" 2>&1 \
     && oc config patch --file /tmp/prov.patch.json >>"$ST/engine.log" 2>&1 && return 0
@@ -557,14 +601,11 @@ menu_providers() {
   local a id ep k n lines
   while :; do
     lines=("  СВОИ"); n=0
-    while IFS='|' read -r id ep k; do
+    while IFS='|' read -r id ep k has nm; do
       [[ -n "$id" ]] || continue
       n=$((n+1))
-      if [[ -n "$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)" ]]; then
-        lines+=("   $(printf '%2d' $n)) $id  $ep  ✓ ключ · в конфиге")
-      else
-        lines+=("   $(printf '%2d' $n)) $id  $ep  ○ черновик")
-      fi
+      lines+=("   $(printf '%2d' $n)) $(printf '%-12s' "$id") $has ключ · ${nm:-0} моделей")
+      lines+=("        $ep")
     done < <(prov_list)
     (( n == 0 )) && lines+=("   пока нет своих провайдеров")
     lines+=("" "  ВСТРОЕННЫЕ (OpenClaw)" "   Groq · Anthropic · OpenAI · Google · OpenRouter · GitHub Copilot" "   ⓘ подключить ключом здесь или входом в интерфейсе OpenClaw" "" "  a) добавить свой   b) подключить встроенный" "  d) удалить         c) обновить каталог" "  0) Назад")
@@ -599,10 +640,33 @@ menu_providers() {
              [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1 && echo "   ✓ ключ сохранён"
              sleep 1
            fi ;;
-      d|D) printf '\n   id для удаления: '; IFS= read -r id
-           [[ -n "$id" ]] && prov_del "$id" && keys_unset "LLM_${id^^}_KEY" 2>/dev/null
+      d|D) clear; box "Удаление провайдера" "  id провайдера (пусто — отмена):"
+           IFS= read -r id
+           [[ -z "$id" ]] && continue
+           local used; used=$(prov_models_used "$id")
+           if (( used > 0 )); then
+             clear
+             box "Нельзя удалить: $id" \
+               "  Модели этого провайдера назначены на слоты:" \
+               "$(prov_used_slots "$id" | sed 's/^/    · /')" \
+               "" \
+               "  Сначала переназначьте эти слоты на другого провайдера."
+             pause
+             continue
+           fi
+           local nmod; nmod=$(prov_list | awk -F'|' -v p="$id" '$1==p{print $5}')
+           clear
+           box "Удалить провайдера $id?" \
+             "  Моделей в каталоге: ${nmod:-0}" \
+             "  Слоты не используют его модели — удаление безопасно" "" \
+             "  Введите YES для подтверждения:"
+           IFS= read -r a
+           [[ "$a" != "YES" ]] && continue
+           prov_del "$id"
+           keys_unset "LLM_${id^^}_KEY" 2>/dev/null || true
+           oc secrets store rm "LLM_${id^^}_KEY" >/dev/null 2>&1 || true
            oc config unset "models.providers.$id" >>"$ST/engine.log" 2>&1 || true
-           echo "   ✓ удалён"; sleep 1 ;;
+           echo "   ✓ удалён: $id"; pause ;;
       c|C) echo "   обновление каталогов — в карточке провайдера"; sleep 1 ;;
     esac
   done

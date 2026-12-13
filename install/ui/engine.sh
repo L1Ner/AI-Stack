@@ -517,7 +517,21 @@ EXC
       if ! command -v ollama >/dev/null 2>&1; then
         curl -fsSL https://ollama.com/install.sh | sh >>"$LOG" 2>&1
       fi
-      systemctl enable --now ollama >>"$LOG" 2>&1
+      # установщик создаёт службу от пользователя ollama, но не всегда создаёт его дом
+      id ollama >/dev/null 2>&1 || useradd -r -s /bin/false -d /usr/share/ollama ollama >>"$LOG" 2>&1
+      install -d -o ollama -g ollama -m 0755 /usr/share/ollama >>"$LOG" 2>&1 || true
+      install -d -o ollama -g ollama -m 0755 /usr/share/ollama/.ollama >>"$LOG" 2>&1 || true
+      systemctl daemon-reload >>"$LOG" 2>&1 || true
+      systemctl enable --now ollama >>"$LOG" 2>&1 || systemctl restart ollama >>"$LOG" 2>&1
+      local i=0
+      while (( i < 20 )); do
+        curl -sf --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && break
+        sleep 2; i=$((i+1))
+      done
+      if ! systemctl is-active --quiet ollama; then
+        log "✗ Ollama не запустилась: $(journalctl -u ollama -n 2 --no-pager 2>/dev/null | tail -1)"
+        return 1
+      fi
       local om
       om=$(awk -F': *' '/embed_local/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
       om=${om:-nomic-embed-text}

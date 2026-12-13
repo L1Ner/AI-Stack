@@ -2,7 +2,7 @@
 # appstack — точка входа.
 set -Eeuo pipefail
 
-APPSTACK_VERSION="0.1.0-dev"
+APPSTACK_VERSION="0.12.0"
 
 # Разрешаем симлинк: /usr/local/bin/appstack → /opt/appstack/appstack.
 # Без этого APPSTACK_ROOT указывает на каталог симлинка, и lib/ не находится.

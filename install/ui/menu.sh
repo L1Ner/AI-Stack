@@ -1094,8 +1094,9 @@ menu_service() {
       "  7) Язык: ${APPSTACK_LANG:-ru}" \
       "  8) О программе" \
       "  9) Полная проверка (appstack doctor)" \
+      "  10) Обновить AppStack" \
       "" "  0) Назад"
-    ask_num "Выбор [0-9]: " || continue
+    ask_num "Выбор [0-10]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
@@ -1142,6 +1143,11 @@ menu_service() {
          ask_num "Выбор: " || continue
          [[ "$REPLY" == "1" ]] && APPSTACK_LANG=ru
          [[ "$REPLY" == "2" ]] && APPSTACK_LANG=en ;;
+      10) local ab2; ab2=$(appstack_bin)
+         if [[ -z "$ab2" ]]; then clear; box "Обновление AppStack" "  appstack не найден"; pause; continue; fi
+         clear; box "Обновление AppStack" "  текущая: $("$ab2" version | awk '{print $2}')" "" "  запускаю self update…"
+         "$ab2" self update 2>&1 | tail -20
+         pause ;;
       9) local ab; ab=$(appstack_bin)
          if [[ -z "$ab" ]]; then clear; box "Полная проверка" "  appstack не найден"; pause; continue; fi
          clear; box "Полная проверка" "  запускаю appstack doctor…"

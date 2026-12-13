@@ -1138,6 +1138,7 @@ menu_slots() {
     apply_slots && echo "   ${OK}✓ применено в конфиг OpenClaw${R}" || echo "   ${WARN}⚠ не применено — см. лог${R}"
     if [[ "$slot" == "embedModel" ]]; then
       embed_mode_menu
+      return 0
     fi
   done
 }

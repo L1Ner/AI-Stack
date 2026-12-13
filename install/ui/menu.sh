@@ -1425,7 +1425,6 @@ menu_services_list() {
   local ids=() lines=()
   for i in "${!REG_IDS[@]}"; do
     [[ "${REG_KIND[$i]}" == "service" ]] || continue
-    [[ "${REG_IDS[$i]}" == "tgproxy" ]] && continue
     ids+=("${REG_IDS[$i]}")
   done
   local _ord=(vpn ai other) _g _sorted=()

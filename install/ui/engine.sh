@@ -94,7 +94,6 @@ TASKS=(
  "models|openclaw|0|Провайдеры и модели"
  "memory|models|0|Память"
  "channels|openclaw|0|Каналы Telegram"
- "tgproxy|edge|0|Telegram Web Proxy"
  "compose|docker|0|Docker-сервисы"
  "ollama|packages|0|Ollama (локальные модели)"
  "ghostdesk|docker|0|GhostDesk (рабочий стол)"
@@ -318,14 +317,6 @@ JSON
       fi
       oc channels list >>"$LOG" 2>&1 && log "channels list: ok" || true
       log "channels: Telegram настроен" ;;
-    tgproxy)
-      command -v caddy >/dev/null || { log "✗ нет caddy"; return 1; }
-      mkdir -p /etc/caddy/appstack
-      printf '%s {\n    reverse_proxy 127.0.0.1:8082\n}\n' "${TG_DOMAIN:-tg.example.com}" > /etc/caddy/appstack/tg.caddy
-      grep -q 'import /etc/caddy/appstack' /etc/caddy/Caddyfile || echo 'import /etc/caddy/appstack/*.caddy' >> /etc/caddy/Caddyfile
-      caddy validate --config /etc/caddy/Caddyfile >>"$LOG" 2>&1 || { log "✗ Caddyfile невалиден"; return 1; }
-      systemctl reload caddy >>"$LOG" 2>&1
-      log "tgproxy: блок ${TG_DOMAIN:-tg.example.com} добавлен" ;;
     compose)
       mkdir -p /opt/appstack/services
       cat > /opt/appstack/services/compose.yaml <<'YAML'

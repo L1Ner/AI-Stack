@@ -125,7 +125,8 @@ doctor_edge() {
   # SSH: вход по паролю при наличии ключей — лишняя поверхность атаки.
   if [[ -f /etc/ssh/sshd_config ]]; then
     local pwa keys
-    pwa=$( { awk 'tolower($1)=="passwordauthentication"{print tolower($2); exit}' /etc/ssh/sshd_config 2>/dev/null || true; } )
+    # sshd -T даёт действующий конфиг с учётом Include и порядком файлов
+    pwa=$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication"{print tolower($2); exit}')
     [[ -n "$pwa" ]] || pwa="yes"
     keys=$( { cat /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys 2>/dev/null || true; } | grep -c '^ssh-' || true)
     if [[ "$pwa" == "yes" && "${keys:-0}" -gt 0 ]]; then

@@ -3,7 +3,7 @@ kind: service
 name: GhostDesk (рабочий стол)
 group: other
 critical: false
-deps: [packages]
+deps: [docker]
 order: 55
 ports: [3000]
 minutes: 6

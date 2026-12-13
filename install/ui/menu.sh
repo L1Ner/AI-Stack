@@ -1064,7 +1064,7 @@ menu_slots() {
       # рекомендации только из реально доступных моделей, первыми, без дублей
       local recs="" _r _mid _seen=""
       local _all=()
-      for _r in $(sed -n '/^recommended:/,/^[a-z]/p' "$ROOT/presets/recommended-models.yaml" 2>/dev/null | grep -oE '^[[:space:]]*-[[:space:]]*[^[:space:]]+' | sed 's/^-//;s/^[[:space:]]*//'); do
+      for _r in $(sed -n '/^recommended:/,$p' "$ROOT/presets/recommended-models.yaml" 2>/dev/null | sed -n 's/^[[:space:]]*-[[:space:]]*\([A-Za-z0-9_.-]*\/[^[:space:]]*\).*/\1/p'); do
         for _mid in "${ids[@]}"; do
           if [[ "$_mid" == "$_r" || "$_mid" == */"${_r#*/}" ]]; then
             [[ " $recs " == *" $_mid "* ]] || recs+="$_mid "

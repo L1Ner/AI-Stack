@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Драйвер меню: ждёт приглашение по шаблону и отвечает.
 Использование: menu_drive.py --cmd "bash /opt/appstack/install/ui/menu.sh" \
-                 --step "Назначение|Сервисы" "1" --step "Выбор \[0-6\]" "2" ...
+                 --step "1\) Сервисы" "1" --step "Выбор \[0-" "2" ...
 Каждый шаг: регулярка ожидания (по накопленному выводу) + ответ.
 """
 import argparse, os, pty, re, select, subprocess, sys, time

@@ -2005,6 +2005,8 @@ draw_main() {
   printf '   %s> %s' "$C2" "$R"
 }
 
+# Если APPSTACK_NO_MAIN=1 — только загружаем функции (для тестов/автоматизации)
+if [[ -z "${APPSTACK_NO_MAIN:-}" ]]; then
 preflight
 mkdir -p "$ST"
 if ! job_running; then rm -f "$ST/status" "$ST/progress"; echo "0/0" > "$ST/progress"; fi
@@ -2078,3 +2080,4 @@ while :; do
     esac
   fi
 done
+fi

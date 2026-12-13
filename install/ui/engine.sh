@@ -252,9 +252,11 @@ task_cmd() {
       log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)"
       # синхронизируем Caddyfile с web.yaml (если он есть)
       if [[ -r /etc/appstack/web.yaml ]]; then
-        local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile tmp svc host port n=0
-        tmp=$(mktemp)
-        { echo "{"; echo "email $(awk -F': *' '/acme_email/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')"; echo "}"; echo
+        local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile tmp svc host port n=0 _em
+        # временный файл должен иметь расширение .caddyfile, иначе Caddy парсит его как JSON
+        tmp=$(mktemp --suffix=.caddyfile)
+        _em=$(awk -F': *' '/acme_email/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')
+        { echo "{"; [[ -n "$_em" ]] && echo "email $_em"; echo "}"; echo
           while IFS=':' read -r svc host; do
             svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
             [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
@@ -263,7 +265,7 @@ task_cmd() {
             esac
             echo "$host {"; echo "reverse_proxy 127.0.0.1:$port"; echo "}"; echo; n=$((n+1))
           done < "$wy"; } > "$tmp"
-        if caddy validate --config "$tmp" >>"$LOG" 2>&1; then
+        if caddy validate --adapter caddyfile --config "$tmp" >>"$LOG" 2>&1; then
           [[ -f "$cf" ]] && cp "$cf" "$cf.bak.$(date +%s)" 2>/dev/null || true
           mv "$tmp" "$cf"; systemctl reload caddy >>"$LOG" 2>&1 || true
           log "✓ Caddyfile синхронизирован: $n домен(ов)"

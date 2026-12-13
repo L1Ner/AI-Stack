@@ -1777,10 +1777,11 @@ caddy_sync() {
   # синхронизирует Caddyfile с web.yaml: openclaw→18789, n8n→5678, wpp→2096
   local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile svc host port
   [[ -r "$wy" ]] || return 0
-  local tmp; tmp=$(mktemp)
+  local tmp _em; tmp=$(mktemp --suffix=.caddyfile)
+  _em=$(profile_get server.acme_email 2>/dev/null)
   {
     echo "{"
-    echo "email $(profile_get server.acme_email 2>/dev/null || echo 'admin@example.com')"
+    [[ -n "$_em" ]] && echo "email $_em"
     echo "}"
     echo
     while IFS=':' read -r svc host; do
@@ -1799,7 +1800,7 @@ caddy_sync() {
       echo
     done < "$wy"
   } > "$tmp"
-  if caddy validate --config "$tmp" >/dev/null 2>&1; then
+  if caddy validate --adapter caddyfile --config "$tmp" >/dev/null 2>&1; then
     cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)" 2>/dev/null || true
     mv "$tmp" "$cf"
     systemctl reload caddy >/dev/null 2>&1 || true

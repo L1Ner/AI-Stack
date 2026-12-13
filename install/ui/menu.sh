@@ -1666,9 +1666,17 @@ menu_card() {
          local rl=(); if [[ -z "$rel" ]]; then rl+=("  нет связей"); else for r in $rel; do rl+=("  • ${NAME_OF[$r]:-$r} ($(svc_status "$r"))"); done; fi
          clear; box "Связанные сервисы" "${rl[@]}"; pause ;;
       6) local cur; cur=$(awk -v k="$id" '$1==k":"{print $2}' /etc/appstack/web.yaml 2>/dev/null | tr -d '"')
-         clear; box "Домен" "  сейчас: ${cur:-не задан}" "" "  введите новый домен (Enter — оставить):"
+         clear; box "Домен" "  сейчас: ${cur:-не задан}" "" \
+           "  введите домен (например n8n.nl.example.com)" \
+           "  Enter — оставить как есть · - — убрать публикацию"
          IFS= read -r a
-         if [[ -n "$a" ]]; then
+         # валидация: либо пусто, либо настоящий FQDN
+         if [[ "$a" == "-" ]]; then a=""; fi
+         if [[ -n "$a" && ! "$a" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]]; then
+           clear; box "Домен" "  ${NO}✗ это не похоже на домен: $a${R}" "" "  пример: n8n.nl.example.com"
+           pause; continue
+         fi
+         if [[ -n "$a" || "$a" == "" ]]; then
            python3 - "$id" "$a" <<'PY' 2>/dev/null
 import sys,re,os
 sid,host=sys.argv[1],sys.argv[2]

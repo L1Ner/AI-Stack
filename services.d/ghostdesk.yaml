@@ -1,7 +1,7 @@
 id: ghostdesk
 kind: service
 name: GhostDesk (рабочий стол)
-group: desktop
+group: other
 critical: false
 deps: [packages]
 order: 55

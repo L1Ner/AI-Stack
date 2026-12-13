@@ -1,7 +1,7 @@
 id: ollama
 kind: service
 name: Ollama (локальные модели)
-group: ai
+group: other
 critical: false
 deps: [packages]
 order: 60

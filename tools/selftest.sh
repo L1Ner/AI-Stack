@@ -78,7 +78,11 @@ echo "=== 6. Механизмы установки ==="
 [[ -f /opt/appstack/tools/check-deps.sh ]] && bash /opt/appstack/tools/check-deps.sh >/dev/null 2>&1 \
   && ok "зависимости реестра согласованы" || no "deps не согласованы"
 grep -q "uninstall:" /opt/appstack/services.d/*.yaml 2>/dev/null && ok "uninstall объявлен" || sk "uninstall не объявлен"
-grep -q "secrets.providers" /home/openclaw/.openclaw/openclaw.json 2>/dev/null && ok "secrets.providers.store есть" || no "secrets.providers нет"
+python3 -c "
+import json,sys
+d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+sys.exit(0 if d.get('secrets',{}).get('providers',{}).get('store') else 1)" 2>/dev/null \
+  && ok "secrets.providers.store есть" || no "secrets.providers.store нет"
 
 echo
 echo "────────────────────────────────"

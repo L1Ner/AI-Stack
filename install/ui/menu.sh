@@ -1773,6 +1773,42 @@ menu_services_list() {
   done
 }
 
+caddy_sync() {
+  # синхронизирует Caddyfile с web.yaml: openclaw→18789, n8n→5678, wpp→2096
+  local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile svc host port
+  [[ -r "$wy" ]] || return 0
+  local tmp; tmp=$(mktemp)
+  {
+    echo "{"
+    echo "email $(profile_get server.acme_email 2>/dev/null || echo 'admin@example.com')"
+    echo "}"
+    echo
+    while IFS=':' read -r svc host; do
+      svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
+      [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
+      case "$svc" in
+        openclaw) port=18789 ;;
+        n8n)      port=5678 ;;
+        wpp)      port=2096 ;;
+        searxng)  port=8888 ;;
+        *)        continue ;;
+      esac
+      echo "$host {"
+      echo "reverse_proxy 127.0.0.1:$port"
+      echo "}"
+      echo
+    done < "$wy"
+  } > "$tmp"
+  if caddy validate --config "$tmp" >/dev/null 2>&1; then
+    cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)" 2>/dev/null || true
+    mv "$tmp" "$cf"
+    systemctl reload caddy >/dev/null 2>&1 || true
+    return 0
+  fi
+  rm -f "$tmp"; return 1
+}
+
+
 menu_card() {
   local id="$1" a qs=0 _l r rel vo vn _miss
   local _sd="${ROOT:-$HERE}/services.d"

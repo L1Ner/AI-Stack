@@ -249,7 +249,28 @@ task_cmd() {
       if ! command -v caddy >/dev/null 2>&1; then
         log "✗ caddy не установлен — причина в apt.log"; return 1
       fi
-      log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)" ;;
+      log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)"
+      # синхронизируем Caddyfile с web.yaml (если он есть)
+      if [[ -r /etc/appstack/web.yaml ]]; then
+        local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile tmp svc host port n=0
+        tmp=$(mktemp)
+        { echo "{"; echo "email $(awk -F': *' '/acme_email/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')"; echo "}"; echo
+          while IFS=':' read -r svc host; do
+            svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
+            [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
+            case "$svc" in
+              openclaw) port=18789 ;; n8n) port=5678 ;; wpp) port=2096 ;; searxng) port=8888 ;; *) continue ;;
+            esac
+            echo "$host {"; echo "reverse_proxy 127.0.0.1:$port"; echo "}"; echo; n=$((n+1))
+          done < "$wy"; } > "$tmp"
+        if caddy validate --config "$tmp" >>"$LOG" 2>&1; then
+          [[ -f "$cf" ]] && cp "$cf" "$cf.bak.$(date +%s)" 2>/dev/null || true
+          mv "$tmp" "$cf"; systemctl reload caddy >>"$LOG" 2>&1 || true
+          log "✓ Caddyfile синхронизирован: $n домен(ов)"
+        else
+          rm -f "$tmp"; log "⚠ Caddyfile из web.yaml не прошёл валидацию"
+        fi
+      fi ;;
     openclaw)
       id -u openclaw >/dev/null 2>&1 || useradd -m -s /bin/bash openclaw >>"$LOG" 2>&1
       if ! command -v openclaw >/dev/null 2>&1 && [[ ! -x /opt/openclaw/bin/openclaw ]]; then

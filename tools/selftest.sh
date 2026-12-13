@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Самопроверка appstack на живом сервере: что реально работает.
+set -uo pipefail
+PASS=0; FAIL=0; SKIP=0
+ok(){ printf '  \033[32m✓\033[0m %s\n' "$1"; PASS=$((PASS+1)); }
+no(){ printf '  \033[31m✗\033[0m %s\n' "$1"; FAIL=$((FAIL+1)); }
+sk(){ printf '  \033[33m○\033[0m %s\n' "$1"; SKIP=$((SKIP+1)); }
+has(){ command -v "$1" >/dev/null 2>&1; }
+
+echo "=== 1. Точка входа ==="
+has appstack || [[ -x /opt/appstack/appstack ]] && ok "appstack найден" || no "appstack не найден"
+/opt/appstack/appstack version >/dev/null 2>&1 && ok "appstack version работает" || no "version не работает"
+/opt/appstack/appstack help >/dev/null 2>&1 && ok "appstack help работает" || no "help не работает"
+
+echo "=== 2. База ==="
+systemctl is-active --quiet caddy && ok "Caddy активен" || no "Caddy не активен"
+systemctl is-active --quiet docker && ok "Docker активен" || no "Docker не активен"
+systemctl is-active --quiet chrony && ok "chrony активен" || sk "chrony не установлен"
+timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes && ok "время синхронизировано" || no "время не синхронизировано"
+[[ -f /etc/apt/preferences.d/appstack ]] && ok "apt pinning применён" || no "apt pinning отсутствует"
+swapon --show 2>/dev/null | grep -q . && ok "swap есть" || sk "swap отсутствует"
+
+echo "=== 3. OpenClaw ==="
+if id openclaw >/dev/null 2>&1; then
+  ok "пользователь openclaw есть"
+  CFG=/home/openclaw/.openclaw/openclaw.json
+  [[ -f "$CFG" ]] && ok "конфиг openclaw.json есть" || no "конфига нет"
+  python3 -c "import json;json.load(open('$CFG'))" 2>/dev/null && ok "конфиг валиден" || no "конфиг невалиден"
+  U=$(id -u openclaw)
+  runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$U systemctl --user is-active openclaw-gateway >/dev/null 2>&1 \
+    && ok "gateway активен" || no "gateway не активен"
+  TOK=$(sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' /home/openclaw/.openclaw/gateway.systemd.env 2>/dev/null | head -1)
+  if [[ -n "$TOK" ]]; then
+    H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U OPENCLAW_GATEWAY_TOKEN="$TOK" \
+      PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw gateway health 2>&1)
+    grep -qi "OK" <<<"$H" && ok "gateway health OK" || no "gateway health: $(head -1 <<<"$H")"
+  else
+    no "нет OPENCLAW_GATEWAY_TOKEN"
+  fi
+  python3 -c "
+import json,sys
+d=json.load(open('$CFG'))
+p=d.get('models',{}).get('providers',{})
+sys.exit(0 if p else 1)" 2>/dev/null && ok "провайдеры объявлены" || no "провайдеров нет"
+  python3 -c "
+import json,sys
+d=json.load(open('$CFG'))
+m=d.get('agents',{}).get('defaults',{}).get('model',{})
+m=m.get('primary') if isinstance(m,dict) else m
+sys.exit(0 if m else 1)" 2>/dev/null && ok "основная модель назначена" || no "основная модель не назначена"
+else
+  no "пользователь openclaw отсутствует"
+fi
+
+echo "=== 4. Сервисы ==="
+for c in ghostdesk n8n searxng; do
+  docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$c" && ok "контейнер $c работает" || sk "$c не запущен"
+done
+systemctl is-active --quiet ollama && ok "Ollama активна" || sk "Ollama не активна"
+curl -sf --max-time 3 http://127.0.0.1:3000/health/ready >/dev/null 2>&1 && ok "GhostDesk health" || sk "GhostDesk health недоступен"
+curl -sf --max-time 3 http://127.0.0.1:5678 >/dev/null 2>&1 && ok "N8N отвечает" || sk "N8N не отвечает"
+curl -sf --max-time 5 "http://127.0.0.1:8888/search?q=t&format=json" >/dev/null 2>&1 && ok "SearXNG JSON" || sk "SearXNG не отвечает"
+curl -sf --max-time 3 http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && ok "Ollama API" || sk "Ollama API недоступен"
+
+echo "=== 5. HTTPS ==="
+if [[ -r /etc/appstack/web.yaml ]]; then
+  while IFS=':' read -r svc host; do
+    svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
+    [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "https://$host" 2>/dev/null)
+    [[ "$code" =~ ^(200|301|302|401|403)$ ]] && ok "$svc: https://$host → $code" || no "$svc: https://$host → $code"
+  done < /etc/appstack/web.yaml
+else
+  sk "web.yaml отсутствует"
+fi
+
+echo "=== 6. Механизмы установки ==="
+[[ -f /opt/appstack/tools/check-deps.sh ]] && bash /opt/appstack/tools/check-deps.sh >/dev/null 2>&1 \
+  && ok "зависимости реестра согласованы" || no "deps не согласованы"
+grep -q "uninstall:" /opt/appstack/services.d/*.yaml 2>/dev/null && ok "uninstall объявлен" || sk "uninstall не объявлен"
+grep -q "secrets.providers" /home/openclaw/.openclaw/openclaw.json 2>/dev/null && ok "secrets.providers.store есть" || no "secrets.providers нет"
+
+echo
+echo "────────────────────────────────"
+printf "  итог: %d ok · %d ошибок · %d пропущено\n" "$PASS" "$FAIL" "$SKIP"
+(( FAIL > 0 )) && exit 1
+exit 0

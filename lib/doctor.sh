@@ -505,6 +505,10 @@ doctor_openclaw_models() {
   }
 
   local ref bad=0
+  # локальные провайдеры памяти не требуют объявления в models.providers
+  local emb_provider
+  emb_provider=$(jq -r '.memory.search.provider // empty' "$cfg" 2>/dev/null || true)
+  case "$emb_provider" in ollama|local|lmstudio) emb="" ;; esac
   for ref in "$chat" "$util" "$vision" "$emb"; do
     [[ -n "$ref" ]] || continue
     if model_declared "$ref"; then

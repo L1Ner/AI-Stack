@@ -668,6 +668,84 @@ PY
     && return 0
   return 1
 }
+embed_mode_menu() {
+  local a cur cloud_model local_model
+  cur=$(profile_get ai.embed_mode 2>/dev/null)
+  while :; do
+    clear
+    box "Память агента: где хранить векторы" \
+      "  сейчас: ${cur:-не выбрано}" \
+      "" \
+      "  1) Только облако" \
+      "     эмбеддинги у провайдера (например Timeweb bge-m3)" \
+      "     ⓘ нужен ключ провайдера; при сбое память перестанет работать" \
+      "" \
+      "  2) Облако + локальный резерв (Ollama)" \
+      "     основной — облачный, резерв — nomic-embed-text на сервере" \
+      "     ⓘ надёжнее: если облако недоступно, память продолжит работать" \
+      "" \
+      "  3) Только локально (Ollama)" \
+      "     всё на сервере, без ключей и интернета" \
+      "" \
+      "  0) Назад"
+    ask_num "Выбор [0-3]: " || continue
+    a="$REPLY"
+    case "$a" in 0) return 0 ;; 1|2|3) ;; *) continue ;; esac
+
+    cloud_model=$(profile_get ai.embedModel 2>/dev/null)
+    local_model=$(profile_get ai.embed_local 2>/dev/null)
+    [[ -z "$local_model" ]] && local_model="nomic-embed-text"
+    local ep
+    ep=$(profile_get ai.embed_provider 2>/dev/null)
+
+    if [[ "$a" == "1" || "$a" == "2" ]]; then
+      if [[ -z "$cloud_model" || "$cloud_model" == ollama/* ]]; then
+        echo "   ${WARN}сначала выберите облачную модель в слоте 4 (Память/эмбеддинги)${R}"
+        pause; return 0
+      fi
+    fi
+
+    if [[ "$a" == "2" || "$a" == "3" ]]; then
+      if ! command -v ollama >/dev/null 2>&1; then
+        echo "   ${WARN}Ollama не установлена — добавлю сервис в очередь${R}"
+        add_with_deps ollama 2>/dev/null || true
+        printf 'ollama\n' >> "$ST/queue" 2>/dev/null || true
+      fi
+    fi
+
+    case "$a" in
+      1) profile_set ai.embed_mode "cloud"
+         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s"}}}' \
+           "${ep:-openai-compatible}" "$cloud_model" > /tmp/emb.json ;;
+      2) profile_set ai.embed_mode "cloud+local"
+         profile_set ai.embed_local "$local_model"
+         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s","fallback":"ollama"}}}' \
+           "${ep:-openai-compatible}" "$cloud_model" > /tmp/emb.json
+         printf '{"models":{"providers":{"ollama":{"name":"Ollama","baseUrl":"http://127.0.0.1:11434/v1","auth":"api-key","apiKey":"ollama","models":[{"id":"%s","name":"%s"}]}}}}' \
+           "$local_model" "$local_model" > /tmp/ol.json
+         oc config patch --file /tmp/ol.json --dry-run >>"$ST/engine.log" 2>&1 \
+           && oc config patch --file /tmp/ol.json >>"$ST/engine.log" 2>&1 || true ;;
+      3) profile_set ai.embed_mode "local"
+         profile_set ai.embed_local "$local_model"
+         printf '{"memory":{"search":{"enabled":true,"provider":"ollama","model":"%s"}}}' "$local_model" > /tmp/emb.json ;;
+    esac
+
+    if python3 -c "import json;json.load(open('/tmp/emb.json'))" 2>/dev/null \
+       && oc config patch --file /tmp/emb.json --dry-run >>"$ST/engine.log" 2>&1 \
+       && oc config patch --file /tmp/emb.json >>"$ST/engine.log" 2>&1; then
+      cur=$(profile_get ai.embed_mode 2>/dev/null)
+      echo "   ${OK}✓ режим памяти: $cur${R}"
+      printf '   пересобрать индекс сейчас? (y/n) '; IFS= read -r a
+      [[ "$a" == "y" ]] && { oc memory index >>"$ST/engine.log" 2>&1 \
+        && echo "   ${OK}✓ индекс пересобран${R}" || echo "   ${WARN}⚠ см. лог${R}"; }
+    else
+      echo "   ${WARN}⚠ конфиг не применён — см. лог${R}"
+    fi
+    pause
+    return 0
+  done
+}
+
 
 menu_slots() {
   local a slot ids=() q="" n mid w ok cur
@@ -760,62 +838,8 @@ menu_slots() {
     done
     apply_slots && echo "   ${OK}✓ применено в конфиг OpenClaw${R}" || echo "   ${WARN}⚠ не применено — см. лог${R}"
     if [[ "$slot" == "embedModel" ]]; then
-      printf '   ⓘ локальный резерв (Ollama) добавит сервис в установку\n'
-      printf '   включить локальную Ollama как резерв? (y/n) '; IFS= read -r _oll
-      if [[ "$_oll" == "y" ]]; then
-        ROLE_SEL["aux:ollama"]=1
-        add_with_deps ollama 2>/dev/null || true
-        printf 'ollama\n' >> "$ST/queue" 2>/dev/null || true
-        profile_set ai.embed_local "nomic-embed-text" 2>/dev/null || true
-        echo "   ${OK}✓ Ollama включена (nomic-embed-text)${R}"
-      fi
-      printf '   ⓘ локальный резерв (Ollama) добавит сервис в установку\n'
-      printf '   добавить локальный резерв на Ollama? (y/n) '; IFS= read -r a
-      if [[ "$a" == "y" ]]; then
-        ROLE_SEL["local:ollama"]=1
-        cat > /tmp/ollama.patch.json <<JSON
-{"models":{"providers":{"ollama":{"name":"Ollama","baseUrl":"http://127.0.0.1:11434/v1","auth":"api-key","apiKey":"ollama","models":[{"id":"nomic-embed-text"},{"id":"bge-m3"}]}}}}
-JSON
-        oc config patch --file /tmp/ollama.patch.json --dry-run >>"$ST/engine.log" 2>&1 \
-          && oc config patch --file /tmp/ollama.patch.json >>"$ST/engine.log" 2>&1 \
-          && echo "   ${OK}✓ Ollama включена как локальный резерв${R}" \
-          || echo "   ${WARN}⚠ не удалось добавить провайдера Ollama${R}"
-      fi
-      local prev; prev=$(profile_get ai.embed_prev 2>/dev/null)
-      local newm; newm=$(profile_get ai.embedModel 2>/dev/null)
-      if [[ -n "$prev" && "$prev" != "$newm" ]]; then
-        clear
-        printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-        row "Смена модели эмбеддингов" "$B"; hr
-        row "  было:  $prev"
-        row "  стало: $newm"
-        row "  ⓘ проверяю совместимость векторов…" "$DIM"
-        hr
-        printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-        echo
-        echo "   память сейчас:"; oc memory status 2>/dev/null | sed 's/^/     /' | head -5
-        echo
-        if [[ -x "$ROOT/tools/embed-check.sh" ]]; then
-          local pid1="${prev%%/*}" pid2="${newm%%/*}" ep1 ep2 k1 k2 m1 m2
-          ep1=$(awk -v p="$pid1" '$0 ~ "- id: "p"$"{f=1} f&&/endpoint:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
-          ep2=$(awk -v p="$pid2" '$0 ~ "- id: "p"$"{f=1} f&&/endpoint:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
-          k1=$(keys_get "LLM_${pid1^^}_KEY" 2>/dev/null); k2=$(keys_get "LLM_${pid2^^}_KEY" 2>/dev/null)
-          m1="${prev#*/}"; m2="${newm#*/}"
-          if [[ -n "$ep1" && -n "$ep2" ]]; then
-            "$ROOT/tools/embed-check.sh" "$ep1" "$k1" "$m1" "$ep2" "$k2" "$m2" --samples 5 2>/dev/null | tail -4 | sed 's/^/     /'
-          else
-            echo "     проверка недоступна: локальный провайдер или нет endpoint"
-          fi
-        fi
-        echo
-        printf '   пересобрать индекс памяти? (y/n) '; IFS= read -r a
-        [[ "$a" == "y" ]] && oc memory index >>"$ST/engine.log" 2>&1 && echo "   ${OK}✓ индекс пересобран${R}"
-      fi
-      [[ -n "$newm" ]] && profile_set ai.embed_prev "$newm"
-      printf '   пересобрать индекс памяти? (y/n) '; IFS= read -r a
-      if [[ "$a" == "y" ]]; then oc memory index >>"$ST/engine.log" 2>&1 && echo "   ${OK}✓ индекс пересобран${R}"; fi
+      embed_mode_menu
     fi
-    sleep 1
   done
 }
 

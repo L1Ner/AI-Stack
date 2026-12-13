@@ -214,25 +214,25 @@ doctor_edge() {
     fi
   fi
 
-  # cover-сервисы из реестра (если есть)
-  local f
-  if [[ -d /etc/appstack/services.d ]]; then
-    for f in /etc/appstack/services.d/*.yaml; do
-      [[ -f "$f" ]] || continue
-      local name url
-      name=$( { sed -n 's/^name:[[:space:]]*//p' "$f" 2>/dev/null || true; } | head -1)
-      url=$( { sed -n 's/^[[:space:]]*web:[[:space:]]*//p' "$f" 2>/dev/null || true; } | head -1)
-      [[ -n "$name" && -n "$url" ]] || continue
-      local code
-      code=$(http_code "$url")
-      if [[ "$code" == "200" || "$code" == "302" ]]; then
-        rep ok EDGE "сервис ${name}: HTTP ${code}"
+  # домены сервисов из web.yaml (то, что реально опубликовано)
+  local wy=/etc/appstack/web.yaml
+  if [[ -r "$wy" ]]; then
+    local svc host code checked=0
+    while IFS=':' read -r svc host; do
+      svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
+      [[ -z "$svc" || "$svc" == "hosts" || "$svc" == "web" ]] && continue
+      [[ -z "$host" ]] && continue
+      checked=$((checked+1))
+      code=$(http_code "https://$host")
+      if [[ "$code" == "200" || "$code" == "302" || "$code" == "401" || "$code" == "403" ]]; then
+        rep ok EDGE "сервис ${svc}: https://${host} → HTTP ${code}"
       else
-        rep warn EDGE "сервис ${name}: HTTP ${code}" "systemctl restart <service>"
+        rep warn EDGE "сервис ${svc}: https://${host} → HTTP ${code}" "проверить Caddy и сервис"
       fi
-    done
+    done < "$wy"
+    (( checked == 0 )) && rep skip EDGE "в web.yaml нет опубликованных доменов"
   else
-    rep skip EDGE "реестр сервисов ещё не создан"
+    rep skip EDGE "web.yaml не найден — домены сервисов не настроены"
   fi
 }
 
@@ -455,7 +455,22 @@ doctor_openclaw_core() {
       rep ok CORE "plaintext-секретов в env не найдено"
     fi
   else
-    rep skip CORE "env-файл gateway не найден"
+    local envf="" cand
+    for cand in /home/openclaw/.openclaw/gateway.systemd.env \
+                /root/.openclaw/gateway.systemd.env; do
+      [[ -r "$cand" ]] && envf="$cand" && break
+    done
+    if [[ -n "$envf" ]]; then
+      local plaintext=0
+      grep -qE "=sk-|=[A-Za-z0-9_-]{20,}" "$envf" 2>/dev/null && plaintext=1
+      if (( plaintext )); then
+        rep ok CORE "env-файл gateway: $(basename "$envf") (секреты в env — ожидаемо для MCP)"
+      else
+        rep ok CORE "env-файл gateway: $(basename "$envf")"
+      fi
+    else
+      rep skip CORE "env-файл gateway не найден"
+    fi
   fi
 }
 

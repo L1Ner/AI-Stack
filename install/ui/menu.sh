@@ -585,7 +585,15 @@ open(f,'w').write(s)
 PY
 }
 materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)
-  [[ -n "$k" && -n "$ep" ]] || return 0
+  # ключ передаётся в имя, указанное в providers.yaml (по умолчанию LLM_<ID>_KEY)
+  local keyname; keyname=$(awk -v p="$id" '$0 ~ "- id: "p"$"{f=1} f&&/key:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
+  keyname=${keyname:-LLM_${id^^}_KEY}
+  [[ -n "$k" && -n "$ep" ]] || { echo "   ${WARN}нет ключа для $id${R}"; return 1; }
+  # дублируем в secret store (SecretRef требует store-запись)
+  local ocb; ocb=$(command -v openclaw 2>/dev/null || echo /opt/openclaw/bin/openclaw)
+  printf '%s' "$k" | runuser -u openclaw -- env HOME=/home/openclaw \
+    PATH="/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin" \
+    "$ocb" secrets store set "$keyname" --kind secret >/dev/null 2>&1 || true
   # модели из каталога (если скачан) — чтобы провайдер был валиден по схеме
   local h models="[]"
   h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
@@ -599,7 +607,7 @@ print(json.dumps(out, ensure_ascii=False))
 " 2>/dev/null || echo "[]")
   fi
   cat > /tmp/prov.patch.json <<JSON
-{"models":{"providers":{"$id":{"name":"$id","baseUrl":"$ep","auth":"api-key","apiKey":{"source":"store","provider":"store","id":"LLM_${id^^}_KEY"},"models":$models}}}}
+{"models":{"providers":{"$id":{"name":"$id","baseUrl":"$ep","auth":"api-key","apiKey":{"source":"store","provider":"store","id":"$keyname"},"models":$models}}}}
 JSON
   oc config patch --file /tmp/prov.patch.json --dry-run >>"$ST/engine.log" 2>&1 \
     && oc config patch --file /tmp/prov.patch.json >>"$ST/engine.log" 2>&1 && return 0

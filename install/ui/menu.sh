@@ -584,6 +584,104 @@ s=re.sub(r'  - id: '+re.escape(i)+r'\n(    .*\n)*', '', s)
 open(f,'w').write(s)
 PY
 }
+prov_pick_models() {   # $1=id $2=endpoint -> файл со списком моделей
+  local id="$1" ep="$2" h catalog a n sel=() rec=()
+  h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
+  catalog="/etc/appstack/model-catalogs/$h.json"
+  if [[ ! -r "$catalog" ]]; then
+    printf '%s' "[]" > "/tmp/models-$id.json"; return 0
+  fi
+  # рекомендации: первая chat-модель, первая embedding, первая vision
+  mapfile -t rec < <(python3 - "$catalog" <<'PY'
+import json,sys,re
+d=json.load(open(sys.argv[1]))
+rows=d.get('data', d if isinstance(d,list) else [])
+ids=[m.get('id') for m in rows if m.get('id')]
+emb=re.compile(r'(embed|bge|e5|gte|nomic|mxbai)',re.I)
+vis=re.compile(r'(vl|vision|4o|gemini|claude|llava)',re.I)
+gen=re.compile(r'(dall-e|flux|sdxl|stable-diffusion|imagen)',re.I)
+chat=[i for i in ids if not emb.search(i) and not gen.search(i)]
+embm=[i for i in ids if emb.search(i)]
+vism=[i for i in ids if vis.search(i)]
+for lst in (chat[:3], vism[:1], embm[:1]):
+    for x in lst: print(x)
+PY
+)
+  while :; do
+    clear
+    box "Модели провайдера $id" \
+      "  В каталоге: $(python3 -c "import json;print(len(json.load(open('$catalog')).get('data',[])))" 2>/dev/null || echo 0) моделей" \
+      "" \
+      "  1) Загрузить ВСЕ модели в конфиг" \
+      "     ⓘ конфиг станет большим, но все модели доступны" \
+      "  2) Только рекомендованные (${#rec[@]})" \
+      "$(printf '     · %s\n' "${rec[@]}" | head -5)" \
+      "  3) Выбрать вручную" \
+      "  4) Не загружать сейчас (провайдер будет черновиком)" \
+      "" "  0) Назад"
+    ask_num "Выбор [0-4]: " || continue
+    a="$REPLY"
+    case "$a" in
+      0) return 1 ;;
+      1) python3 -c "
+import json
+d=json.load(open('$catalog'))
+rows=d.get('data', d if isinstance(d,list) else [])
+print(json.dumps([m['id'] for m in rows if m.get('id')]))
+" > "/tmp/models-$id.json"; return 0 ;;
+      2) printf '%s\n' "${rec[@]}" | python3 -c "
+import sys,json
+print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))
+" > "/tmp/models-$id.json"; return 0 ;;
+      3) break ;;
+      4) printf '[]' > "/tmp/models-$id.json"; return 0 ;;
+    esac
+  done
+  # ручной выбор
+  local lines=() ids=()
+  while IFS= read -r a; do ids+=("$a"); done < <(python3 -c "
+import json
+d=json.load(open('$catalog'))
+print('\n'.join(m['id'] for m in d.get('data',[]) if m.get('id')))
+")
+  local q="" w ok mid
+  while :; do
+    clear
+    lines=("  поиск: ${q:-*} · номера через пробел · Enter — готово" "")
+    n=0; sel=()
+    for mid in "${ids[@]}"; do
+      ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+      (( ok )) || continue
+      n=$((n+1)); (( n > 20 )) && continue
+      lines+=("  $(printf '%2d' $n)) $mid")
+    done
+    lines+=("" "  найдено: $n")
+    box "Выберите модели (ввод номеров: 1 3 5)" "${lines[@]}"
+    IFS= read -r a
+    case "$a" in
+      "") break ;;
+      "*") q=""; continue ;;
+    esac
+    if [[ "$a" =~ ^[0-9\ ]+$ ]]; then
+      local nn=0
+      for mid in "${ids[@]}"; do
+        ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+        (( ok )) || continue; nn=$((nn+1)); sel+=("$nn:$mid")
+      done
+      printf '%s\n' "${sel[@]}" > "/tmp/models-$id.json"
+      break
+    fi
+    q="$a"
+  done
+  # sel содержит "номер:модель" — оставим только модели
+  printf '%s\n' "${sel[@]}" | sed 's/^[0-9]*://' | python3 -c "
+import sys,json
+print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))
+" > "/tmp/models-$id.json"
+  return 0
+}
+
+
 materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)
   # ключ передаётся в имя, указанное в providers.yaml (по умолчанию LLM_<ID>_KEY)
   local keyname; keyname=$(awk -v p="$id" '$0 ~ "- id: "p"$"{f=1} f&&/key:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
@@ -594,16 +692,13 @@ materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2
   printf '%s' "$k" | runuser -u openclaw -- env HOME=/home/openclaw \
     PATH="/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin" \
     "$ocb" secrets store set "$keyname" --kind secret >/dev/null 2>&1 || true
-  # модели из каталога (если скачан) — чтобы провайдер был валиден по схеме
-  local h models="[]"
-  h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-  if [[ -r "/etc/appstack/model-catalogs/$h.json" ]]; then
+  # модели: список из файла (если задан) или пустой
+  local models="[]" mfile="${3:-}"
+  if [[ -n "$mfile" && -r "$mfile" ]]; then
     models=$(python3 -c "
 import json
-d=json.load(open('/etc/appstack/model-catalogs/$h.json'))
-rows=d.get('data', d if isinstance(d,list) else [])
-out=[{'id':m['id'],'name':m['id']} for m in rows if m.get('id')][:40]
-print(json.dumps(out, ensure_ascii=False))
+ids=json.load(open('$mfile'))
+print(json.dumps([{'id':i,'name':i} for i in ids], ensure_ascii=False))
 " 2>/dev/null || echo "[]")
   fi
   cat > /tmp/prov.patch.json <<JSON
@@ -621,8 +716,11 @@ menu_providers() {
     while IFS='|' read -r id ep k has nm; do
       [[ -n "$id" ]] || continue
       n=$((n+1))
+      local used_txt=""
+      used_txt=$(prov_used_slots "$id" 2>/dev/null | awk -F': ' '{printf "%s, ", $1}' | sed 's/, $//')
       lines+=("   $(printf '%2d' $n)) $(printf '%-12s' "$id") $has ключ · ${nm:-0} моделей")
       lines+=("        $ep")
+      [[ -n "$used_txt" ]] && lines+=("        используется в: $used_txt")
     done < <(prov_list)
     (( n == 0 )) && lines+=("   пока нет своих провайдеров")
     lines+=("" "  ВСТРОЕННЫЕ (OpenClaw)" "   Groq · Anthropic · OpenAI · Google · OpenRouter · GitHub Copilot" "   ⓘ подключить ключом здесь или входом в интерфейсе OpenClaw" "" "  a) добавить свой   b) подключить встроенный" "  d) удалить         c) обновить каталог" "  0) Назад")
@@ -636,11 +734,27 @@ menu_providers() {
            [[ -z "$id" ]] && continue
            printf '   endpoint (https://…/v1): '; IFS= read -r ep
            printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
-           [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1
+           if [[ -z "$k" ]]; then echo "   ${WARN}без ключа провайдер останется черновиком${R}"; continue; fi
+           keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1
            prov_add "$id" "$ep" "$k"
-           if materialize "$id" "$ep"; then echo "   ✓ провайдер записан в OpenClaw"
-           else echo "   ⚠ не удалось записать — см. лог"; fi
-           sleep 1 ;;
+           # скачиваем каталог моделей
+           code=$(timeout 20 curl -s -o "/tmp/cat-$id.json" -w '%{http_code}' -H "Authorization: Bearer $k" "${ep%/}/models" 2>/dev/null)
+           if [[ "$code" == "200" ]]; then
+             mkdir -p /etc/appstack/model-catalogs
+             local hh; hh=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
+             cp "/tmp/cat-$id.json" "/etc/appstack/model-catalogs/$hh.json"
+           fi
+           if prov_pick_models "$id" "$ep"; then
+             if materialize "$id" "$ep" "/tmp/models-$id.json"; then
+               echo "   ${OK}✓ провайдер записан в OpenClaw${R}"
+             else
+               echo "   ${WARN}⚠ не удалось записать — см. лог${R}"
+             fi
+           else
+             prov_add "$id" "$ep" "$k"
+             echo "   ${WARN}провайдер сохранён как черновик (без моделей)${R}"
+           fi
+           sleep 2 ;;
       b|B) clear; box "Встроенные провайдеры" "  1) Groq" "  2) Anthropic" "  3) OpenAI" "  4) Google" "  5) OpenRouter" "  6) GitHub Copilot"
            ask_num "Выбор: " || continue
            case "$REPLY" in

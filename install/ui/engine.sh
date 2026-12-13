@@ -67,17 +67,33 @@ status() { echo "$1" >> "$STATUS"; }
 is_done() { grep -qx "$1" "$DONE" 2>/dev/null; }
 is_bad() { grep -qx "$1" "$ERRS" "$SKIP" 2>/dev/null; }
 # базовые задачи выполняются всегда; остальные — если выбраны или нужны как зависимость
+# нужна ли задача: выбрана сама, либо является транзитивной зависимостью выбранной
 want() {
-  case "$1" in packages|harden|edge) return 0 ;; esac
+  local target="$1"
+  case "$target" in packages|harden|edge) return 0 ;; esac
   [[ ! -s "$SEL" ]] && return 0
-  if grep -qx "$1" "$SEL"; then return 0; fi
-  # автоматически тянем зависимости выбранного
-  local e n d c ds x
-  for e in "${TASKS[@]}"; do
-    IFS='|' read -r n d c ds <<<"$e"
-    grep -qx "$n" "$SEL" || continue
-    IFS=',' read -ra need <<<"$d"
-    for x in "${need[@]}"; do if [[ "$x" == "$1" ]]; then return 0; fi; done
+  grep -qx "$target" "$SEL" && return 0
+
+  # обход в ширину по графу зависимостей от выбранных задач
+  local -a queue=() seen=() deps_of
+  local cur n d x
+  while IFS= read -r n; do queue+=("$n"); done < "$SEL"
+  while (( ${#queue[@]} > 0 )); do
+    cur="${queue[0]}"; queue=("${queue[@]:1}")
+    [[ " ${seen[*]} " == *" $cur "* ]] && continue
+    seen+=("$cur")
+    deps_of=""
+    for n in "${TASKS[@]}"; do
+      case "$n" in
+        "$cur|"*) deps_of="${n#*|}"; deps_of="${deps_of%%|*}"; break ;;
+      esac
+    done
+    IFS=',' read -ra deps_arr <<<"$deps_of"
+    for x in "${deps_arr[@]}"; do
+      [[ -z "$x" ]] && continue
+      [[ "$x" == "$target" ]] && return 0
+      queue+=("$x")
+    done
   done
   return 1
 }

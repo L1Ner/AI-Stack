@@ -279,6 +279,39 @@ task_cmd() {
         log "gateway: active"
       else
         log "⚠ gateway не активен после onboard"
+      fi
+
+      # ── критично для секретов и провайдеров ───────────────────────
+      # 1) gateway.auth.mode=token — иначе CLI не может писать в secret store
+      # 2) secrets.providers.store — иначе SecretRef провайдеров не резолвится
+      local _u _cfg=/home/openclaw/.openclaw/openclaw.json
+      _u=$(id -u openclaw)
+      _oc_init() {
+        runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$_u \
+          PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
+          openclaw "$@"
+      }
+      if ! python3 -c "import json,sys;d=json.load(open('$_cfg'));sys.exit(0 if d.get('gateway',{}).get('auth',{}).get('mode')=='token' else 1)" 2>/dev/null; then
+        local _gtok; _gtok=$(openssl rand -hex 24)
+        runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$_u systemctl --user stop openclaw-gateway >>"$LOG" 2>&1 || true
+        sleep 2
+        printf '{"gateway":{"auth":{"mode":"token","token":"%s"}}}' "$_gtok" > /tmp/gw-init.json
+        _oc_init config patch --file /tmp/gw-init.json >>"$LOG" 2>&1 || true
+        grep -q OPENCLAW_GATEWAY_TOKEN /home/openclaw/.openclaw/gateway.systemd.env 2>/dev/null \
+          || printf 'OPENCLAW_GATEWAY_TOKEN=%s\n' "$_gtok" >> /home/openclaw/.openclaw/gateway.systemd.env
+        chmod 600 /home/openclaw/.openclaw/gateway.systemd.env
+        runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$_u systemctl --user start openclaw-gateway >>"$LOG" 2>&1 || true
+        sleep 6
+        log "✓ gateway auth: token"
+      fi
+      if ! python3 -c "import json,sys;d=json.load(open('$_cfg'));sys.exit(0 if d.get('secrets',{}).get('providers',{}).get('store') else 1)" 2>/dev/null; then
+        runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$_u systemctl --user stop openclaw-gateway >>"$LOG" 2>&1 || true
+        sleep 2
+        printf '{"secrets":{"providers":{"store":{"source":"store"}}}}' > /tmp/sp-init.json
+        _oc_init config patch --file /tmp/sp-init.json >>"$LOG" 2>&1 || true
+        runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$_u systemctl --user start openclaw-gateway >>"$LOG" 2>&1 || true
+        sleep 5
+        log "✓ secrets.providers.store зарегистрирован"
       fi ;;
     wpp)
       export DEBIAN_FRONTEND=noninteractive

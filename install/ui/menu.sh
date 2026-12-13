@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # AppStack — текстовое меню: диагностика, сервисы, настройки, установка, проверка.
 set -uo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
+# BASH_SOURCE работает и при запуске, и при source (иначе ломаются libs)
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=""
 for _c in "$HERE" "$HERE/../.." /opt/appstack /root/ui; do
   [[ -d "$_c/services.d" ]] && { ROOT=$(cd "$_c" && pwd); break; }

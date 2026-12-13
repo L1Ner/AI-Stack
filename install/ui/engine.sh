@@ -505,6 +505,11 @@ YML
           curl -sf --max-time 2 "http://127.0.0.1:8888/search?q=test&format=json" >/dev/null 2>&1 && break
           sleep 2; i=$((i+1))
         done
+        local i2=0
+        while (( i2 < 20 )); do
+          curl -sf --max-time 2 "http://127.0.0.1:8888/search?q=test&format=json" >/dev/null 2>&1 && break
+          sleep 2; i2=$((i2+1))
+        done
         log "✓ SearXNG: 127.0.0.1:8888 (JSON включён, только localhost)"
       else
         log "⚠ SearXNG не запустился — причина в логе"

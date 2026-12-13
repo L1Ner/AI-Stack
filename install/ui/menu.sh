@@ -929,9 +929,17 @@ embed_mode_menu() {
 
     if [[ "$a" == "1" || "$a" == "2" ]]; then
       if [[ -z "$cloud_model" || "$cloud_model" == ollama/* ]]; then
-        echo "   ${WARN}сначала выберите облачную модель в слоте 4 (Память/эмбеддинги)${R}"
+        echo "   ${WARN}сначала выберите ОБЛАЧНУЮ модель эмбеддингов в слоте 4${R}"
         pause; return 0
       fi
+      # модель должна быть эмбеддингом, а не чатом
+      case "${cloud_model,,}" in
+        *bge*|*embed*|*e5*|*gte*|*nomic*|*mxbai*|*jina*) : ;;
+        *) echo "   ${NO}✗ «$cloud_model» не похожа на модель эмбеддингов${R}"
+           echo "   ${DIM}нужна модель с bge/embed/e5/gte/nomic в имени${R}"
+           echo "   ${DIM}например: tw/timeweb/bge-m3${R}"
+           pause; return 0 ;;
+      esac
     fi
 
     if [[ "$a" == "2" || "$a" == "3" ]]; then
@@ -1052,6 +1060,17 @@ menu_slots() {
     mapfile -t ids < <(all_models)
     if (( ${#ids[@]} == 0 )); then
       echo "   ${WARN}каталогов нет — сначала подключите провайдера и скачайте каталог${R}"; sleep 2; continue
+    fi
+    # для слота эмбеддингов оставляем только embedding-модели
+    if [[ "$slot" == "embedModel" ]]; then
+      local _emb=() _m
+      for _m in "${ids[@]}"; do
+        case "${_m,,}" in
+          *bge*|*embed*|*e5/*|*gte*|*nomic*|*mxbai*|*jina*) _emb+=("$_m") ;;
+        esac
+      done
+      if (( ${#_emb[@]} > 0 )); then ids=("${_emb[@]}")
+      else echo "   ${WARN}в каталоге нет моделей эмбеддингов${R}"; sleep 2; fi
     fi
     q=""
     while :; do

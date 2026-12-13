@@ -21,6 +21,15 @@ if [[ -f "${APPSTACK_ROOT}/VERSION" ]]; then
   [[ -n "$APPSTACK_VERSION" ]] || APPSTACK_VERSION="0.0.0-unknown"
 fi
 
+# Каталог текстового интерфейса (TUI).
+appstack_ui_dir() {
+  local d
+  for d in "${APPSTACK_ROOT}/install/ui" /root/ui /opt/appstack/install/ui; do
+    [[ -f "${d}/menu.sh" ]] && { printf '%s' "$d"; return 0; }
+  done
+  return 1
+}
+
 JSON_MODE=0
 GROUP_FILTER=""
 DOCTOR_NOTIFY=0
@@ -40,6 +49,7 @@ appstack — обслуживание личного application-сервера
   appstack <команда> [опции]
 
 Команды:
+  menu                   текстовый интерфейс управления (TUI)
   doctor                 диагностика сервера
   self bundle [FILE]     собрать standalone-скрипт
   self verify [DIR]      проверить контрольные суммы и подпись
@@ -68,10 +78,14 @@ require_root() {
   [[ "$(id -u)" -eq 0 ]] || { echo "нужен root" >&2; exit 1; }
 }
 
-cmd="${1:-help}"
+cmd="${1:-}"
 shift || true
 
 case "$cmd" in
+  menu|tui|ui)
+    UI_DIR=$(appstack_ui_dir) || { echo "не найден install/ui/menu.sh" >&2; exit 1; }
+    exec bash "${UI_DIR}/menu.sh" "$@"
+    ;;
   doctor)
     doctor_run "$@"
     exit $?
@@ -89,6 +103,11 @@ case "$cmd" in
     exit 0
     ;;
   "")
+    # Без аргументов: если это терминал — открываем TUI, иначе справка.
+    if [[ -t 0 && -t 1 ]]; then
+      UI_DIR=$(appstack_ui_dir) || { usage; exit 0; }
+      exec bash "${UI_DIR}/menu.sh"
+    fi
     usage
     exit 0
     ;;

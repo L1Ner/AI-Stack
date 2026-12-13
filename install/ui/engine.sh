@@ -111,6 +111,19 @@ task_cmd() {
   case "$1" in
     packages)
       export DEBIAN_FRONTEND=noninteractive
+      # ── проверка свободного места ───────────────────────────────────
+      local free_gb
+      free_gb=$(df -BG --output=avail / 2>/dev/null | tail -1 | tr -dc '0-9')
+      free_gb=${free_gb:-0}
+      if (( free_gb < 8 )); then
+        log "✗ мало места: ${free_gb} ГБ свободно, нужно минимум 8 ГБ"
+        log "  освободите место и повторите установку"
+        return 1
+      elif (( free_gb < 15 )); then
+        log "⚠ свободно ${free_gb} ГБ — может не хватить для Docker-образов"
+      else
+        log "место: ${free_gb} ГБ свободно"
+      fi
       # если прошлая установка была прервана — dpkg блокирует всё
       if dpkg --audit 2>/dev/null | grep -q .; then
         log "⚠ dpkg в незавершённом состоянии — восстанавливаю"
@@ -125,6 +138,28 @@ task_cmd() {
       fi
       apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip >>"$APTLOG" 2>&1
       log "пакеты установлены: $(dpkg -l curl jq ufw fail2ban 2>/dev/null | awk '/^ii/{print $2}' | tr '\n' ' ')"
+
+      # ── apt pinning: вендорские репозитории важнее дистрибутива ─────
+      if [[ -r "$HERE/../system/apt-preferences-appstack" ]]; then
+        install -m0644 "$HERE/../system/apt-preferences-appstack" /etc/apt/preferences.d/appstack \
+          && log "✓ apt pinning применён (caddy, docker-ce, nodejs)" \
+          || log "⚠ apt pinning не применён"
+      fi
+      # ── отключение пароля SSH (после проверки ключа) ───────────────
+      if [[ -s /root/.ssh/authorized_keys ]] || [[ -s /home/openclaw/.ssh/authorized_keys ]]; then
+        local sshd_dir=/etc/ssh/sshd_config.d
+        mkdir -p "$sshd_dir"
+        printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > "$sshd_dir/99-appstack.conf"
+        if sshd -t 2>/dev/null; then
+          systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+          log "✓ вход по паролю отключён (ключи на месте)"
+        else
+          rm -f "$sshd_dir/99-appstack.conf"
+          log "⚠ конфиг sshd не прошёл проверку — пароль оставлен"
+        fi
+      else
+        log "⚠ нет authorized_keys — пароль SSH не отключаю (риск потерять доступ)"
+      fi
 
       # ── swap ────────────────────────────────────────────────────────
       if ! swapon --show 2>/dev/null | grep -q .; then
@@ -702,16 +737,34 @@ oc_config_mutate() {
   return $rc
 }
 
+# была ли последняя ошибка из-за памяти
+oom_detected() {
+  dmesg 2>/dev/null | tail -40 | grep -qiE "out of memory|oom-kill|killed process" \
+    || journalctl -k -n 40 --no-pager 2>/dev/null | grep -qiE "out of memory|oom-kill"
+}
+
 run_task() {
-  local name="$1" desc="$2" crit="$3"
+  local name="$1" desc="$2" crit="$3" attempt=0 ok=0
   log "▶ $desc — начало"; status "● $desc"; echo "$name" >> "$RUNNING"
-  if ! task_cmd "$name"; then
+  while (( attempt < 2 )); do
+    attempt=$((attempt+1))
+    if task_cmd "$name"; then ok=1; break; fi
+    (( ok == 1 )) && break
+    if (( attempt == 1 )) && oom_detected; then
+      log "⚠ $desc — похоже на нехватку памяти, повторяю попытку"
+      sleep 5
+      continue
+    fi
+    break
+  done
+  if (( ok == 0 )); then
     echo "$name" >> "$ERRS"; log "✗ $desc — ОШИБКА"
     if [[ "$crit" == "1" ]]; then
       echo "$name" >> "$STOP"; status "✗ Критическая ошибка: $desc — установка остановлена"
     else
       status "⚠ $desc — ошибка, продолжаю"
     fi
+    sed -i "/^$name\$/d" "$RUNNING" 2>/dev/null || true
     return 1
   fi
   echo "$name" >> "$DONE"

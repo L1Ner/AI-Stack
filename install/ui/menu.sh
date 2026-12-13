@@ -1313,9 +1313,34 @@ PY
          local vl=() _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); vl+=("  $_k) ${NAME_OF[$_i2]:-$_i2}"); done
          clear; box "Реализация" "${vl[@]}"; ask_num "Выбор: " || continue
          (( REPLY>=1 && REPLY<=${#alts[@]} )) && id="${alts[$((REPLY-1))]}" ;;
-      8) clear; box "Удалить ${NAME_OF[$id]:-$id}?" "  Будут удалены контейнеры, конфиг, данные" "" "  Введите YES для подтверждения:"
+      8) clear
+         local has_data="нет"
+         docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$id" && has_data="да (контейнер)"
+         box "Удалить ${NAME_OF[$id]:-$id}?" \
+           "  Будет удалено:" \
+           "    · контейнер и том (если есть): $has_data" \
+           "    · запись в web.yaml" \
+           "    · настройки в профиле" \
+           "  НЕ будет удалено:" \
+           "    · бэкапы в S3" \
+           "    · пакеты базы" "" \
+           "  Введите YES для подтверждения:"
          IFS= read -r a
-         [[ "$a" == "YES" ]] && { echo "   удаление — в следующей версии"; sleep 2; } ;;
+         if [[ "$a" == "YES" ]]; then
+           printf '   удаляю %s…\n' "$id"
+           docker rm -f "$id" >/dev/null 2>&1 || true
+           docker volume rm "${id}_data" >/dev/null 2>&1 || true
+           python3 - "$id" <<'PY' 2>/dev/null
+import sys,re,os
+sid=sys.argv[1]; f='/etc/appstack/web.yaml'
+if os.path.exists(f):
+    lines=[l for l in open(f).read().splitlines() if not re.match(r'\s+'+re.escape(sid)+r':', l)]
+    open(f,'w').write('\n'.join(lines)+'\n')
+PY
+           printf '   ✓ %s удалён (настройки в профиле сохранены)\n' "$id"
+           pause
+           return 0
+         fi ;;
     esac
   done
 }

@@ -897,6 +897,17 @@ PY
     && return 0
   return 1
 }
+prov_of_model() {   # $1=tw/model -> id провайдера
+  printf '%s' "${1%%/*}"
+}
+prov_endpoint() {   # $1=id -> endpoint
+  awk -v p="$1" '$0 ~ "- id: "p"$"{f=1} f&&/endpoint:/{print $2;exit}' /etc/appstack/providers.yaml 2>/dev/null
+}
+prov_keyname() {    # $1=id -> имя секрета
+  awk -v p="$1" '$0 ~ "- id: "p"$"{f=1} f&&/key:/{print $2;exit}' /etc/appstack/providers.yaml 2>/dev/null
+}
+
+
 embed_mode_menu() {
   local a cur cloud_model local_model
   cur=$(profile_get ai.embed_mode 2>/dev/null)
@@ -952,14 +963,18 @@ embed_mode_menu() {
 
     case "$a" in
       1) profile_set ai.embed_mode "cloud"
-         local cbase; cbase=$(profile_get ai.embed_base 2>/dev/null)
-         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s","fallback":"none","remote":{"baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}}}' \
-           "${ep:-openai-compatible}" "$cloud_model" "${cbase:-https://api.timeweb.ai/v1}" > /tmp/emb.json ;;
+         local _pid _pep _pkey
+         _pid=$(prov_of_model "$cloud_model")
+         _pep=$(prov_endpoint "$_pid"); _pkey=$(prov_keyname "$_pid")
+         printf '{"memory":{"search":{"enabled":true,"provider":"openai-compatible","model":"%s","fallback":"none","remote":{"baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
+           "$cloud_model" "$_pep" "$_pkey" > /tmp/emb.json ;;
       2) profile_set ai.embed_mode "cloud+local"
          profile_set ai.embed_local "$local_model"
-         local cbase2; cbase2=$(profile_get ai.embed_base 2>/dev/null)
-         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s","fallback":"ollama","remote":{"baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}}}' \
-           "${ep:-openai-compatible}" "$cloud_model" "${cbase2:-https://api.timeweb.ai/v1}" > /tmp/emb.json
+         local _pid2 _pep2 _pkey2
+         _pid2=$(prov_of_model "$cloud_model")
+         _pep2=$(prov_endpoint "$_pid2"); _pkey2=$(prov_keyname "$_pid2")
+         printf '{"memory":{"search":{"enabled":true,"provider":"openai-compatible","model":"%s","fallback":"ollama","remote":{"baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
+           "$cloud_model" "$_pep2" "$_pkey2" > /tmp/emb.json
          printf '{"models":{"providers":{"ollama":{"name":"Ollama","baseUrl":"http://127.0.0.1:11434/v1","auth":"api-key","apiKey":"ollama","models":[{"id":"%s","name":"%s"}]}}}}' \
            "$local_model" "$local_model" > /tmp/ol.json
          oc config patch --file /tmp/ol.json --dry-run >>"$ST/engine.log" 2>&1 \

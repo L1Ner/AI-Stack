@@ -8,7 +8,7 @@ bad=0
 
 for f in "$ROOT"/services.d/*.yaml; do
   id=$(basename "$f" .yaml)
-  deps=$(sed -n 's/^deps:[[:space:]]*//p' "$f" | head -1 | tr -d '[]')
+  deps=$(sed -n 's/^deps:[[:space:]]*//p' "$f" | head -1 | tr -d '[]' | tr -d ' ')
   # блок задачи в движке
   block=$(awk -v t="    $id)" '$0==t{f=1;next} f&&/^    [a-z0-9_-]+\)/{exit} f' "$ENG")
   [[ -z "$block" ]] && continue

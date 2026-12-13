@@ -944,8 +944,40 @@ embed_mode_menu() {
 }
 
 
+sync_profile_from_oc() {
+  # подтягивает назначения моделей из конфига OpenClaw в profile.yaml
+  local cfg=/home/openclaw/.openclaw/openclaw.json
+  [[ -r "$cfg" ]] || return 0
+  command -v oc >/dev/null 2>&1 || return 0
+  local j
+  j=$(runuser -u openclaw -- env HOME=/home/openclaw PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
+      python3 - "$cfg" <<'PY' 2>/dev/null
+import json,sys
+d=json.load(open(sys.argv[1]))
+a=d.get("agents",{}).get("defaults",{})
+def val(x):
+    if isinstance(x,dict): return x.get("primary","")
+    return x or ""
+m=val(a.get("model"))
+fb=a.get("model",{})
+fbs=fb.get("fallbacks",[]) if isinstance(fb,dict) else []
+print("model|"+m)
+print("fallbacks|"+",".join(fbs))
+for k in ("utilityModel","decisionModel","imageModel","voiceModel","pdfModel"):
+    print(k+"|"+val(a.get(k)))
+print("embedModel|"+val(d.get("memory",{}).get("search",{}).get("model")))
+PY
+)
+  local slot v
+  while IFS='|' read -r slot v; do
+    [[ -n "$v" ]] && profile_set "ai.$slot" "$v" 2>/dev/null || true
+  done <<< "$j"
+}
+
+
 menu_slots() {
   local a slot ids=() q="" n mid w ok cur
+  sync_profile_from_oc
   while :; do
     clear
     local lines=("  номер — назначить · 0) Назад")

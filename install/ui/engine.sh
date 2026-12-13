@@ -936,7 +936,8 @@ req_ok() {
   req=$(sed -n 's/^requires:[[:space:]]*//p' "$dir/$id.yaml" | head -1 | sed 's/#.*//' | tr -d '" ')
   [[ -z "$req" ]] && return 0
   key="${req##*.}"
-  val=$(awk -F': *' -v k="$key" '$1 ~ "^"k"$" {print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+  # -F': *' оставляет ведущие пробелы в $1 — снимаем их через gsub
+  val=$(awk -F': *' -v k="$key" '{k1=$1; gsub(/^[ \t]+/,"",k1)} k1==k {print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
   [[ -n "$val" ]]
 }
 

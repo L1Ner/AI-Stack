@@ -1220,11 +1220,15 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     fi
     if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then
       n=0
-      # перебираем ТОТ ЖЕ список, что показан (_ordered), иначе выберется другая модель
-      for mid in "${_ordered[@]}"; do
-        ok=1
-        for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+      # перебираем ids с тем же фильтром, что и показ выше
+      for mid in "${ids[@]}"; do
+        ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
         (( ok )) || continue
+        case "$purpose" in
+          chat)   [[ "${mid,,}" =~ $EMB_RE || "${mid,,}" =~ $GEN_RE ]] && continue ;;
+          embed)  [[ "${mid,,}" =~ $EMB_RE ]] || continue ;;
+          vision) [[ "${mid,,}" =~ $VIS_RE ]] || continue ;;
+        esac
         n=$((n+1)); (( n==a )) && MODELS_PRIMARY="$mid"
       done
       break

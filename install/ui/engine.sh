@@ -97,6 +97,7 @@ TASKS=(
  "ollama|packages|0|Ollama (локальные модели)"
  "ghostdesk|docker|0|GhostDesk (рабочий стол)"
  "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
+ "searxng|docker|0|SearXNG (веб-поиск)"
  "tts|openclaw|0|Синтез речи (TTS)"
  "web-search|openclaw|0|Веб-поиск агента"
  "n8n|docker|0|N8N"
@@ -478,6 +479,35 @@ EXC
         log "✓ N8N запущен на 127.0.0.1:5678"
       else
         log "⚠ N8N не запустился — причина в логе"
+      fi ;;
+    searxng)
+      docker rm -f searxng >>"$LOG" 2>&1 || true
+      mkdir -p /etc/appstack/searxng
+      if [[ ! -f /etc/appstack/searxng/settings.yml ]]; then
+        cat > /etc/appstack/searxng/settings.yml <<'YML'
+use_default_settings: true
+server:
+  secret_key: "appstack-local"
+  limiter: false
+  image_proxy: false
+search:
+  formats:
+    - html
+    - json
+YML
+      fi
+      if docker run -d --name searxng --restart unless-stopped \
+           -p 127.0.0.1:8888:8080 \
+           -v /etc/appstack/searxng:/etc/searxng \
+           docker.io/searxng/searxng:latest >>"$LOG" 2>&1; then
+        local i=0
+        while (( i < 20 )); do
+          curl -sf --max-time 2 "http://127.0.0.1:8888/search?q=test&format=json" >/dev/null 2>&1 && break
+          sleep 2; i=$((i+1))
+        done
+        log "✓ SearXNG: 127.0.0.1:8888 (JSON включён, только localhost)"
+      else
+        log "⚠ SearXNG не запустился — причина в логе"
       fi ;;
     tts)
       local tp tv

@@ -97,6 +97,8 @@ TASKS=(
  "ollama|packages|0|Ollama (локальные модели)"
  "ghostdesk|docker|0|GhostDesk (рабочий стол)"
  "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
+ "tts|openclaw|0|Синтез речи (TTS)"
+ "web-search|openclaw|0|Веб-поиск агента"
  "n8n|docker|0|N8N"
  "backup|harden|0|Резервное копирование"
  "verify|packages|0|Проверка"
@@ -476,6 +478,30 @@ EXC
         log "✓ N8N запущен на 127.0.0.1:5678"
       else
         log "⚠ N8N не запустился — причина в логе"
+      fi ;;
+    tts)
+      local tp tv
+      tp=$(awk -F': *' '/tts_provider/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+      tv=$(awk -F': *' '/tts_voice/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+      if [[ -z "$tp" ]]; then log "⏸ TTS — не настроен (провайдер не выбран)"; else
+        cat > /tmp/tts.patch.json <<JSON
+{"tts":{"provider":"$tp"${tv:+,"voice":"$tv"}}}
+JSON
+        oc config patch --file /tmp/tts.patch.json --dry-run >>"$LOG" 2>&1 \
+          && oc config patch --file /tmp/tts.patch.json >>"$LOG" 2>&1 \
+          && log "✓ TTS: $tp${tv:+, голос $tv}" || log "⚠ TTS не применён — см. лог"
+      fi ;;
+    web-search)
+      local sp sk
+      sp=$(awk -F': *' '/search_provider/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+      sk=$(awk -F': *' '/^SEARCH_API_KEY:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+      if [[ -z "$sp" || -z "$sk" ]]; then log "⏸ Веб-поиск — не настроен"; else
+        cat > /tmp/ws.patch.json <<JSON
+{"plugins":{"entries":{"web-search":{"config":{"provider":"$sp","apiKey":{"source":"store","provider":"store","id":"SEARCH_API_KEY"}}}}}}
+JSON
+        oc config patch --file /tmp/ws.patch.json --dry-run >>"$LOG" 2>&1 \
+          && oc config patch --file /tmp/ws.patch.json >>"$LOG" 2>&1 \
+          && log "✓ Веб-поиск: $sp" || log "⚠ Веб-поиск не применён — см. лог"
       fi ;;
     verify)
       # согласованность версий и состояния

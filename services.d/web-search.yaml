@@ -1,0 +1,23 @@
+id: web-search
+kind: config
+parent: openclaw
+name: Веб-поиск агента
+group: ai
+critical: false
+deps: [openclaw]
+order: 86
+minutes: 2
+check: "oc config get plugins.entries.web-search >/dev/null 2>&1"
+install: "oc config patch plugins.entries.web-search (провайдер + ключ)"
+questions:
+  - key: search_provider
+    prompt: "Провайдер веб-поиска"
+    why: "Через него агент ищет в интернете. Tavily — проще всего"
+    type: choice
+    options: [tavily, brave, serper]
+    store: profile.ai.search_provider
+  - key: search_key
+    prompt: "API-ключ поиска"
+    why: "Ключ от выбранного провайдера"
+    type: secret
+    store: secrets.SEARCH_API_KEY

@@ -1,0 +1,22 @@
+id: tts
+kind: config
+parent: openclaw
+name: Синтез речи (TTS)
+group: ai
+critical: false
+deps: [openclaw]
+order: 85
+minutes: 2
+check: "oc config get tts >/dev/null 2>&1"
+install: "oc config patch tts.provider + голос"
+questions:
+  - key: tts_provider
+    prompt: "Провайдер синтеза речи"
+    why: "Кто озвучивает ответы агента. Часто это другой провайдер, чем для текста"
+    type: choice
+    options: [openai, azure, elevenlabs, локальный]
+    store: profile.ai.tts_provider
+  - key: tts_voice
+    prompt: "Голос"
+    why: "Имя голоса у провайдера, например alloy или en-US-JennyNeural"
+    store: profile.ai.tts_voice

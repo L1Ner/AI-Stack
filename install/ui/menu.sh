@@ -1447,6 +1447,11 @@ tts_setup() {
       "     каждый ответ — голосом" \
       "  4) только по запросу (tagged)" \
       "     агент сам решает, вставляя [[tts:...]]" \
+      "" \
+      "  ⓘ В любом из этих режимов озвучиваются только ФИНАЛЬНЫЕ" \
+      "    ответы (tts.mode = final). Ответы инструментов и служебные" \
+      "    блоки в голос не попадают — чтобы не было лишнего шума." \
+      "    Режим all (озвучивать всё) в интерфейсе не выставляется." \
       "" "  0) Назад"
     ask_num "Выбор [0-4]: " || continue
     case "$REPLY" in
@@ -1464,7 +1469,7 @@ tts_setup() {
 
     # локальный режим
     if [[ "$prov" == "локальный CLI" ]]; then
-      printf '{"tts":{"auto":"%s","provider":"tts-local-cli","providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}' "$mode" > /tmp/tts.json
+      printf '{"tts":{"auto":"%s","mode":"final","provider":"tts-local-cli","providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}' "$mode" > /tmp/tts.json
     else
       local ep2 kid
       case "$prov" in
@@ -1473,17 +1478,22 @@ tts_setup() {
         *) ep2=""; kid="TTS_API_KEY" ;;
       esac
       if [[ -n "$ep2" ]]; then
-        printf '{"tts":{"auto":"%s","provider":"openai","providers":{"openai":{"voice":"%s","model":"%s","baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
+        printf '{"tts":{"auto":"%s","mode":"final","provider":"openai","providers":{"openai":{"voice":"%s","model":"%s","baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
           "$mode" "${voice:-alloy}" "$model" "$ep2" "$kid" > /tmp/tts.json
       else
-        printf '{"tts":{"auto":"%s","provider":"%s","providers":{"%s":{"voice":"%s"%s}}}}' \
+        printf '{"tts":{"auto":"%s","mode":"final","provider":"%s","providers":{"%s":{"voice":"%s"%s}}}}' \
           "$mode" "$prov" "$prov" "${voice:-}" "${model:+,\"model\":\"$model\"}" > /tmp/tts.json
       fi
     fi
     if python3 -c "import json;json.load(open('/tmp/tts.json'))" 2>/dev/null \
        && oc config patch --file /tmp/tts.json --dry-run >>"$ST/engine.log" 2>&1 \
        && oc config patch --file /tmp/tts.json >>"$ST/engine.log" 2>&1; then
-      clear; box "TTS применён" "  провайдер: $prov" "  модель: ${model:-по умолчанию}" "  голос: ${voice:-по умолчанию}" "  когда: $mode"
+      clear; box "TTS применён" \
+        "  провайдер: $prov" \
+        "  модель: ${model:-по умолчанию}" \
+        "  голос: ${voice:-по умолчанию}" \
+        "  когда: $mode" \
+        "  что: только финальные ответы (mode=final)"
       pause
     else
       clear; box "TTS" "  ${WARN}⚠ конфиг не применён — см. лог${R}"; pause

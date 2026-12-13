@@ -146,15 +146,26 @@ task_cmd() {
           || log "⚠ apt pinning не применён"
       fi
       # ── отключение пароля SSH (после проверки ключа) ───────────────
-      if [[ -s /root/.ssh/authorized_keys ]] || [[ -s /home/openclaw/.ssh/authorized_keys ]]; then
+      # ВАЖНО: sshd берёт ПЕРВОЕ встреченное значение, поэтому файл должен
+      # идти раньше cloud-init (50-cloud-init.conf) — используем префикс 00-
+      local keys_ok=0
+      for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
+        [[ -s "$f" ]] && (( $(grep -c . "$f" 2>/dev/null) > 0 )) && keys_ok=1
+      done
+      if (( keys_ok == 1 )); then
         local sshd_dir=/etc/ssh/sshd_config.d
         mkdir -p "$sshd_dir"
-        printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > "$sshd_dir/99-appstack.conf"
+        printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > "$sshd_dir/00-appstack.conf"
+        rm -f "$sshd_dir/99-appstack.conf"
         if sshd -t 2>/dev/null; then
           systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
-          log "✓ вход по паролю отключён (ключи на месте)"
+          if sshd -T 2>/dev/null | grep -qi '^passwordauthentication no'; then
+            log "✓ вход по паролю отключён (проверено sshd -T)"
+          else
+            log "⚠ пароль всё ещё включён — конфликт с cloud-init, нужен ручной разбор"
+          fi
         else
-          rm -f "$sshd_dir/99-appstack.conf"
+          rm -f "$sshd_dir/00-appstack.conf"
           log "⚠ конфиг sshd не прошёл проверку — пароль оставлен"
         fi
       else

@@ -94,11 +94,10 @@ TASKS=(
  "models|openclaw|0|Провайдеры и модели"
  "memory|models|0|Память"
  "channels|openclaw|0|Каналы Telegram"
- "compose|docker|0|Docker-сервисы"
  "ollama|packages|0|Ollama (локальные модели)"
  "ghostdesk|docker|0|GhostDesk (рабочий стол)"
  "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
- "n8n|compose|0|N8N"
+ "n8n|docker|0|N8N"
  "backup|harden|0|Резервное копирование"
  "verify|packages|0|Проверка"
 )
@@ -317,23 +316,6 @@ JSON
       fi
       oc channels list >>"$LOG" 2>&1 && log "channels list: ok" || true
       log "channels: Telegram настроен" ;;
-    compose)
-      mkdir -p /opt/appstack/services
-      cat > /opt/appstack/services/compose.yaml <<'YAML'
-services:
-  n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
-    restart: unless-stopped
-    ports: ["127.0.0.1:5678:5678"]
-    volumes: ["n8n_data:/home/node/.n8n"]
-volumes:
-  n8n_data:
-YAML
-      docker compose -f /opt/appstack/services/compose.yaml up -d >>"$LOG" 2>&1 || { log "⚠ compose не поднялся"; return 1; }
-      sleep 5
-      local names; names=$(docker ps --format '{{.Names}}' 2>/dev/null | tr '\n' ' ')
-      if [[ -z "$names" ]]; then log "✗ контейнеры не запустились"; return 1; fi
-      log "compose: $names" ;;
     backup)
       command -v restic >/dev/null || apt-get install -y -qq restic >>"$APTLOG" 2>&1
       command -v sqlite3 >/dev/null || apt-get install -y -qq sqlite3 >>"$APTLOG" 2>&1

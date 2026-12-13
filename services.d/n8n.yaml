@@ -3,7 +3,7 @@ kind: service
 name: N8N (автоматизация)
 group: ai
 critical: false
-deps: [docker, compose]
+deps: [docker]
 order: 65
 ports: [5678]
 minutes: 5

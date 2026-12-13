@@ -715,19 +715,21 @@ embed_mode_menu() {
 
     case "$a" in
       1) profile_set ai.embed_mode "cloud"
-         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s"}}}' \
-           "${ep:-openai-compatible}" "$cloud_model" > /tmp/emb.json ;;
+         local cbase; cbase=$(profile_get ai.embed_base 2>/dev/null)
+         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s","fallback":"none","remote":{"baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}}}' \
+           "${ep:-openai-compatible}" "$cloud_model" "${cbase:-https://api.timeweb.ai/v1}" > /tmp/emb.json ;;
       2) profile_set ai.embed_mode "cloud+local"
          profile_set ai.embed_local "$local_model"
-         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s","fallback":"ollama"}}}' \
-           "${ep:-openai-compatible}" "$cloud_model" > /tmp/emb.json
+         local cbase2; cbase2=$(profile_get ai.embed_base 2>/dev/null)
+         printf '{"memory":{"search":{"enabled":true,"provider":"%s","model":"%s","fallback":"ollama","remote":{"baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}}}' \
+           "${ep:-openai-compatible}" "$cloud_model" "${cbase2:-https://api.timeweb.ai/v1}" > /tmp/emb.json
          printf '{"models":{"providers":{"ollama":{"name":"Ollama","baseUrl":"http://127.0.0.1:11434/v1","auth":"api-key","apiKey":"ollama","models":[{"id":"%s","name":"%s"}]}}}}' \
            "$local_model" "$local_model" > /tmp/ol.json
          oc config patch --file /tmp/ol.json --dry-run >>"$ST/engine.log" 2>&1 \
            && oc config patch --file /tmp/ol.json >>"$ST/engine.log" 2>&1 || true ;;
       3) profile_set ai.embed_mode "local"
          profile_set ai.embed_local "$local_model"
-         printf '{"memory":{"search":{"enabled":true,"provider":"ollama","model":"%s"}}}' "$local_model" > /tmp/emb.json ;;
+         printf '{"memory":{"search":{"enabled":true,"provider":"ollama","model":"%s","fallback":"none","remote":{"baseUrl":"http://127.0.0.1:11434/v1"}}}}' "$local_model" > /tmp/emb.json ;;
     esac
 
     if python3 -c "import json;json.load(open('/tmp/emb.json'))" 2>/dev/null \

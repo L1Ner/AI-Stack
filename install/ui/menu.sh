@@ -1417,9 +1417,25 @@ tts_setup() {
       fi
     fi
 
-    clear; box "Когда озвучивать" "  1) final — только финальные ответы" "  2) all — всё подряд" "" "  0) Назад"
-    ask_num "Выбор: " || continue
-    case "$REPLY" in 1) mode=final ;; 2) mode=all ;; *) continue ;; esac
+    clear
+    box "Когда озвучивать" \
+      "  1) никогда (off)" \
+      "     озвучивание выключено" \
+      "  2) на голосовые сообщения (inbound)" \
+      "     отвечает голосом только если вы прислали голосовое" \
+      "  3) всегда (always)" \
+      "     каждый ответ — голосом" \
+      "  4) только по запросу (tagged)" \
+      "     агент сам решает, вставляя [[tts:...]]" \
+      "" "  0) Назад"
+    ask_num "Выбор [0-4]: " || continue
+    case "$REPLY" in
+      1) mode=off ;;
+      2) mode=inbound ;;
+      3) mode=always ;;
+      4) mode=tagged ;;
+      *) continue ;;
+    esac
 
     profile_set ai.tts_provider "$prov"
     profile_set ai.tts_model "$model"
@@ -1428,7 +1444,7 @@ tts_setup() {
 
     # локальный режим
     if [[ "$prov" == "локальный CLI" ]]; then
-      printf '{"tts":{"enabled":true,"provider":"tts-local-cli","mode":"%s","providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}' "$mode" > /tmp/tts.json
+      printf '{"tts":{"auto":"%s","provider":"tts-local-cli","providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}' "$mode" > /tmp/tts.json
     else
       local ep2 kid
       case "$prov" in
@@ -1437,17 +1453,17 @@ tts_setup() {
         *) ep2=""; kid="TTS_API_KEY" ;;
       esac
       if [[ -n "$ep2" ]]; then
-        printf '{"tts":{"enabled":true,"provider":"openai","mode":"%s","providers":{"openai":{"voice":"%s","model":"%s","baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
+        printf '{"tts":{"auto":"%s","provider":"openai","providers":{"openai":{"voice":"%s","model":"%s","baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
           "$mode" "${voice:-alloy}" "$model" "$ep2" "$kid" > /tmp/tts.json
       else
-        printf '{"tts":{"enabled":true,"provider":"%s","mode":"%s","providers":{"%s":{"voice":"%s"%s}}}}' \
-          "$prov" "$mode" "$prov" "${voice:-}" "${model:+,\"model\":\"$model\"}" > /tmp/tts.json
+        printf '{"tts":{"auto":"%s","provider":"%s","providers":{"%s":{"voice":"%s"%s}}}}' \
+          "$mode" "$prov" "$prov" "${voice:-}" "${model:+,\"model\":\"$model\"}" > /tmp/tts.json
       fi
     fi
     if python3 -c "import json;json.load(open('/tmp/tts.json'))" 2>/dev/null \
        && oc config patch --file /tmp/tts.json --dry-run >>"$ST/engine.log" 2>&1 \
        && oc config patch --file /tmp/tts.json >>"$ST/engine.log" 2>&1; then
-      clear; box "TTS применён" "  провайдер: $prov" "  модель: ${model:-по умолчанию}" "  голос: ${voice:-по умолчанию}" "  режим: $mode"
+      clear; box "TTS применён" "  провайдер: $prov" "  модель: ${model:-по умолчанию}" "  голос: ${voice:-по умолчанию}" "  когда: $mode"
       pause
     else
       clear; box "TTS" "  ${WARN}⚠ конфиг не применён — см. лог${R}"; pause

@@ -1268,8 +1268,9 @@ menu_service() {
       "  6) Домены сервисов" \
       "  7) Язык: ${APPSTACK_LANG:-ru}" \
       "  8) О программе" \
+      "  9) Полная проверка (appstack doctor)" \
       "" "  0) Назад"
-    ask_num "Выбор [0-8]: " || continue
+    ask_num "Выбор [0-9]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
@@ -1316,6 +1317,11 @@ menu_service() {
          ask_num "Выбор: " || continue
          [[ "$REPLY" == "1" ]] && APPSTACK_LANG=ru
          [[ "$REPLY" == "2" ]] && APPSTACK_LANG=en ;;
+      9) local ab; ab=$(appstack_bin)
+         if [[ -z "$ab" ]]; then clear; box "Полная проверка" "  appstack не найден"; pause; continue; fi
+         clear; box "Полная проверка" "  запускаю appstack doctor…"
+         "$ab" doctor 2>&1 | tail -40
+         pause ;;
       8) clear; box "О программе" "  AppStack — управление личным сервером" "  версия 0.3 · личное использование" "  документация: docs.openclaw.ai"; pause ;;
     esac
   done
@@ -1535,6 +1541,15 @@ PY
 
 
 # ── мини-библиотека UI (рефакторинг) ────────────────────────────────
+appstack_bin() {
+  local c
+  for c in "${ROOT}/appstack" /root/appstack /opt/appstack/appstack "$(command -v appstack 2>/dev/null)"; do
+    [[ -n "$c" && -x "$c" ]] && { printf '%s' "$c"; return 0; }
+  done
+  return 1
+}
+
+
 box() {                      # box "заголовок" "строка" "" "строка" ...
   local title="$1"; shift
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"

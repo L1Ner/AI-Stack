@@ -365,8 +365,15 @@ task_cmd() {
       rm -rf /etc/web-proxy-panel 2>/dev/null || true
       curl -fsSL https://raw.githubusercontent.com/POLESNIESOVETI12/web-panel-proxy/main/install.sh -o /tmp/wpp.sh >>"$LOG" 2>&1
       if [[ ! -s /tmp/wpp.sh ]]; then log "✗ не удалось скачать installer"; return 1; fi
-      export WEB_PANEL_PROXY_DOMAIN="${WPP_DOMAIN:-vpn.example.com}"
-      export WEB_PANEL_PROXY_ACME_EMAIL="${ACME_EMAIL:-admin@example.com}"
+      # домен берём из профиля (вопрос vpn_domain), иначе из WPP_DOMAIN
+      local _vd _ae
+      _vd="${WPP_DOMAIN:-$(awk -F': *' '/vpn_domain/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')}"
+      _ae="${ACME_EMAIL:-$(awk -F': *' '/acme_email/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')}"
+      _vd="${_vd:-panel.nl.example.com}"
+      _ae="${_ae:-admin@example.com}"
+      log "WPP: домен=$_vd, email=$_ae"
+      export WEB_PANEL_PROXY_DOMAIN="$_vd"
+      export WEB_PANEL_PROXY_ACME_EMAIL="$_ae"
       # запуск, отвязанный от сессии: установка длится дольше, чем живёт SSH
       nohup setsid bash -c "printf '%s\\n%s\\n' '$WEB_PANEL_PROXY_DOMAIN' '$WEB_PANEL_PROXY_ACME_EMAIL' | script -qec 'bash /tmp/wpp.sh' /dev/null" \
         >>"$LOG" 2>&1 < /dev/null &

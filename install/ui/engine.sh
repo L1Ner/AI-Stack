@@ -267,7 +267,11 @@ task_cmd() {
           done < "$wy"; } > "$tmp"
         if caddy validate --adapter caddyfile --config "$tmp" >>"$LOG" 2>&1; then
           [[ -f "$cf" ]] && cp "$cf" "$cf.bak.$(date +%s)" 2>/dev/null || true
-          mv "$tmp" "$cf"; systemctl reload caddy >>"$LOG" 2>&1 || true
+          mv "$tmp" "$cf"
+          # Caddy читает файл от пользователя caddy — права должны это позволять
+          chown root:caddy "$cf" 2>/dev/null || true
+          chmod 640 "$cf"
+          systemctl reload caddy >>"$LOG" 2>&1 || true
           log "✓ Caddyfile синхронизирован: $n домен(ов)"
         else
           rm -f "$tmp"; log "⚠ Caddyfile из web.yaml не прошёл валидацию"

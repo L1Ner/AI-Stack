@@ -1803,6 +1803,8 @@ caddy_sync() {
   if caddy validate --adapter caddyfile --config "$tmp" >/dev/null 2>&1; then
     cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)" 2>/dev/null || true
     mv "$tmp" "$cf"
+    chown root:caddy "$cf" 2>/dev/null || true
+    chmod 640 "$cf"
     systemctl reload caddy >/dev/null 2>&1 || true
     return 0
   fi

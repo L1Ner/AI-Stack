@@ -1268,7 +1268,7 @@ menu_setup() {
       line="${qs[$((a-1))]}"
       id="${line%%|*}"; rest="${line#*|}"
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
-      if [[ "$key" == "tts_provider" ]]; then
+      if [[ "$key" == "tts_setup" ]]; then
         tts_setup; continue
       elif [[ "$key" == "providers" ]]; then
         menu_providers

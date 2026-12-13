@@ -8,30 +8,10 @@ deps: [openclaw]
 order: 85
 minutes: 2
 check: "oc config get tts.provider >/dev/null 2>&1"
-install: "oc config patch tts.provider + голос"
+install: "oc config patch tts.provider + голос + модель"
 questions:
-  - key: tts_provider
-    prompt: "Провайдер синтеза речи"
-    why: "Кто озвучивает ответы агента. Обычно это ДРУГОЙ провайдер, чем для текста"
-    type: choice
-    options: ["локальный CLI", "Timeweb (gpt-4o-mini-tts)", "RouterAI (fish-audio/s2-pro)", openai, azure-speech, elevenlabs, minimax, inworld]
-    store: profile.ai.tts_provider
-  - key: tts_voice
-    prompt: "Голос"
-    why: "Имя голоса у провайдера: alloy (OpenAI), en-US-JennyNeural (Azure) и т.п."
-    store: profile.ai.tts_voice
-  - key: tts_model
-    prompt: "Модель синтеза"
-    why: "Например openai/gpt-4o-mini-tts (есть в каталоге Timeweb)"
-    store: profile.ai.tts_model
-  - key: tts_key
-    prompt: "API-ключ синтеза"
-    why: "Если провайдер синтеза отличается от текстового — нужен отдельный ключ"
-    type: secret
-    store: secrets.TTS_API_KEY
-  - key: tts_mode
-    prompt: "Когда озвучивать"
-    why: "final — только финальные ответы, all — всё подряд"
-    type: choice
-    options: [final, all]
-    store: profile.ai.tts_mode
+  - key: tts_setup
+    prompt: "Синтез речи (TTS)"
+    why: "Кто озвучивает ответы агента. Провайдер синтеза обычно ДРУГОЙ, чем для текста. Перед применением проверяем синтез"
+    type: action
+    store: none

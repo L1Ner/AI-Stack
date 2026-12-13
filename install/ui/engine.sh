@@ -536,15 +536,21 @@ JSON
       if [[ -z "$sp" ]]; then
         log "⏸ Веб-поиск — не настроен (провайдер не выбран)"
       elif [[ "$sp" == "searxng" ]]; then
+        # нужен официальный плагин + конфиг plugins.entries.searxng
+        if ! oc plugins list 2>/dev/null | grep -q searxng; then
+          oc plugins install @openclaw/searxng-plugin >>"$LOG" 2>&1
+        fi
         cat > /tmp/ws.patch.json <<'JSON'
-{"tools":{"web":{"search":{"provider":"searxng","searxng":{"baseUrl":"http://127.0.0.1:8888"}}}}}
+{"tools":{"web":{"search":{"enabled":true,"provider":"searxng"}}},
+ "plugins":{"entries":{"searxng":{"enabled":true,"config":{"webSearch":{"baseUrl":"http://127.0.0.1:8888","categories":"general","language":"ru"}}}}}}
 JSON
         oc config patch --file /tmp/ws.patch.json --dry-run >>"$LOG" 2>&1 \
           && oc config patch --file /tmp/ws.patch.json >>"$LOG" 2>&1 \
-          && log "✓ Веб-поиск: SearXNG (127.0.0.1:8888)" || log "⚠ Веб-поиск не применён — см. лог"
+          && log "✓ Веб-поиск: SearXNG (127.0.0.1:8888, плагин searxng)" || log "⚠ Веб-поиск не применён — см. лог"
       elif [[ -n "$sk" ]]; then
         cat > /tmp/ws.patch.json <<JSON
-{"tools":{"web":{"search":{"provider":"$sp","$sp":{"apiKey":{"source":"store","provider":"store","id":"SEARCH_API_KEY"}}}}}}
+{"tools":{"web":{"search":{"enabled":true,"provider":"$sp"}}},
+ "plugins":{"entries":{"$sp":{"enabled":true,"config":{"webSearch":{"apiKey":{"source":"store","provider":"store","id":"SEARCH_API_KEY"}}}}}}}
 JSON
         oc config patch --file /tmp/ws.patch.json --dry-run >>"$LOG" 2>&1 \
           && oc config patch --file /tmp/ws.patch.json >>"$LOG" 2>&1 \

@@ -1482,9 +1482,15 @@ menu_card() {
     case "$a" in
       0) return 0 ;;
       1) menu_setup "$id" ;;
-      2) printf '%s\n' "$id" > "$ST/selected"
-         setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
-         printf '   ✓ установка %s запущена в фоне\n' "$id"; sleep 2 ;;
+      2) if [[ "$id" == "openclaw" ]] && [[ "$(svc_status "$id")" == ✓* ]]; then
+           clear; box "Обновление OpenClaw" "  текущая: $(oc --version 2>/dev/null | awk '{print $2}')" "" "  запускаю openclaw update…"
+           oc update 2>&1 | tail -6
+           pause
+         else
+           printf '%s\n' "$id" > "$ST/selected"
+           setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
+           printf '   ✓ установка %s запущена в фоне\n' "$id"; sleep 2
+         fi ;;
       3) clear; box "Статус: $(svc_status "$id")" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" 2>/dev/null | tail -8)"; pause ;;
       4) clear; box "Бэкап" "  1) Сделать сейчас" "  2) Восстановить из последнего" "" "  0) Назад"
          ask_num "Выбор: " || continue

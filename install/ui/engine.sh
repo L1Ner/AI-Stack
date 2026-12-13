@@ -547,11 +547,20 @@ EXC
           oc mcp reload >>"$LOG" 2>&1 || true
           continue
         fi
+        # store не поддерживает SecretRef в mcp.headers → подстановка ${VAR}
+        # токен кладём в env-файл gateway (0600)
+        local _envf=/home/openclaw/.openclaw/gateway.systemd.env
+        if ! grep -q '^GHOSTDESK_MCP_TOKEN=' "$_envf" 2>/dev/null; then
+          printf 'GHOSTDESK_MCP_TOKEN=%s\n' "$mt" >> "$_envf"
+          chown openclaw:openclaw "$_envf" 2>/dev/null || true
+          chmod 600 "$_envf"
+          log "GHOSTDESK_MCP_TOKEN добавлен в env-файл gateway"
+        fi
         # --no-probe: работает при запущенном gateway (probe требует offline)
         if oc mcp add ghostdesk --url http://127.0.0.1:3000/mcp --transport streamable-http \
-             --header "Authorization=Bearer $mt" --timeout 60 --no-probe >>"$LOG" 2>&1; then
+             --header 'Authorization=Bearer ${GHOSTDESK_MCP_TOKEN}' --timeout 60 --no-probe >>"$LOG" 2>&1; then
           oc mcp reload >>"$LOG" 2>&1 || true
-          log "✓ MCP ghostdesk зарегистрирован (streamable-http)"
+          log "✓ MCP ghostdesk зарегистрирован (streamable-http, токен через env)"
           log "  статус: $(oc mcp status 2>/dev/null | grep -i ghostdesk | head -1)"
         else
           log "⚠ MCP ghostdesk не зарегистрирован — см. лог"

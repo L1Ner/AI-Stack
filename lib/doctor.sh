@@ -230,7 +230,7 @@ doctor_edge() {
         rep warn EDGE "сервис ${svc}: https://${host} → HTTP ${code}" "проверить Caddy и сервис"
       fi
     done < "$wy"
-    (( checked == 0 )) && rep skip EDGE "в web.yaml нет опубликованных доменов"
+    if (( checked == 0 )); then rep skip EDGE "в web.yaml нет опубликованных доменов"; fi
   else
     rep skip EDGE "web.yaml не найден — домены сервисов не настроены"
   fi
@@ -534,7 +534,7 @@ doctor_openclaw_models() {
       bad=$((bad+1))
     fi
   done
-  (( bad == 0 )) && rep ok MODELS "все роли ссылаются на объявленные модели"
+  if (( bad == 0 )); then rep ok MODELS "все роли ссылаются на объявленные модели"; fi
 
   # --- vision-модель обязана объявлять input: image ---
   # Именно на этом ловятся «молчаливые» fallback'и: OpenClaw пропускает
@@ -578,7 +578,7 @@ doctor_openclaw_models() {
         denied=$((denied+1))
       fi
     done
-    (( denied == 0 )) && rep ok MODELS "все роли проходят modelPolicy (${allow[*]})"
+    if (( denied == 0 )); then rep ok MODELS "все роли проходят modelPolicy (${allow[*]})"; fi
   fi
 
   # --- compat: учёт токенов у основной chat-модели ---
@@ -832,7 +832,7 @@ doctor_secrets() {
     done < <(jq -r '
       [.. | objects | select(.source=="store" and .provider=="store") | .id]
       | unique[]?' "$cfg2" 2>/dev/null || true)
-    (( bad == 0 )) && rep ok SECRETS "все SecretRef из конфига разрешаются"
+    if (( bad == 0 )); then rep ok SECRETS "все SecretRef из конфига разрешаются"; fi
   fi
 }
 
@@ -1008,7 +1008,7 @@ doctor_run() {
     echo
   fi
 
-  (( DOCTOR_FAIL > 0 )) && return 1
-  (( DOCTOR_WARN > 0 )) && return 2
+  if (( DOCTOR_FAIL > 0 )); then return 1; fi
+  if (( DOCTOR_WARN > 0 )); then return 2; fi
   return 0
 }

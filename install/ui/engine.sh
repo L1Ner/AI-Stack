@@ -386,8 +386,15 @@ task_cmd() {
       done
       wait "$wpid" 2>/dev/null || log "⚠ installer завершился с ошибкой"
       pkill -f 'web-panel-proxy' 2>/dev/null || true
-      local bad=""
+      # установщик не всегда запускает все службы — поднимаем явно
       local u
+      for u in caddy mtproxy tproxy-server tproxy-panel web-proxy-panel-firewall; do
+        if ! systemctl is-active --quiet "$u" && systemctl cat "$u" >/dev/null 2>&1; then
+          systemctl enable --now "$u" >>"$LOG" 2>&1 || systemctl start "$u" >>"$LOG" 2>&1 || true
+        fi
+      done
+      sleep 3
+      local bad=""
       for u in caddy mtproxy tproxy-server tproxy-panel web-proxy-panel-firewall; do
         systemctl is-active --quiet "$u" || bad+="$u "
       done

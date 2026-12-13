@@ -7,7 +7,7 @@ deps: [packages]
 order: 55
 ports: [3000]
 minutes: 6
-check: "pgrep -f '/usr/local/bin/ghostdesk' >/dev/null"
+check: "command -v docker >/dev/null && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx ghostdesk"
 install: "ghostdesk installer (sway + wayvnc + websockify + ghostdesk)"
 relations:
   - service: openclaw

@@ -90,9 +90,8 @@ for i in "${!REG_IDS[@]}"; do
   PARENT_OF[$id]="${REG_PARENT[$i]}"
   CHOSEN[$id]=0
 done
-for i in "${ORDER[@]}"; do
-  id="${REG_IDS[$i]}"; [[ "${REG_KIND[$i]}" == "service" && "$id" != "upgrade" ]] && CHOSEN[$id]=1
-done
+# В сервис-центричной модели ничего не выбирается заранее:
+# пользователь заходит в сервис и устанавливает его из карточки.
 
 sel_ids() { local i id o=""; for i in "${ORDER[@]}"; do id="${REG_IDS[$i]}"; [[ "${CHOSEN[$id]:-0}" == 1 ]] && o+="$id "; done; printf '%s' "$o"; }
 count_sel(){ local n=0 i id; for i in "${ORDER[@]}"; do id="${REG_IDS[$i]}"; [[ "${CHOSEN[$id]:-0}" == 1 ]] && n=$((n+1)); done; echo "$n"; }
@@ -506,8 +505,11 @@ ask_question() {
 
 
 pending_setup() {
-  local ids id line key type store prompt why opts src v n=0
-  ids=$(sel_ids)
+  local ids="" id line key type store prompt why opts src v n=0 i
+  # только явно выбранные сервисы (CHOSEN), а не весь реестр
+  for i in "${!REG_IDS[@]}"; do
+    [[ "${CHOSEN[${REG_IDS[$i]}]:-0}" == 1 ]] && ids+="${REG_IDS[$i]} "
+  done
   for id in $ids; do
     while IFS= read -r line; do
       [[ -n "$line" ]] || continue

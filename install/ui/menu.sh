@@ -700,11 +700,28 @@ materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2
   local keyname; keyname=$(awk -v p="$id" '$0 ~ "- id: "p"$"{f=1} f&&/key:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
   keyname=${keyname:-LLM_${id^^}_KEY}
   [[ -n "$k" && -n "$ep" ]] || { echo "   ${WARN}нет ключа для $id${R}"; return 1; }
-  # дублируем в secret store (SecretRef требует store-запись)
+  # дублируем в secret store — это OFFLINE-операция, gateway нужно остановить
   local ocb; ocb=$(command -v openclaw 2>/dev/null || echo /opt/openclaw/bin/openclaw)
-  printf '%s' "$k" | runuser -u openclaw -- env HOME=/home/openclaw \
-    PATH="/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin" \
-    "$ocb" secrets store set "$keyname" --kind secret >/dev/null 2>&1 || true
+  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
+  local store_ok=0
+  _oc_store_set() {
+    printf '%s' "$k" | runuser -u openclaw -- env HOME=/home/openclaw \
+      XDG_RUNTIME_DIR=/run/user/$u PATH="/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin" \
+      "$ocb" secrets store set "$keyname" --kind secret >/dev/null 2>&1
+  }
+  # 1) попытка на живом gateway
+  _oc_store_set && store_ok=1
+  # 2) если не вышло — стоп gateway, запись, старт
+  if (( store_ok == 0 )); then
+    runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user stop openclaw-gateway >>"$ST/engine.log" 2>&1 || true
+    sleep 3
+    _oc_store_set && store_ok=1
+    runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user start openclaw-gateway >>"$ST/engine.log" 2>&1 || true
+  fi
+  if (( store_ok == 0 )); then
+    echo "   ${WARN}⚠ не удалось записать секрет $keyname в store${R}"
+    return 1
+  fi
   # модели: список из файла (если задан) или пустой
   local models="[]" mfile="${3:-}"
   if [[ -n "$mfile" && -r "$mfile" ]]; then

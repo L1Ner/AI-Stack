@@ -747,16 +747,39 @@ doctor_secrets() {
     return 1
   }
 
-  # --- ожидаемые ключи ---
+  # --- проверяем только то, что реально нужно текущему конфигу ---
+  # (раньше был жёсткий список — он давал ложные предупреждения)
   local -a missing=()
-  local want
-  for want in TIMEWEB_AI_KEY GROQ_API_KEY GHOSTDESK_MCP_TOKEN OPENCLAW_GATEWAY_TOKEN; do
-    has_secret "$want" || missing+=("$want")
+  local ref
+  # 1) все SecretRef из конфига должны быть в store (это уже проверяется ниже),
+  #    здесь — только те имена, что упомянуты в конфиге
+  for ref in $(python3 -c "
+import json,re,sys
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+except Exception:
+    sys.exit(0)
+def walk(o):
+    if isinstance(o,dict):
+        if o.get('source')=='store' and o.get('id'): print(o['id'])
+        for v in o.values(): walk(v)
+    elif isinstance(o,list):
+        for v in o: walk(v)
+walk(d)
+" 2>/dev/null | sort -u); do
+    has_secret "$ref" || missing+=("$ref")
   done
-  if (( ${#missing[@]} == 0 )); then
-    rep ok SECRETS "ключевые секреты на месте"
+  # 2) GHOSTDESK_MCP_TOKEN живёт в env-файле (store не поддерживает MCP-заголовки)
+  if [[ -f /home/openclaw/.openclaw/gateway.systemd.env ]] && \
+     grep -q '^GHOSTDESK_MCP_TOKEN=' /home/openclaw/.openclaw/gateway.systemd.env; then
+    missing=("${missing[@]/GHOSTDESK_MCP_TOKEN/}")
+  fi
+  # чистим пустые
+  local -a real=(); for m in "${missing[@]}"; do [[ -n "$m" ]] && real+=("$m"); done
+  if (( ${#real[@]} == 0 )); then
+    rep ok SECRETS "все секреты, на которые ссылается конфиг, на месте"
   else
-    rep warn SECRETS "нет в store: ${missing[*]}" "openclaw secrets store set <NAME> --kind secret --value-file -"
+    rep warn SECRETS "нет в store: ${real[*]}" "openclaw secrets store set <NAME> --kind secret --value-file -"
   fi
 
   # --- веб-поиск: провайдер и состояние ---

@@ -510,28 +510,47 @@ YML
         log "⚠ SearXNG не запустился — причина в логе"
       fi ;;
     tts)
-      local tp tv
+      local tp tv tm tk
       tp=$(awk -F': *' '/tts_provider/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
       tv=$(awk -F': *' '/tts_voice/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
-      if [[ -z "$tp" ]]; then log "⏸ TTS — не настроен (провайдер не выбран)"; else
+      tm=$(awk -F': *' '/tts_mode/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+      tk=$(awk -F': *' '/^TTS_API_KEY:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+      if [[ -z "$tp" ]]; then
+        log "⏸ TTS — не настроен (провайдер не выбран)"
+      else
+        local vj=""
+        [[ -n "$tv" ]] && vj=",\"voice\":\"$tv\""
+        [[ -n "$tk" ]] && vj+=",\"apiKey\":{\"source\":\"store\",\"provider\":\"store\",\"id\":\"TTS_API_KEY\"}"
         cat > /tmp/tts.patch.json <<JSON
-{"tts":{"provider":"$tp"${tv:+,"voice":"$tv"}}}
+{"tts":{"enabled":true,"provider":"$tp","mode":"${tm:-final}","providers":{"$tp":{$vj}}}}
 JSON
+        python3 -c "import json;json.load(open('/tmp/tts.patch.json'))" 2>/dev/null || { log "⚠ TTS: невалидный патч"; return 0; }
         oc config patch --file /tmp/tts.patch.json --dry-run >>"$LOG" 2>&1 \
           && oc config patch --file /tmp/tts.patch.json >>"$LOG" 2>&1 \
-          && log "✓ TTS: $tp${tv:+, голос $tv}" || log "⚠ TTS не применён — см. лог"
+          && log "✓ TTS: $tp${tv:+, голос $tv}${tm:+, режим $tm}" || log "⚠ TTS не применён — см. лог"
       fi ;;
     web-search)
       local sp sk
       sp=$(awk -F': *' '/search_provider/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
       sk=$(awk -F': *' '/^SEARCH_API_KEY:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
-      if [[ -z "$sp" || -z "$sk" ]]; then log "⏸ Веб-поиск — не настроен"; else
+      if [[ -z "$sp" ]]; then
+        log "⏸ Веб-поиск — не настроен (провайдер не выбран)"
+      elif [[ "$sp" == "searxng" ]]; then
+        cat > /tmp/ws.patch.json <<'JSON'
+{"tools":{"web":{"search":{"provider":"searxng","searxng":{"baseUrl":"http://127.0.0.1:8888"}}}}}
+JSON
+        oc config patch --file /tmp/ws.patch.json --dry-run >>"$LOG" 2>&1 \
+          && oc config patch --file /tmp/ws.patch.json >>"$LOG" 2>&1 \
+          && log "✓ Веб-поиск: SearXNG (127.0.0.1:8888)" || log "⚠ Веб-поиск не применён — см. лог"
+      elif [[ -n "$sk" ]]; then
         cat > /tmp/ws.patch.json <<JSON
-{"plugins":{"entries":{"web-search":{"config":{"provider":"$sp","apiKey":{"source":"store","provider":"store","id":"SEARCH_API_KEY"}}}}}}
+{"tools":{"web":{"search":{"provider":"$sp","$sp":{"apiKey":{"source":"store","provider":"store","id":"SEARCH_API_KEY"}}}}}}
 JSON
         oc config patch --file /tmp/ws.patch.json --dry-run >>"$LOG" 2>&1 \
           && oc config patch --file /tmp/ws.patch.json >>"$LOG" 2>&1 \
           && log "✓ Веб-поиск: $sp" || log "⚠ Веб-поиск не применён — см. лог"
+      else
+        log "⏸ Веб-поиск: для $sp нужен API-ключ"
       fi ;;
     verify)
       # согласованность версий и состояния

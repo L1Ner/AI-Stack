@@ -571,13 +571,13 @@ YML
         "локальный CLI"|espeak|tts-local-cli)
           command -v espeak-ng >/dev/null 2>&1 || apt-get install -y -qq espeak-ng >>"$APTLOG" 2>&1 || true
           cat > /tmp/tts.patch.json <<'JSON'
-{"tts":{"enabled":true,"provider":"tts-local-cli","mode":"final",
+{"tts":{"auto":"always","provider":"tts-local-cli",
  "providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}
 JSON
           ;;
         "Timeweb (gpt-4o-mini-tts)")
           cat > /tmp/tts.patch.json <<JSON
-{"tts":{"enabled":true,"provider":"openai","mode":"${tm:-final}",
+{"tts":{"auto":"${tm:-always}","provider":"openai",
  "providers":{"openai":{"voice":"${tv:-alloy}","model":"${tmod:-openai/gpt-4o-mini-tts}",
   "baseUrl":"https://api.timeweb.ai/v1",
   "apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}}}
@@ -585,7 +585,7 @@ JSON
           ;;
         "RouterAI (fish-audio/s2-pro)")
           cat > /tmp/tts.patch.json <<JSON
-{"tts":{"enabled":true,"provider":"openai","mode":"${tm:-final}",
+{"tts":{"auto":"${tm:-always}","provider":"openai",
  "providers":{"openai":{"voice":"${tv:-alloy}","model":"${tmod:-fish-audio/s2-pro}",
   "baseUrl":"https://routerai.ru/api/v1",
   "apiKey":{"source":"store","provider":"store","id":"LLM_ROUTERAI_KEY"}}}}}
@@ -598,8 +598,8 @@ JSON
           [[ -n "$tv" ]] && vj="\"voice\":\"$tv\""
           [[ -n "$tmod" ]] && vj="${vj:+$vj,}\"model\":\"$tmod\""
           [[ -n "$tk" ]] && vj="${vj:+$vj,}\"apiKey\":{\"source\":\"store\",\"provider\":\"store\",\"id\":\"TTS_API_KEY\"}"
-          printf '{"tts":{"enabled":true,"provider":"%s","mode":"%s","providers":{"%s":{%s}}}}' \
-            "$tp" "${tm:-final}" "$tp" "$vj" > /tmp/tts.patch.json
+          printf '{"tts":{"auto":"%s","provider":"%s","providers":{"%s":{%s}}}}' \
+            "${tm:-always}" "$tp" "$tp" "$vj" > /tmp/tts.patch.json
           ;;
       esac
       if python3 -c "import json;json.load(open('/tmp/tts.patch.json'))" 2>/dev/null \

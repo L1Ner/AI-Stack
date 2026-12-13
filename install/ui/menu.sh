@@ -1098,7 +1098,8 @@ menu_slots() {
         [[ -n "$mid" ]] && profile_set "ai.$slot" "$mid"; break; fi
       if [[ "$a" =~ ^[0-9]+$ ]]; then
         n=0
-        for mid in "${ids[@]}"; do
+        # перебираем _ordered — тот же список, что показан на экране
+        for mid in "${_ordered[@]}"; do
           ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
           (( ok )) || continue; n=$((n+1))
           if (( n==a )); then

@@ -922,6 +922,8 @@ doctor_fix() {
   local what="${1:-}"
   case "$what" in
     timesync)
+      export PATH="/usr/local/sbin:/usr/sbin:/sbin:$PATH"
+      systemctl enable --now chrony 2>/dev/null || true
       if have timedatectl; then
         systemctl restart systemd-timesyncd 2>/dev/null \
           || systemctl restart chronyd 2>/dev/null \

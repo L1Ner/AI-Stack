@@ -136,8 +136,19 @@ task_cmd() {
           && (cd /tmp && rm -rf gx && mkdir gx && tar xzf gum.tgz -C gx && find gx -type f -name gum -exec install -m0755 {} /usr/local/bin/gum \;) >>"$LOG" 2>&1 \
           && log "gum установлен: $(gum --version 2>/dev/null)"
       fi
-      apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip >>"$APTLOG" 2>&1
+      apt-get install -y -qq curl wget git jq ufw fail2ban ca-certificates gnupg lsb-release unzip chrony >>"$APTLOG" 2>&1
       log "пакеты установлены: $(dpkg -l curl jq ufw fail2ban 2>/dev/null | awk '/^ii/{print $2}' | tr '\n' ' ')"
+
+      # ── синхронизация времени (chrony) ───────────────────────────────
+      if command -v chronyd >/dev/null 2>&1 || command -v chrony >/dev/null 2>&1; then
+        systemctl enable --now chrony >>"$LOG" 2>&1 || true
+        sleep 2
+        if timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes; then
+          log "✓ время синхронизировано (chrony)"
+        else
+          log "⚠ время пока не синхронизировано — chrony запущен, нужно несколько минут"
+        fi
+      fi
 
       # ── apt pinning: вендорские репозитории важнее дистрибутива ─────
       if [[ -r "$HERE/../system/apt-preferences-appstack" ]]; then

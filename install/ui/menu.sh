@@ -849,18 +849,22 @@ slot_title() { case "$1" in
 esac; }
 
 all_models() {
-  local f
-  for f in /etc/appstack/model-catalogs/*.json; do
+  # каждый каталог привязан к endpoint; id провайдера берём из providers.yaml
+  local f ep pid h
+  while IFS='|' read -r pid ep _k _has _nm; do
+    [[ -n "$pid" && -n "$ep" ]] || continue
+    h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
+    f="/etc/appstack/model-catalogs/$h.json"
     [[ -r "$f" ]] || continue
-    python3 - "$f" <<'PY' 2>/dev/null
-import json,sys,os
-d=json.load(open(sys.argv[1])); pid=os.path.basename(sys.argv[1]).split('.')[0]
+    python3 - "$f" "$pid" <<'PY' 2>/dev/null
+import json,sys
+d=json.load(open(sys.argv[1])); pid=sys.argv[2]
 rows=d.get('data', d if isinstance(d,list) else [])
 for m in rows:
     i=m.get('id') or m.get('name')
     if i: print(f"{pid}/{i}")
 PY
-  done | sort -u
+  done < <(prov_list)
 }
 
 
@@ -1057,8 +1061,24 @@ menu_slots() {
       row "каталог: все провайдеры, где введён ключ · поиск по названию" "$DIM"
       row "поиск: ${q:-*} · 0) ввести вручную · 9) не задавать" "$DIM"; hr
       n=0
-      local recs; recs=$(sed -n '/^recommended:/,/^[a-z]/p' "$ROOT/presets/recommended-models.yaml" 2>/dev/null | grep -oE 'tw/[^ ]+' | tr '\n' ' ')
-      for mid in $recs "${ids[@]}"; do
+      # рекомендации только из реально доступных моделей, первыми, без дублей
+      local recs="" _r _mid _seen=""
+      local _all=()
+      for _r in $(sed -n '/^recommended:/,/^[a-z]/p' "$ROOT/presets/recommended-models.yaml" 2>/dev/null | grep -oE '^[[:space:]]*-[[:space:]]*[^[:space:]]+' | sed 's/^-//;s/^[[:space:]]*//'); do
+        for _mid in "${ids[@]}"; do
+          if [[ "$_mid" == "$_r" || "$_mid" == */"${_r#*/}" ]]; then
+            [[ " $recs " == *" $_mid "* ]] || recs+="$_mid "
+          fi
+        done
+      done
+      # порядок: рекомендации, затем остальное (без дублей)
+      local _ordered=()
+      for _mid in $recs; do _ordered+=("$_mid"); _seen+=" $_mid"; done
+      for _mid in "${ids[@]}"; do
+        [[ "$_seen" == *" $_mid "* ]] && continue
+        _ordered+=("$_mid"); _seen+=" $_mid"
+      done
+      for mid in "${_ordered[@]}"; do
         ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
         (( ok )) || continue
         n=$((n+1)); (( n > 15 )) && continue
@@ -1068,7 +1088,7 @@ menu_slots() {
         if (( dup > 1 )); then row "  $(printf '%2d' $n)) $mid  [${dup} провайдера]" "$DIM"
         else row "  $(printf '%2d' $n)) $mid"; fi
       done
-      row "найдено: $n из ${#ids[@]}" "$DIM"
+      row "найдено: $n из ${#_ordered[@]}" "$DIM"
       printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
       IFS= read -r a || break
       [[ -z "$a" ]] && break
@@ -1114,6 +1134,7 @@ provider_setup() {
   IFS= read -r ep; ep="${ep%/}"
   [[ -z "$ep" ]] && return 1
   keys_set LLM_ENDPOINT "$ep" >/dev/null 2>&1
+  profile_set ai.embed_base "$ep" 2>/dev/null || true
 
   # проверка доступности endpoint
   code=$(timeout 10 curl -s -o /dev/null -w '%{http_code}' "$ep/models" 2>/dev/null)

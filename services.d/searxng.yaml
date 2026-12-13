@@ -7,5 +7,6 @@ deps: [docker]
 ports: [8888]
 minutes: 3
 check: "docker ps --format '{{.Names}}' | grep -q searxng"
+uninstall: "docker rm -f searxng; rm -rf /etc/appstack/searxng"
 install: "docker run searxng/searxng, только 127.0.0.1:8888, JSON-формат включён"
 why: "Бесплатный мета-поиск в своём контейнере — без ключей и подписок"

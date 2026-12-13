@@ -1761,6 +1761,13 @@ PY
          IFS= read -r a
          if [[ "$a" == "YES" ]]; then
            printf '   удаляю %s…\n' "$id"
+           # 1) команда из реестра (если объявлена)
+           local ucmd
+           ucmd=$(sed -n 's/^uninstall:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | sed 's/^"//; s/"$//')
+           if [[ -n "$ucmd" ]]; then
+             bash -c "$ucmd" >>"$ST/engine.log" 2>&1 || true
+           fi
+           # 2) docker (если контейнер есть)
            docker rm -f "$id" >/dev/null 2>&1 || true
            docker volume rm "${id}_data" >/dev/null 2>&1 || true
            python3 - "$id" <<'PY' 2>/dev/null

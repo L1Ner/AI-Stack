@@ -8,6 +8,7 @@ order: 55
 ports: [3000]
 minutes: 6
 check: "command -v docker >/dev/null && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx ghostdesk"
+uninstall: "docker rm -f ghostdesk; docker volume rm ghostdesk_data 2>/dev/null || true"
 install: "ghostdesk installer (sway + wayvnc + websockify + ghostdesk)"
 relations:
   - service: openclaw

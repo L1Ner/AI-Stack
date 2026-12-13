@@ -24,7 +24,7 @@ oc() {
 load_secrets() {
   if [[ ! -r /etc/appstack/secrets.yaml ]]; then
     echo "$(date -Is) ⚠ нет /etc/appstack/secrets.yaml — секреты не загружены" >> /tmp/appstack-engine/engine.log 2>/dev/null || true
-    printf '⚠ Секреты не найдены: /etc/appstack/secrets.yaml\n' > /tmp/appstack-engine/status 2>/dev/null || true
+    # на чистом сервере секретов ещё нет — это нормально, не трогаем status
     return 0
   fi
   local f=/etc/appstack/secrets.yaml
@@ -151,10 +151,18 @@ task_cmd() {
       fi
 
       # ── apt pinning: вендорские репозитории важнее дистрибутива ─────
-      if [[ -r "$HERE/../system/apt-preferences-appstack" ]]; then
-        install -m0644 "$HERE/../system/apt-preferences-appstack" /etc/apt/preferences.d/appstack \
+      local _pref=""
+      for _pref in "$(dirname "${BASH_SOURCE[0]}")/../system/apt-preferences-appstack" \
+                   /opt/appstack/install/system/apt-preferences-appstack \
+                   /root/ui/system/apt-preferences-appstack; do
+        [[ -r "$_pref" ]] && break; _pref=""
+      done
+      if [[ -n "$_pref" ]]; then
+        install -m0644 "$_pref" /etc/apt/preferences.d/appstack \
           && log "✓ apt pinning применён (caddy, docker-ce, nodejs)" \
           || log "⚠ apt pinning не применён"
+      else
+        log "⚠ файл apt pinning не найден — пропускаю"
       fi
       # ── отключение пароля SSH (после проверки ключа) ───────────────
       # ВАЖНО: sshd берёт ПЕРВОЕ встреченное значение, поэтому файл должен
@@ -809,7 +817,8 @@ run_task() {
 svc_dir() {
   local d base
   base=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-  for d in "$base/services.d" /root/ui/services.d /etc/appstack/services.d "$base/../services.d"; do
+  for d in "$base/services.d" "$base/../services.d" "$base/../../services.d" \
+           /opt/appstack/services.d /root/ui/services.d /etc/appstack/services.d; do
     [[ -d "$d" ]] && { printf '%s' "$d"; return 0; }
   done
 }

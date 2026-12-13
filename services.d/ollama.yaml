@@ -7,6 +7,7 @@ deps: [packages]
 order: 60
 minutes: 4
 check: "systemctl is-active ollama >/dev/null 2>&1 && curl -sf http://127.0.0.1:11434/api/tags >/dev/null"
+uninstall: "systemctl disable --now ollama; rm -f /usr/local/bin/ollama; rm -rf /usr/share/ollama /usr/lib/ollama"
 install: |
   curl -fsSL https://ollama.com/install.sh | sh
   systemctl enable --now ollama

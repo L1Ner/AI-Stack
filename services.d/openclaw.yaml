@@ -9,6 +9,7 @@ critical: true
 deps: [packages, edge]
 order: 50
 check: "command -v openclaw"
+uninstall: "runuser -u openclaw -- env HOME=/home/openclaw PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw gateway uninstall 2>/dev/null || true; npm rm -g openclaw 2>/dev/null || true"
 install: "official-installer"
 
 needs: [models, channels]   # без них работает, но не отвечает

@@ -583,6 +583,14 @@ JSON
   "apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}}}
 JSON
           ;;
+        "RouterAI (fish-audio/s2-pro)")
+          cat > /tmp/tts.patch.json <<JSON
+{"tts":{"enabled":true,"provider":"openai","mode":"${tm:-final}",
+ "providers":{"openai":{"voice":"${tv:-alloy}","model":"${tmod:-fish-audio/s2-pro}",
+  "baseUrl":"https://routerai.ru/api/v1",
+  "apiKey":{"source":"store","provider":"store","id":"LLM_ROUTERAI_KEY"}}}}}
+JSON
+          ;;
         "")
           log "⏸ TTS — не настроен (провайдер не выбран)"; return 0 ;;
         *)

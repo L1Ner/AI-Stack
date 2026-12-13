@@ -14,7 +14,7 @@ questions:
     prompt: "Провайдер синтеза речи"
     why: "Кто озвучивает ответы агента. Обычно это ДРУГОЙ провайдер, чем для текста"
     type: choice
-    options: ["локальный CLI", "Timeweb (gpt-4o-mini-tts)", openai, azure-speech, elevenlabs, minimax, inworld]
+    options: ["локальный CLI", "Timeweb (gpt-4o-mini-tts)", "RouterAI (fish-audio/s2-pro)", openai, azure-speech, elevenlabs, minimax, inworld]
     store: profile.ai.tts_provider
   - key: tts_voice
     prompt: "Голос"

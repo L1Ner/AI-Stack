@@ -472,6 +472,17 @@ ask_question() {
   [[ "$a" == "b" || "$a" == "B" ]] && return 1
   [[ "$a" == "q" || "$a" == "Q" ]] && return 2
   [[ -z "$a" ]] && return 0
+  # S3 endpoint — проверяем, что хранилище достижимо
+  if [[ "$key" == "s3_endpoint" ]]; then
+    if s3_probe "$a"; then
+      printf '   %s✓ хранилище отвечает (TCP 443) %s\n' "$OK" "$R"
+    else
+      printf '   %s✗ хранилище недоступно с этого IP: %s %s\n' "$NO" "$a" "$R"
+      printf '   %sⓘ проверьте whitelist IP на стороне провайдера S3%s\n' "$DIM" "$R"
+      printf '   всё равно сохранить? (y/n) '; local _ov; IFS= read -r _ov
+      [[ "$_ov" == "y" ]] || return 0
+    fi
+  fi
   case "$store" in
     *domain*)
       if ! [[ "$a" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
@@ -1334,6 +1345,15 @@ diag_time() {
     printf '%s' "$st"
   fi
 }
+
+s3_probe() {   # $1=endpoint -> 0 если TCP 443 доступен
+  local ep="$1" host
+  host=$(printf '%s' "$ep" | sed -E 's#^https?://##; s#/.*$##')
+  [[ -z "$host" ]] && return 2
+  timeout 10 bash -c "cat < /dev/null > /dev/tcp/$host/443" 2>/dev/null && return 0
+  return 1
+}
+
 
 tts_probe() {   # $1=provider-label $2=profile-ai-tts_model $3=voice -> 0 если синтез удался
   local prov="$1" model="$2" voice="$3" ep key code out sz

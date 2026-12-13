@@ -515,36 +515,45 @@ YML
         log "⚠ SearXNG не запустился — причина в логе"
       fi ;;
     tts)
-      local tp tv tm tk
+      local tp tv tm tk tmod
       tp=$(awk -F': *' '/tts_provider/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
       tv=$(awk -F': *' '/tts_voice/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
       tm=$(awk -F': *' '/tts_mode/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+      tmod=$(awk -F': *' '/tts_model/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
       tk=$(awk -F': *' '/^TTS_API_KEY:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
-      if [[ -z "$tp" ]]; then
-        log "⏸ TTS — не настроен (провайдер не выбран)"
-      elif [[ "$tp" == "локальный CLI" || "$tp" == "espeak" || "$tp" == "tts-local-cli" ]]; then
-        # локальный синтез без ключей: espeak-ng
-        command -v espeak-ng >/dev/null 2>&1 || apt-get install -y -qq espeak-ng >>"$APTLOG" 2>&1 || true
-        cat > /tmp/tts.patch.json <<'JSON'
+      case "$tp" in
+        "локальный CLI"|espeak|tts-local-cli)
+          command -v espeak-ng >/dev/null 2>&1 || apt-get install -y -qq espeak-ng >>"$APTLOG" 2>&1 || true
+          cat > /tmp/tts.patch.json <<'JSON'
 {"tts":{"enabled":true,"provider":"tts-local-cli","mode":"final",
  "providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}
 JSON
-        oc config patch --file /tmp/tts.patch.json --dry-run >>"$LOG" 2>&1 \
-          && oc config patch --file /tmp/tts.patch.json >>"$LOG" 2>&1 \
-          && log "✓ TTS: локальный espeak-ng (без ключей)" || log "⚠ TTS не применён — см. лог"
+          ;;
+        "Timeweb (gpt-4o-mini-tts)")
+          cat > /tmp/tts.patch.json <<JSON
+{"tts":{"enabled":true,"provider":"openai","mode":"${tm:-final}",
+ "providers":{"openai":{"voice":"${tv:-alloy}","model":"${tmod:-openai/gpt-4o-mini-tts}",
+  "baseUrl":"https://api.timeweb.ai/v1",
+  "apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"}}}}}
+JSON
+          ;;
+        "")
+          log "⏸ TTS — не настроен (провайдер не выбран)"; return 0 ;;
+        *)
+          local vj=""
+          [[ -n "$tv" ]] && vj="\"voice\":\"$tv\""
+          [[ -n "$tmod" ]] && vj="${vj:+$vj,}\"model\":\"$tmod\""
+          [[ -n "$tk" ]] && vj="${vj:+$vj,}\"apiKey\":{\"source\":\"store\",\"provider\":\"store\",\"id\":\"TTS_API_KEY\"}"
+          printf '{"tts":{"enabled":true,"provider":"%s","mode":"%s","providers":{"%s":{%s}}}}' \
+            "$tp" "${tm:-final}" "$tp" "$vj" > /tmp/tts.patch.json
+          ;;
+      esac
+      if python3 -c "import json;json.load(open('/tmp/tts.patch.json'))" 2>/dev/null \
+         && oc config patch --file /tmp/tts.patch.json --dry-run >>"$LOG" 2>&1 \
+         && oc config patch --file /tmp/tts.patch.json >>"$LOG" 2>&1; then
+        log "✓ TTS: $tp${tv:+, голос $tv}${tmod:+, модель $tmod}"
       else
-        local vj=""
-        [[ -n "$tv" ]] && vj="\"voice\":\"$tv\""
-        [[ -n "$tk" ]] && vj="${vj:+$vj,}\"apiKey\":{\"source\":\"store\",\"provider\":\"store\",\"id\":\"TTS_API_KEY\"}"
-        printf '{"tts":{"enabled":true,"provider":"%s","mode":"%s","providers":{"%s":{%s}}}}' \
-          "$tp" "${tm:-final}" "$tp" "$vj" > /tmp/tts.patch.json
-        if python3 -c "import json;json.load(open('/tmp/tts.patch.json'))" 2>/dev/null \
-           && oc config patch --file /tmp/tts.patch.json --dry-run >>"$LOG" 2>&1 \
-           && oc config patch --file /tmp/tts.patch.json >>"$LOG" 2>&1; then
-          log "✓ TTS: $tp${tv:+, голос $tv}${tm:+, режим $tm}"
-        else
-          log "⚠ TTS не применён — см. лог"
-        fi
+        log "⚠ TTS не применён — см. лог"
       fi ;;
     web-search)
       local sp sk

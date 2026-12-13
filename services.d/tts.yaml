@@ -14,12 +14,16 @@ questions:
     prompt: "Провайдер синтеза речи"
     why: "Кто озвучивает ответы агента. Обычно это ДРУГОЙ провайдер, чем для текста"
     type: choice
-    options: ["локальный CLI", openai, azure-speech, elevenlabs, minimax, inworld, volcengine, xiaomi]
+    options: ["локальный CLI", "Timeweb (gpt-4o-mini-tts)", openai, azure-speech, elevenlabs, minimax, inworld]
     store: profile.ai.tts_provider
   - key: tts_voice
     prompt: "Голос"
     why: "Имя голоса у провайдера: alloy (OpenAI), en-US-JennyNeural (Azure) и т.п."
     store: profile.ai.tts_voice
+  - key: tts_model
+    prompt: "Модель синтеза"
+    why: "Например openai/gpt-4o-mini-tts (есть в каталоге Timeweb)"
+    store: profile.ai.tts_model
   - key: tts_key
     prompt: "API-ключ синтеза"
     why: "Если провайдер синтеза отличается от текстового — нужен отдельный ключ"

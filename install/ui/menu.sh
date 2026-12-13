@@ -181,104 +181,6 @@ role_state() {   # $1 = список сервисов варианта
   return 1
 }
 
-menu_roles() {
-  local f r n=0 a k opt name multi cur
-  while :; do
-    clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Роли сервера" "$B"
-    if job_running; then
-      row "⏳ идёт установка: $(tr ' ' ',' < "$ST/selected" 2>/dev/null | cut -c1-44)" "$WARN"
-      row "   c — отменить (только если ещё не начались задачи)" "$DIM"
-    fi
-    hr
-    n=0
-    local curg=""
-    for f in $(role_files); do
-      r=$(role_field "$f" id); if role_is_multi "$f"; then multi=true; else multi=false; fi
-      local g; g=$(role_field "$f" group)
-      if [[ "$g" != "$curg" ]]; then
-        row ""; case "$g" in
-          network) row "  СЕТЕВЫЕ СЕРВИСЫ" "$C2" ;;
-          ai)      row "  AI-СЕРВИСЫ" "$C2" ;;
-          *)       row "  ПРОЧЕЕ" "$C2" ;;
-        esac
-        curg="$g"
-      fi
-      if [[ "$multi" == true ]]; then
-        row "  $(role_field "$f" name)  ·  можно несколько" "$DIM"
-      else
-        row "  $(role_field "$f" name)  ·  только один" "$DIM"
-      fi
-      while IFS='|' read -r opt name; do
-        n=$((n+1))
-        if [[ "$multi" == true ]]; then
-          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then
-            local mk="" inc st
-            inc=$(awk -v o="$opt" '/^  - id:/{cur=$3} cur==o && /^    includes:/{sub(/^    includes: */,"");gsub(/[\[\]]/,"");print}' "$f")
-            if job_running; then mk=" ⏳"
-            elif st=$(role_state "$inc"); then mk=" $st"
-            fi
-            row "    [x] $(printf '%2d' $n)) $name$mk" "$OK"
-          else row "    [ ] $(printf '%2d' $n)) $name" "$DIM"; fi
-        else
-          if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then
-            local mk2="" inc2 st2
-            inc2=$(awk -v o="$opt" '/^  - id:/{cur=$3} cur==o && /^    includes:/{sub(/^    includes: */,"");gsub(/[\[\]]/,"");print}' "$f")
-            if job_running; then mk2=" ⏳"
-            elif st2=$(role_state "$inc2"); then mk2=" $st2"
-            fi
-            row "    (•) $(printf '%2d' $n)) $name$mk2" "$OK"
-          else row "    ( ) $(printf '%2d' $n)) $name" "$DIM"; fi
-        fi
-      done < <(role_opts "$f")
-    done
-    hr
-    if job_running; then
-      row "установка идёт в фоне · меняйте состав — новые задачи попадут в очередь" "$DIM"
-    else
-      row "⏸ — нужны настройки (пункт 2) · установка начнётся после них" "$DIM"
-    fi
-    row "номер — переключить · Enter — назад и применить"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || break
-    [[ -z "$a" ]] && break
-    if [[ "$a" == "c" || "$a" == "C" ]]; then
-      if job_running; then
-        local pr; pr=$(cat "$ST/progress" 2>/dev/null || echo "0/0")
-        if [[ "${pr%%/*}" == "0" ]]; then
-          pkill -f "engine.sh" 2>/dev/null && echo "   ${WARN}установка отменена${R}" || echo "   ${NO}не удалось отменить${R}"
-          printf 'отменено
-' > "$ST/status"
-        else
-          echo "   ${NO}нельзя отменить: уже выполнено ${pr%%/*} задач${R}"
-        fi
-      else
-        echo "   установка не запущена"
-      fi
-      sleep 2; continue
-    fi
-    if [[ "$a" =~ ^[0-9]+$ ]]; then
-      n=0
-      for f in $(role_files); do
-        r=$(role_field "$f" id); if role_is_multi "$f"; then multi=true; else multi=false; fi
-        while IFS='|' read -r opt name; do
-          n=$((n+1))
-          if (( a == n )); then
-            if [[ "${ROLE_SEL[$r:$opt]:-0}" == 1 ]]; then
-              ROLE_SEL[$r:$opt]=0
-            else
-              [[ "$multi" != "true" ]] && for k in "${!ROLE_SEL[@]}"; do [[ "$k" == "$r:"* ]] && ROLE_SEL[$k]=0; done
-              ROLE_SEL[$r:$opt]=1
-            fi
-          fi
-        done < <(role_opts "$f")
-      done
-    fi
-  done
-  expand_roles
-  sel_ids > "$ST/selected" 2>/dev/null || true
-}
 
 toggle_idx() {
   local n="$1" id
@@ -301,61 +203,9 @@ parse_choice() {
   done
 }
 
-menu_services() {
-  local n i id cur grp last=""
-  while :; do
-    clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Выбор сервисов" "$B"
-    hr
-    n=0
-    for i in "${ORDER[@]}"; do
-      id="${REG_IDS[$i]}"; grp="${GROUP_OF[$id]:-}"
-      if [[ "$grp" != "$last" ]]; then
-        [[ -n "$last" ]] && row ""
-        row "  ${grp^^}" "$DIM"
-        last="$grp"
-      fi
-      n=$((n+1))
-      local mark ind
-      [[ "${CHOSEN[$id]:-0}" == 1 ]] && mark="[x]" || mark="[ ]"
-      if [[ -n "${PARENT_OF[$id]:-}" ]]; then ind="    "; else ind="  "; fi
-      if [[ "${CHOSEN[$id]:-0}" == 1 ]]; then
-        row "${ind}${mark} $(printf '%2d' $n)) ${NAME_OF[$id]}" "$OK"
-      else
-        row "${ind}${mark} $(printf '%2d' $n)) ${NAME_OF[$id]}" "$DIM"
-      fi
-    done
-    hr
-    row "Выбрано: $(count_sel) · ~$(reg_minutes $(sel_ids)) мин"
-    printf '%s╚%s╝%s\n\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    printf '   %sномера через пробел (5 7 9) · диапазон (5-9) · all / none · Enter — назад%s\n   %s> %s' "$DIM" "$R" "$C2" "$R"
-    IFS= read -r cur || return 0
-    [[ -z "$cur" ]] && return 0
-    parse_choice "$cur"
-  done
-}
 
 # ─────────────── настройки ───────────────
 DOMAIN="${DOMAIN:-}"; ACME_EMAIL="${ACME_EMAIL:-}"
-menu_provider() {
-  local i n=1 a items=()
-  while :; do
-    clear
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Провайдер AI" "$B"; hr
-    for i in "${!PROV_NAMES[@]}"; do row "  $(printf '%2d' $n)) ${PROV_NAMES[$i]}   ${PROV_TAGS[$i]}" ; items+=("$i"); n=$((n+1)); done
-    hr; row "Enter — назад"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || return 0
-    [[ -z "$a" ]] && return 0
-    if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=${#PROV_NAMES[@]} )); then
-      PROVIDER_IDX=$((a-1)); PROVIDER_NAME="${PROV_NAMES[$PROVIDER_IDX]}"
-      keys_set PROVIDER_NAME "$PROVIDER_NAME" >/dev/null 2>&1 || true
-      return 0
-    fi
-  done
-}
 
 
 # ── окружение openclaw ─────────────────────────────────────────────
@@ -1084,31 +934,6 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
   return 0
 }
 
-service_summary() {
-  local sid="$1" line filled=0 total=0 rest=""
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Настройка: ${NAME_OF[$sid]:-$sid}" "$B"; hr
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    total=$((total+1))
-    local key type store prompt why opts src v
-    IFS='|' read -r key type store prompt why opts src v <<<"$line"
-    local val=""
-    case "$store" in
-      secrets.*) val=$(keys_get "${store#secrets.}" 2>/dev/null) ;;
-      profile.*) val=$(profile_get "${store#profile.}" 2>/dev/null) ;;
-    esac
-    if [[ -n "$val" ]]; then filled=$((filled+1)); row "  ✓ $prompt" "$OK"
-    else row "  ○ $prompt" "$DIM"; rest+="    · $prompt"$'\n'; fi
-  done < <(questions_for "$sid")
-  hr
-  row "Заполнено: $filled из $total"
-  [[ -n "$rest" ]] && row "Осталось:" "$WARN"
-  [[ -n "$rest" ]] && printf '%s' "$rest" | while IFS= read -r l; do row "$l" "$DIM"; done
-  printf '%s╚%s╝%s\n\n   Enter — дальше' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  read -r _
-}
 
 menu_setup() {
   local ids id line key type store prompt why opts src v
@@ -1328,57 +1153,7 @@ menu_service() {
 }
 
 
-menu_confirm_install() {
-  local ids id name mins=0 ports="" a n=0
-  ids=$(sel_ids)
-  if [[ -z "$ids" ]]; then clear; echo "   ${WARN}сначала выберите роли (пункт 1)${R}"; sleep 2; return; fi
-  for id in $ids; do
-    n=$((n+1))
-    local d="$ROOT/services.d/$id.yaml"
-    local mm; mm=$(sed -n 's/^minutes:[[:space:]]*//p' "$d" 2>/dev/null | head -1)
-    [[ -n "$mm" ]] && mins=$((mins+mm))
-    local pp; pp=$(sed -n 's/^ports:[[:space:]]*//p' "$d" 2>/dev/null | head -1 | tr -d '[]"')
-    [[ -n "$pp" ]] && ports+="$pp "
-  done
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Что изменится" "$B"; hr
-  for id in $ids; do row "  • ${NAME_OF[$id]:-$id}"; done
-  hr
-  row "  Сервисов: $n   ·   время: ~${mins:-10} мин"
-  row "  Порты: ${ports:-—}" "$DIM"
-  row "  База (всегда): пакеты, SSH+firewall, Caddy" "$DIM"
-  row "  Установка идёт в фоне — можно выйти из меню" "$DIM"
-  hr
-  row "  Enter — начать · 0 — назад" "$WARN"
-  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-  IFS= read -r a || return 0
-  [[ "$a" == "0" || -n "$a" ]] && return 0
-  sel_ids > "$ST/selected"
-  setsid bash "$HERE/engine.sh" >/dev/null 2>&1 < /dev/null &
-  echo "   ${OK}установка запущена в фоне${R}"; sleep 2
-}
 
-menu_queue() {
-  local ids id name st a
-  ids=$(sel_ids)
-  clear
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Очередь задач" "$B"; hr
-  if [[ -z "$ids" ]]; then row "  ничего не выбрано" "$DIM"; else
-    for id in $ids; do
-      name="${NAME_OF[$id]:-$id}"
-      if grep -qa "✓ $name — готово" "$ST/engine.log" 2>/dev/null; then st="✓ готово"
-      elif job_running && grep -qa "→ $name" "$ST/engine.log" 2>/dev/null; then st="⏳ выполняется"
-      elif grep -qa "⏸ $name — ждёт настройки" "$ST/engine.log" 2>/dev/null; then st="⏸ ждёт настройки"
-      else st="○ в очереди"; fi
-      row "  $(printf '%-28s' "$name") $st"
-    done
-  fi
-  hr; row "прогресс: $(cat "$ST/progress" 2>/dev/null || echo 0/0)" "$DIM"
-  printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  read -r _
-}
 
 
 menu_open() {

@@ -210,10 +210,34 @@ DOMAIN="${DOMAIN:-}"; ACME_EMAIL="${ACME_EMAIL:-}"
 # ── окружение openclaw ─────────────────────────────────────────────
 oc() {
   local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
+  # токен нужен CLI для config.*/models.* — берём из env-файла gateway
+  local tok=""
+  [[ -r /home/openclaw/.openclaw/gateway.systemd.env ]] && \
+    tok=$(sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' /home/openclaw/.openclaw/gateway.systemd.env | head -1)
   runuser -u openclaw -- env HOME=/home/openclaw USER=openclaw \
     XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus \
+    ${tok:+OPENCLAW_GATEWAY_TOKEN=$tok} \
     PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
     openclaw "$@"
+}
+
+# memory index — offline-only: останавливаем gateway, делаем, запускаем
+oc_memory_index_offline() {
+  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
+  local tok=""
+  [[ -r /home/openclaw/.openclaw/gateway.systemd.env ]] && \
+    tok=$(sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' /home/openclaw/.openclaw/gateway.systemd.env | head -1)
+  runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user stop openclaw-gateway >>"$ST/engine.log" 2>&1 || true
+  sleep 3
+  runuser -u openclaw -- env HOME=/home/openclaw USER=openclaw \
+    XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus \
+    ${tok:+OPENCLAW_GATEWAY_TOKEN=$tok} \
+    PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
+    openclaw memory index >>"$ST/engine.log" 2>&1
+  local rc=$?
+  runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user start openclaw-gateway >>"$ST/engine.log" 2>&1 || true
+  sleep 6
+  return $rc
 }
 
 prov_field() { local f="$1" k="$2"; python3 -c "import json,sys;print(json.load(open('$f')).get('$k',''))" 2>/dev/null; }
@@ -990,8 +1014,10 @@ embed_mode_menu() {
       cur=$(profile_get ai.embed_mode 2>/dev/null)
       echo "   ${OK}✓ режим памяти: $cur${R}"
       printf '   пересобрать индекс сейчас? (y/n) '; IFS= read -r a
-      [[ "$a" == "y" ]] && { oc memory index >>"$ST/engine.log" 2>&1 \
-        && echo "   ${OK}✓ индекс пересобран${R}" || echo "   ${WARN}⚠ см. лог${R}"; }
+      if [[ "$a" == "y" ]]; then
+        if oc_memory_index_offline; then echo "   ${OK}✓ индекс пересобран${R}"
+        else echo "   ${WARN}⚠ индекс не пересобран — см. лог${R}"; fi
+      fi
     else
       echo "   ${WARN}⚠ конфиг не применён — см. лог${R}"
     fi

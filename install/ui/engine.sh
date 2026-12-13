@@ -517,17 +517,29 @@ YML
       tk=$(awk -F': *' '/^TTS_API_KEY:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
       if [[ -z "$tp" ]]; then
         log "⏸ TTS — не настроен (провайдер не выбран)"
-      else
-        local vj=""
-        [[ -n "$tv" ]] && vj=",\"voice\":\"$tv\""
-        [[ -n "$tk" ]] && vj+=",\"apiKey\":{\"source\":\"store\",\"provider\":\"store\",\"id\":\"TTS_API_KEY\"}"
-        cat > /tmp/tts.patch.json <<JSON
-{"tts":{"enabled":true,"provider":"$tp","mode":"${tm:-final}","providers":{"$tp":{$vj}}}}
+      elif [[ "$tp" == "локальный CLI" || "$tp" == "espeak" || "$tp" == "tts-local-cli" ]]; then
+        # локальный синтез без ключей: espeak-ng
+        command -v espeak-ng >/dev/null 2>&1 || apt-get install -y -qq espeak-ng >>"$APTLOG" 2>&1 || true
+        cat > /tmp/tts.patch.json <<'JSON'
+{"tts":{"enabled":true,"provider":"tts-local-cli","mode":"final",
+ "providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}
 JSON
-        python3 -c "import json;json.load(open('/tmp/tts.patch.json'))" 2>/dev/null || { log "⚠ TTS: невалидный патч"; return 0; }
         oc config patch --file /tmp/tts.patch.json --dry-run >>"$LOG" 2>&1 \
           && oc config patch --file /tmp/tts.patch.json >>"$LOG" 2>&1 \
-          && log "✓ TTS: $tp${tv:+, голос $tv}${tm:+, режим $tm}" || log "⚠ TTS не применён — см. лог"
+          && log "✓ TTS: локальный espeak-ng (без ключей)" || log "⚠ TTS не применён — см. лог"
+      else
+        local vj=""
+        [[ -n "$tv" ]] && vj="\"voice\":\"$tv\""
+        [[ -n "$tk" ]] && vj="${vj:+$vj,}\"apiKey\":{\"source\":\"store\",\"provider\":\"store\",\"id\":\"TTS_API_KEY\"}"
+        printf '{"tts":{"enabled":true,"provider":"%s","mode":"%s","providers":{"%s":{%s}}}}' \
+          "$tp" "${tm:-final}" "$tp" "$vj" > /tmp/tts.patch.json
+        if python3 -c "import json;json.load(open('/tmp/tts.patch.json'))" 2>/dev/null \
+           && oc config patch --file /tmp/tts.patch.json --dry-run >>"$LOG" 2>&1 \
+           && oc config patch --file /tmp/tts.patch.json >>"$LOG" 2>&1; then
+          log "✓ TTS: $tp${tv:+, голос $tv}${tm:+, режим $tm}"
+        else
+          log "⚠ TTS не применён — см. лог"
+        fi
       fi ;;
     web-search)
       local sp sk

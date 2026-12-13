@@ -1268,7 +1268,9 @@ menu_setup() {
       line="${qs[$((a-1))]}"
       id="${line%%|*}"; rest="${line#*|}"
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
-      if [[ "$key" == "providers" ]]; then
+      if [[ "$key" == "tts_provider" ]]; then
+        tts_setup; continue
+      elif [[ "$key" == "providers" ]]; then
         menu_providers
       elif [[ "$key" == "models_slots" ]]; then
         menu_slots
@@ -1332,6 +1334,128 @@ diag_time() {
     printf '%s' "$st"
   fi
 }
+
+tts_probe() {   # $1=provider-label $2=profile-ai-tts_model $3=voice -> 0 если синтез удался
+  local prov="$1" model="$2" voice="$3" ep key code out sz
+  case "$prov" in
+    "локальный CLI"|espeak|tts-local-cli)
+      command -v espeak-ng >/dev/null 2>&1 || return 1
+      out=$(mktemp --suffix=.wav)
+      espeak-ng -v ru -w "$out" "Проверка синтеза речи" >/dev/null 2>&1 || { rm -f "$out"; return 1; }
+      sz=$(stat -c%s "$out" 2>/dev/null || echo 0); rm -f "$out"
+      (( sz > 1000 )) && return 0 || return 1 ;;
+    "Timeweb (gpt-4o-mini-tts)")
+      ep="https://api.timeweb.ai/v1"; key=$(keys_get TIMEWEB_AI_KEY 2>/dev/null)
+      model="${model:-openai/gpt-4o-mini-tts}" ;;
+    "RouterAI (fish-audio/s2-pro)")
+      ep="https://routerai.ru/api/v1"; key=$(keys_get LLM_ROUTERAI_KEY 2>/dev/null)
+      model="${model:-fish-audio/s2-pro}" ;;
+    *) return 2 ;;
+  esac
+  [[ -n "$key" ]] || return 1
+  out=$(mktemp); code=$(curl -s -o "$out" -w '%{http_code}' --max-time 40 \
+    -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+    -d "{\"model\":\"$model\",\"input\":\"Проверка синтеза речи\",\"voice\":\"${voice:-alloy}\",\"response_format\":\"mp3\"}" \
+    "${ep%/}/audio/speech" 2>/dev/null)
+  sz=$(stat -c%s "$out" 2>/dev/null || echo 0); rm -f "$out"
+  [[ "$code" == "200" ]] && (( sz > 3000 )) && return 0
+  return 1
+}
+
+tts_setup() {
+  local a prov model voice mode
+  while :; do
+    clear
+    box "Синтез речи (TTS)" \
+      "  сейчас: провайдер $(profile_get ai.tts_provider 2>/dev/null || echo —)" \
+      "          голос $(profile_get ai.tts_voice 2>/dev/null || echo —)" \
+      "          модель $(profile_get ai.tts_model 2>/dev/null || echo —)" \
+      "" \
+      "  1) локальный CLI (espeak-ng)      — без ключей" \
+      "  2) Timeweb (gpt-4o-mini-tts)      — ключ Timeweb" \
+      "  3) RouterAI (fish-audio/s2-pro)   — ключ RouterAI" \
+      "  4) встроенный провайдер (openai/azure/elevenlabs)" \
+      "  0) Назад"
+    ask_num "Выбор [0-4]: " || continue
+    a="$REPLY"
+    case "$a" in
+      0) return 0 ;;
+      1) prov="локальный CLI"; model=""; voice="" ;;
+      2) prov="Timeweb (gpt-4o-mini-tts)"; model="openai/gpt-4o-mini-tts"; voice="alloy" ;;
+      3) prov="RouterAI (fish-audio/s2-pro)"; model="fish-audio/s2-pro"; voice="alloy" ;;
+      4) clear; box "Встроенный провайдер" "  1) openai" "  2) azure-speech" "  3) elevenlabs" "  4) minimax" "  5) inworld" "" "  0) Назад"
+         ask_num "Выбор: " || continue
+         case "$REPLY" in
+           1) prov=openai ;; 2) prov=azure-speech ;; 3) prov=elevenlabs ;;
+           4) prov=minimax ;; 5) prov=inworld ;; *) continue ;;
+         esac
+         clear; box "Параметры $prov" "  модель (пусто — по умолчанию провайдера):"
+         IFS= read -r model
+         box "Параметры $prov" "  голос (пусто — по умолчанию):"
+         IFS= read -r voice ;;
+      *) continue ;;
+    esac
+
+    # ── ОБЯЗАТЕЛЬНАЯ ПРОВЕРКА перед применением ──────────────────
+    clear
+    box "Проверка синтеза" \
+      "  провайдер: $prov" \
+      "  модель:    ${model:-по умолчанию}" \
+      "  голос:     ${voice:-по умолчанию}" \
+      "" "  синтезирую тестовую фразу…"
+    if tts_probe "$prov" "$model" "$voice"; then
+      box "Проверка синтеза" "  ${OK}✓ синтез удался — можно применять${R}"
+    else
+      local rc=$?
+      if (( rc == 2 )); then
+        box "Проверка синтеза" "  ${WARN}⚠ встроенный провайдер — проверка не выполнялась${R}" "" \
+          "  конфиг будет записан, но синтез не проверен"
+      else
+        box "Проверка синтеза" "  ${NO}✗ синтез не удался — конфиг НЕ применён${R}" "" \
+          "  проверьте ключ, модель и голос" "" "  Enter — выбрать другой вариант"
+        pause; continue
+      fi
+    fi
+
+    clear; box "Когда озвучивать" "  1) final — только финальные ответы" "  2) all — всё подряд" "" "  0) Назад"
+    ask_num "Выбор: " || continue
+    case "$REPLY" in 1) mode=final ;; 2) mode=all ;; *) continue ;; esac
+
+    profile_set ai.tts_provider "$prov"
+    profile_set ai.tts_model "$model"
+    profile_set ai.tts_voice "$voice"
+    profile_set ai.tts_mode "$mode"
+
+    # локальный режим
+    if [[ "$prov" == "локальный CLI" ]]; then
+      printf '{"tts":{"enabled":true,"provider":"tts-local-cli","mode":"%s","providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}' "$mode" > /tmp/tts.json
+    else
+      local ep2 kid
+      case "$prov" in
+        "Timeweb (gpt-4o-mini-tts)") ep2="https://api.timeweb.ai/v1"; kid="TIMEWEB_AI_KEY" ;;
+        "RouterAI (fish-audio/s2-pro)") ep2="https://routerai.ru/api/v1"; kid="LLM_ROUTERAI_KEY" ;;
+        *) ep2=""; kid="TTS_API_KEY" ;;
+      esac
+      if [[ -n "$ep2" ]]; then
+        printf '{"tts":{"enabled":true,"provider":"openai","mode":"%s","providers":{"openai":{"voice":"%s","model":"%s","baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
+          "$mode" "${voice:-alloy}" "$model" "$ep2" "$kid" > /tmp/tts.json
+      else
+        printf '{"tts":{"enabled":true,"provider":"%s","mode":"%s","providers":{"%s":{"voice":"%s"%s}}}}' \
+          "$prov" "$mode" "$prov" "${voice:-}" "${model:+,\"model\":\"$model\"}" > /tmp/tts.json
+      fi
+    fi
+    if python3 -c "import json;json.load(open('/tmp/tts.json'))" 2>/dev/null \
+       && oc config patch --file /tmp/tts.json --dry-run >>"$ST/engine.log" 2>&1 \
+       && oc config patch --file /tmp/tts.json >>"$ST/engine.log" 2>&1; then
+      clear; box "TTS применён" "  провайдер: $prov" "  модель: ${model:-по умолчанию}" "  голос: ${voice:-по умолчанию}" "  режим: $mode"
+      pause
+    else
+      clear; box "TTS" "  ${WARN}⚠ конфиг не применён — см. лог${R}"; pause
+    fi
+    return 0
+  done
+}
+
 
 menu_service() {
   local a

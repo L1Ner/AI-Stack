@@ -1220,7 +1220,8 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     fi
     if [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=n )); then
       n=0
-      for mid in "${ids[@]}"; do
+      # перебираем ТОТ ЖЕ список, что показан (_ordered), иначе выберется другая модель
+      for mid in "${_ordered[@]}"; do
         ok=1
         for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
         (( ok )) || continue

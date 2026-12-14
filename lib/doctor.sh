@@ -126,7 +126,8 @@ doctor_edge() {
   if [[ -f /etc/ssh/sshd_config ]]; then
     local pwa keys
     # sshd -T даёт действующий конфиг с учётом Include и порядком файлов
-    pwa=$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication"{print tolower($2); exit}')
+    # без exit в awk: иначе sshd получает SIGPIPE, а pipefail превращает это в rc=141
+    pwa=$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" && !f {print tolower($2); f=1}')
     [[ -n "$pwa" ]] || pwa="yes"
     # без пайпа: awk читает все файлы и считает сам (pipefail+head/grep -c давали SIGPIPE)
     keys=$(awk '/^ssh-/{n++} END{print n+0}' \

@@ -761,7 +761,7 @@ EXC
 
       # TLS внутри контейнера НЕ включаем: MCP ходит по loopback (127.0.0.1),
       # шифрование там не нужно. Снаружи HTTPS даёт Caddy.
-      # Файлы /opt/ghostdesk/tls остаются на диске — для Caddy (tls_trust_pool).
+      # Файлы /opt/ghostdesk/tls больше не нужны — оставлены на всякий случай.
       local scheme=http
       log "TLS внутри контейнера выключен — MCP по http (loopback), HTTPS даёт Caddy"
 

@@ -957,43 +957,30 @@ doctor_data() {
       envs+=("RCLONE_CONFIG_D_REGION=${region}")
     fi
 
-    local runs last
-    runs=$("${envs[@]}" rclone lsf "d:${bucket}/${prefix}" --dirs-only \
-      --s3-no-check-bucket --max-depth 1 --retries 2 2>/dev/null | sed 's#/$##' | sort || true)
-    last=$(printf '%s\n' "$runs" | tail -1)
-
-    if [[ -z "$last" ]]; then
-      rep warn DATA "бэкапов в S3 не найдено"
-    else
-      local ts now age_h
-      ts=$( { printf '%s' "$last" | grep -oE '[0-9]{8}-[0-9]{6}' || true; } | head -1)
-      if [[ -n "$ts" ]]; then
+    # настоящий источник — история restic-бэкапов (restic, не rclone)
+    local hist=/var/lib/appstack/backup-history.log
+    if [[ -r "$hist" ]]; then
+      local last line ts now age_h
+      last=$(grep -aE ' ok ' "$hist" | tail -1)
+      if [[ -n "$last" ]]; then
+        ts=$(printf '%s' "$last" | awk '{print $1}')
         now=$(date +%s)
         local rt
-        rt=$(date -d "${ts:0:4}-${ts:4:2}-${ts:6:2} ${ts:9:2}:${ts:11:2}:${ts:13:2}" +%s 2>/dev/null || echo "$now")
+        rt=$(date -d "$ts" +%s 2>/dev/null || echo "$now")
         age_h=$(( (now - rt) / 3600 ))
+        local sid; sid=$(printf '%s' "$last" | awk '{print $3}')
         if (( age_h > 48 )); then
-          rep err DATA "последний бэкап ${age_h}ч назад" "bash /root/application-stack.sh --backup-s3-run"
+          rep err DATA "последний бэкап ${age_h}ч назад" "appstack backup"
         elif (( age_h > 26 )); then
           rep warn DATA "последний бэкап ${age_h}ч назад"
         else
-          rep ok DATA "последний бэкап ${age_h}ч назад (${last})"
+          rep ok DATA "последний бэкап ${age_h}ч назад (${sid})"
         fi
       else
-        rep ok DATA "последний run: ${last}"
+        rep warn DATA "бэкапов ещё не было" "appstack backup"
       fi
-
-      # home-secrets в последнем run
-      if "${envs[@]}" rclone lsf "d:${bucket}/${prefix}/${last}/secrets/" \
-           --s3-no-check-bucket --retries 2 2>/dev/null | grep -q 'home-secrets'; then
-        rep ok DATA "home-secrets в последнем бэкапе"
-      else
-        rep warn DATA "home-secrets отсутствует в последнем бэкапе"
-      fi
-    fi
-  else
-    rep skip DATA "rclone не установлен"
-  fi
+    else
+      rep skip DATA "история бэкапов не найдена"
 }
 
 # ============================================================

@@ -3,10 +3,24 @@
 # Главное: есть ли поле message.reasoning (без флага reasoning:true
 # OpenClaw склеивает его с content → английские размышления в чате).
 
-mp__key() {  # ключ из store через окружение или secrets.yaml
-  local ref="${1:-}" f=/etc/appstack/secrets.yaml
-  [[ -n "$ref" && -r "$f" ]] || return 1
-  sed -n "s/^[[:space:]]*${ref}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'
+# ключ для пробы: env → secrets.yaml → gateway.systemd.env
+mp__key() {
+  local ref="${1:-}"
+  [[ -n "$ref" ]] || return 1
+  # 1) уже в окружении
+  if [[ -n "${!ref:-}" ]]; then printf '%s' "${!ref}"; return 0; fi
+  # 2) /etc/appstack/secrets.yaml
+  local f=/etc/appstack/secrets.yaml v=""
+  if [[ -r "$f" ]]; then
+    v=$(sed -n "s/^[[:space:]]*${ref}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//')
+  fi
+  # 3) env-файл gateway
+  if [[ -z "$v" ]]; then
+    local ge=/home/openclaw/.openclaw/gateway.systemd.env
+    [[ -r "$ge" ]] && v=$(sed -n "s/^${ref}=//p" "$ge" 2>/dev/null | head -1)
+  fi
+  [[ -n "$v" ]] && { printf '%s' "$v"; return 0; }
+  return 1
 }
 
 # mp_probe <baseUrl> <apiKey> <modelId>

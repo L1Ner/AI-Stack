@@ -939,49 +939,30 @@ doctor_data() {
   fi
 
   # последний run через rclone
-  if have rclone; then
-    local access secret region
-    access=$(env_get "$BACKUP_ENV" S3_ACCESS_KEY || true)
-    secret=$(env_get "$BACKUP_ENV" S3_SECRET_KEY || true)
-    region=$(env_get "$BACKUP_ENV" S3_RCLONE_REGION || true)
-    [[ -n "$region" && "$region" != "auto" ]] || region=""
-
-    local -a envs=(env
-      RCLONE_CONFIG_D_TYPE=s3
-      RCLONE_CONFIG_D_PROVIDER=Other
-      "RCLONE_CONFIG_D_ENDPOINT=${endpoint}"
-      "RCLONE_CONFIG_D_ACCESS_KEY_ID=${access}"
-      "RCLONE_CONFIG_D_SECRET_ACCESS_KEY=${secret}"
-      RCLONE_CONFIG_D_FORCE_PATH_STYLE=true)
-    if [[ -n "$region" ]]; then
-      envs+=("RCLONE_CONFIG_D_REGION=${region}")
-    fi
-
-    # настоящий источник — история restic-бэкапов (restic, не rclone)
-    local hist=/var/lib/appstack/backup-history.log
-    if [[ -r "$hist" ]]; then
-      local last line ts now age_h
-      last=$(grep -aE ' ok ' "$hist" | tail -1)
-      if [[ -n "$last" ]]; then
-        ts=$(printf '%s' "$last" | awk '{print $1}')
-        now=$(date +%s)
-        local rt
-        rt=$(date -d "$ts" +%s 2>/dev/null || echo "$now")
-        age_h=$(( (now - rt) / 3600 ))
-        local sid; sid=$(printf '%s' "$last" | awk '{print $3}')
-        if (( age_h > 48 )); then
-          rep err DATA "последний бэкап ${age_h}ч назад" "appstack backup"
-        elif (( age_h > 26 )); then
-          rep warn DATA "последний бэкап ${age_h}ч назад"
-        else
-          rep ok DATA "последний бэкап ${age_h}ч назад (${sid})"
-        fi
-      else
-        rep warn DATA "бэкапов ещё не было" "appstack backup"
-      fi
-    else
-      rep skip DATA "история бэкапов не найдена"
-    fi
+  # источник истины — история restic-бэкапов (restic, а не rclone)
+  local hist=/var/lib/appstack/backup-history.log
+  if [[ ! -r "$hist" ]]; then
+    rep skip DATA "история бэкапов не найдена (appstack backup ещё не запускался)"
+    return 0
+  fi
+  local last ts now age_h rt sid
+  last=$(grep -aE ' ok ' "$hist" 2>/dev/null | tail -1)
+  if [[ -z "$last" ]]; then
+    rep warn DATA "бэкапов ещё не было" "appstack backup"
+    return 0
+  fi
+  ts=$(printf '%s' "$last" | awk '{print $1}')
+  sid=$(printf '%s' "$last" | awk '{print $3}')
+  now=$(date +%s)
+  rt=$(date -d "$ts" +%s 2>/dev/null || echo "$now")
+  age_h=$(( (now - rt) / 3600 ))
+  if (( age_h > 48 )); then
+    rep err DATA "последний бэкап ${age_h}ч назад" "appstack backup"
+  elif (( age_h > 26 )); then
+    rep warn DATA "последний бэкап ${age_h}ч назад"
+  else
+    rep ok DATA "последний бэкап ${age_h}ч назад (${sid})"
+  fi
 }
 
 # ============================================================

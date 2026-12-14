@@ -147,7 +147,8 @@ doctor_edge() {
   # re.match(r"\s*\{") не пропускает комментарии.
   if [[ -f "$CADDYFILE" ]]; then
     local first_char
-    first_char=$( { tr -d '[:space:]' < "$CADDYFILE" 2>/dev/null || true; } | cut -c1)
+    # комментарии в начале допустимы — смотрим первый ЗНАЧИМЫЙ символ
+    first_char=$( { grep -v '^[[:space:]]*#' "$CADDYFILE" 2>/dev/null || true; } | tr -d '[:space:]' | cut -c1)
     if [[ "$first_char" == "{" ]]; then
       rep ok EDGE "Caddyfile начинается с глобального блока"
     else

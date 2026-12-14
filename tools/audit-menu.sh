@@ -9,7 +9,7 @@ bad=0
 ok(){ printf '  \033[32m✓\033[0m %s\n' "$1"; }
 no(){ printf '  \033[31m✗\033[0m %s\n' "$1"; bad=$((bad+1)); }
 # source в подоболочке с set +u: иначе menu.sh с set -u ломает массивы
-run(){ bash -c "cd '\''$ROOT/install/ui'\'' || exit 1; set +u; export APPSTACK_NO_MAIN=1 TERM=xterm; source ./menu.sh >/dev/null 2>&1; set -u; $1" 2>/dev/null; }
+run(){ local cmd="$1"; bash -c "cd $(printf %q "$ROOT/install/ui") || exit 1; set +u; export APPSTACK_NO_MAIN=1 TERM=xterm; source ./menu.sh >/dev/null 2>&1; $cmd" 2>/dev/null; }
 
 echo "=== 1. Команды appstack ==="
 for c in "version" "help"; do

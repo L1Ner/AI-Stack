@@ -9,14 +9,19 @@ oc_user_home() { printf '%s' "${OPENCLAW_HOME:-/home/openclaw}"; }
 # каталог установки OpenClaw пользователя (git-install/releases/<uuid>/openclaw)
 oc_user_prefix() {
   local h; h=$(oc_user_home)
+  # 1) git-install (прод-вариант: releases/<uuid>/openclaw)
   if [[ -L "$h/.openclaw/git-install/openclaw" ]]; then
     readlink -f "$h/.openclaw/git-install/openclaw"
     return 0
   fi
-  # fallback: свежий релиз
   local d
   d=$(ls -dt "$h"/.openclaw/git-install/releases/*/openclaw 2>/dev/null | head -1)
   [[ -n "$d" ]] && { printf '%s' "$d"; return 0; }
+  # 2) системная установка (чистый сервер: npm -g → /usr/lib/node_modules/openclaw)
+  for d in /usr/lib/node_modules/openclaw /usr/local/lib/node_modules/openclaw \
+           /opt/openclaw/tools/node-v*/lib/node_modules/openclaw; do
+    [[ -f "$d/openclaw.mjs" ]] && { printf '%s' "$d"; return 0; }
+  done
   return 1
 }
 

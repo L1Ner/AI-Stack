@@ -118,6 +118,7 @@ TASKS=(
  "web-search|openclaw|0|Веб-поиск агента"
  "n8n|docker|0|N8N"
  "backup|harden|0|Резервное копирование"
+ "restore|backup|0|Восстановление из бэкапа"
  "verify|packages|0|Проверка"
 )
 echo "0/${#TASKS[@]}" > "$PROG"
@@ -601,10 +602,20 @@ EXC
       rm -f "$snap" ;;
     restore)
       command -v restic >/dev/null || { log "✗ restic не установлен"; return 1; }
-      local rp="${RESTIC_REPOSITORY:-}"
+      _secret() { awk -F': *' -v k="$1" '{k1=$1; gsub(/^[ \t]+/,"",k1)} k1==k {print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"'; }
+      local rp="${RESTIC_REPOSITORY:-$(_secret RESTIC_REPOSITORY)}"
+      if [[ -z "$rp" ]]; then
+        local _b _e; _b=$(_secret S3_BUCKET); _e=$(_secret S3_ENDPOINT)
+        if [[ -n "$_b" && -n "$_e" ]]; then
+          _e="${_e#https://}"; _e="${_e#http://}"; _e="${_e%/}"
+          rp="s3:https://${_e}/${_b}/appstack/restic-${HOSTNAME}"
+        fi
+      fi
       [[ -n "$rp" ]] || { log "✗ RESTIC_REPOSITORY не задан"; return 1; }
-      export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-}"
-      export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-}"
+      export RESTIC_REPOSITORY="$rp"
+      export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-$(_secret S3_ACCESS_KEY)}"
+      export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-$(_secret S3_SECRET_KEY)}"
+      [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]] || { log "✗ нет S3-ключей"; return 1; }
       export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/appstack/restic-password.txt}"
       local dst="${RESTORE_TARGET:-/var/restore/$(date +%Y%m%d-%H%M%S)}"
       mkdir -p "$dst"
@@ -617,7 +628,17 @@ EXC
       else
         log "⚠ БД в снимке не найдена"
       fi
-      log "проверьте $dst и только потом подменяйте рабочие каталоги" ;;
+      # что именно восстановлено
+      local nf nd
+      nf=$(find "$dst" -type f 2>/dev/null | wc -l)
+      nd=$(du -sh "$dst" 2>/dev/null | cut -f1)
+      log "восстановлено: $nf файлов, $nd"
+      # найденные docker-тома
+      local v
+      for v in "$dst"/var/backups/appstack/*.tar.gz; do
+        [[ -f "$v" ]] && log "  том: $(basename "$v" .tar.gz) ($(du -h "$v" | cut -f1))"
+      done
+      log "staging: $dst — проверьте и только потом применяйте" ;;
     ollama)
       if ! command -v ollama >/dev/null 2>&1; then
         curl -fsSL https://ollama.com/install.sh | sh >>"$LOG" 2>&1

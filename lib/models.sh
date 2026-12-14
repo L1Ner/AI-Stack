@@ -121,3 +121,54 @@ for name,e in (a.get('entries') or {}).items():
     print(f'  {name:12} {m or "(наследует default)"}')
 PY
 }
+
+# Пометить reasoning-модели провайдера флагом reasoning:true.
+# Без него OpenClaw не отделяет поле message.reasoning от content —
+# и английские размышления попадают в чат.
+models_set_reasoning() {
+  local pid="${1:?провайдер}" dry=0
+  [[ "${2:-}" == "--dry-run" ]] && dry=1
+  local cfg="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"
+  local args=(); (( dry )) && args+=(--dry-run)
+
+  local json
+  json=$(python3 - "$cfg" "$pid" <<'PY'
+import json,sys
+cfg,pid=sys.argv[1],sys.argv[2]
+d=json.load(open(cfg))
+ms=d.get('models',{}).get('providers',{}).get(pid,{}).get('models',[])
+# эмбеддинги и реранкеры reasoning не используют
+skip=('embed','rerank','bge','whisper','asr','tts')
+out=[]
+for m in ms:
+    mid=str(m.get('id','')).lower()
+    e=dict(m)
+    if not any(k in mid for k in skip):
+        e['reasoning']=True
+    out.append(e)
+print(json.dumps(out, ensure_ascii=False))
+PY
+)
+  local n
+  n=$(printf '%s' "$json" | python3 -c "import json,sys;print(sum(1 for m in json.load(sys.stdin) if m.get('reasoning')))" 2>/dev/null)
+  echo "→ помечаю reasoning-модели: $pid ($n шт.)"
+  models__oc config set "models.providers.$pid.models" "$json" --strict-json --replace "${args[@]}" 2>&1 | grep -E "Updated|Dry run|rejected" | tail -1
+}
+
+# какие модели без флага reasoning
+models_reasoning_status() {
+  local cfg="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"
+  python3 - "$cfg" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1]))
+skip=('embed','rerank','bge','whisper','asr','tts')
+for pid,p in (d.get('models',{}).get('providers') or {}).items():
+    ms=p.get('models') or []
+    if not ms: continue
+    noflag=[m.get('id') for m in ms
+            if not m.get('reasoning') and not any(k in str(m.get('id','')).lower() for k in skip)]
+    withflag=[m.get('id') for m in ms if m.get('reasoning')]
+    print(f'  {pid}: reasoning=true {len(withflag)}, без флага {len(noflag)}')
+    for x in noflag[:5]: print(f'     ⚠ {x}')
+PY
+}

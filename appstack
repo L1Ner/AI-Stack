@@ -83,6 +83,8 @@ appstack — обслуживание личного application-сервера
   models agents                     модели всех агентов
   models agent <id> <model>         модель конкретного агента
   models agent-reset <id>           агент наследует основную
+  models reasoning <prov> [--dry-run]  пометить модели reasoning:true
+  models reasoning-status           какие модели без флага reasoning
   reasoning status                  видимость размышлений и verbose
   reasoning off|on|stream [--agents]  режим размышлений
   reasoning quiet                   off для reasoning и verbose
@@ -150,6 +152,8 @@ case "$cmd" in
       agents)   models_agents "$@" ;;
       agent)    models_set_agent "$@" ;;
       agent-reset) models_reset_agent "$@" ;;
+      reasoning) models_set_reasoning "$@" ;;
+      reasoning-status) models_reasoning_status "$@" ;;
       *) echo "models: refs|status|key|provider|roles|policy|agents|agent|agent-reset" >&2; exit 1 ;;
     esac
     exit $?

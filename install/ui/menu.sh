@@ -1777,7 +1777,7 @@ menu_services_list() {
 }
 
 caddy_sync() {
-  # синхронизирует Caddyfile с web.yaml: openclaw→18789, n8n→5678, wpp→2096
+  # синхронизирует Caddyfile с web.yaml: openclaw→18789, n8n→5678, wpp→8080
   local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile svc host port
   [[ -r "$wy" ]] || return 0
   local tmp _em; tmp=$(mktemp --suffix=.caddyfile)
@@ -1793,7 +1793,7 @@ caddy_sync() {
       case "$svc" in
         openclaw) port=18789 ;;
         n8n)      port=5678 ;;
-        wpp)      port=2096 ;;
+        wpp)      port=8080 ;;
         searxng)  port=8888 ;;
         *)        continue ;;
       esac

@@ -278,7 +278,7 @@ task_cmd() {
             svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
             [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
             case "$svc" in
-              openclaw) port=18789 ;; n8n) port=5678 ;; wpp) port=2096 ;; searxng) port=8888 ;; *) continue ;;
+              openclaw) port=18789 ;; n8n) port=5678 ;; wpp) port=8080 ;; searxng) port=8888 ;; *) continue ;;
             esac
             echo "$host {"; echo "reverse_proxy 127.0.0.1:$port"; echo "}"; echo; n=$((n+1))
           done < "$wy"; } > "$tmp"

@@ -43,6 +43,13 @@ models_add_key() {
 }
 
 # провайдер + список моделей (config set --strict-json — официальный builder)
+
+# значение из простого YAML: всё после первого ": " (не режет URL по "://")
+yaml_val() {  # yaml_val <файл> <ключ>
+  local f="$1" k="$2"
+  [[ -r "$f" ]] || return 1
+  sed -n "s/^[[:space:]]*${k}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'
+}
 models_add_provider() {
   local id="${1:?id}" base="${2:?baseUrl}" keyref="${3:?secret}" models_json="${4:-[]}"
   local json

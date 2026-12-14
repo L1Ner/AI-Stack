@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # Движок задач: выбор из дерева, зависимости, параллельность, ошибки.
 set -Eeuo pipefail
+
+# значение из простого YAML: всё после первого ": " (не режет URL по "://")
+yaml_val() {  # yaml_val <файл> <ключ>
+  local f="$1" k="$2"
+  [[ -r "$f" ]] || return 1
+  sed -n "s/^[[:space:]]*${k}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'
+}
 oc_env_put() {
   local f=/home/openclaw/.openclaw/gateway.systemd.env
   mkdir -p "$(dirname "$f")"
@@ -479,7 +486,7 @@ JSON
       command -v restic >/dev/null || apt-get install -y -qq restic >>"$APTLOG" 2>&1
       command -v sqlite3 >/dev/null || apt-get install -y -qq sqlite3 >>"$APTLOG" 2>&1
       # креды берём из secrets.yaml, если не заданы в окружении
-      _secret() { awk -F': *' -v k="$1" '{k1=$1; gsub(/^[ \t]+/,"",k1)} k1==k {print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"'; }
+      _secret() { yaml_val /etc/appstack/secrets.yaml "$1"; }
       local rp="${RESTIC_REPOSITORY:-$(_secret RESTIC_REPOSITORY)}"
       # если заданы только bucket+endpoint — собираем адрес сами
       if [[ -z "$rp" ]]; then
@@ -602,7 +609,7 @@ EXC
       rm -f "$snap" ;;
     restore)
       command -v restic >/dev/null || { log "✗ restic не установлен"; return 1; }
-      _secret() { awk -F': *' -v k="$1" '{k1=$1; gsub(/^[ \t]+/,"",k1)} k1==k {print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"'; }
+      _secret() { yaml_val /etc/appstack/secrets.yaml "$1"; }
       local rp="${RESTIC_REPOSITORY:-$(_secret RESTIC_REPOSITORY)}"
       if [[ -z "$rp" ]]; then
         local _b _e; _b=$(_secret S3_BUCKET); _e=$(_secret S3_ENDPOINT)
@@ -659,12 +666,12 @@ EXC
         return 1
       fi
       local om
-      om=$(awk -F': *' '/embed_local/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
+      om=$(yaml_val /etc/appstack/profile.yaml embed_local)
       om=${om:-nomic-embed-text}
       ollama pull "$om" >>"$LOG" 2>&1 && log "✓ Ollama + модель $om" ;;
     mcp-ghostdesk)
       local mt
-      mt=$(awk -F': *' '/^GHOSTDESK_TOKEN:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+      mt=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_TOKEN)
       if [[ -z "$mt" ]]; then
         log "⚠ нет GHOSTDESK_TOKEN — сначала установите GhostDesk"
       else
@@ -694,7 +701,7 @@ EXC
       fi ;;
     ghostdesk)
       local gt
-      gt=$(awk -F': *' '/^GHOSTDESK_TOKEN:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+      gt=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_TOKEN)
       if [[ -z "$gt" ]]; then
         gt=$(openssl rand -hex 24)
         printf 'GHOSTDESK_TOKEN: %s\n' "$gt" >> /etc/appstack/secrets.yaml
@@ -763,11 +770,11 @@ YML
       fi ;;
     tts)
       local tp tv tm tk tmod
-      tp=$(awk -F': *' '/tts_provider/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
-      tv=$(awk -F': *' '/tts_voice/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
-      tm=$(awk -F': *' '/tts_mode/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
-      tmod=$(awk -F': *' '/tts_model/{print $2; exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '"')
-      tk=$(awk -F': *' '/^TTS_API_KEY:/{print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+      tp=$(yaml_val /etc/appstack/profile.yaml tts_provider)
+      tv=$(yaml_val /etc/appstack/profile.yaml tts_voice)
+      tm=$(yaml_val /etc/appstack/profile.yaml tts_mode)
+      tmod=$(yaml_val /etc/appstack/profile.yaml tts_model)
+      tk=$(yaml_val /etc/appstack/secrets.yaml TTS_API_KEY)
       case "$tp" in
         "локальный CLI"|espeak|tts-local-cli)
           command -v espeak-ng >/dev/null 2>&1 || apt-get install -y -qq espeak-ng >>"$APTLOG" 2>&1 || true

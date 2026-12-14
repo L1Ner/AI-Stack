@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # AppStack — текстовое меню: диагностика, сервисы, настройки, установка, проверка.
 set -uo pipefail
+
+# значение из простого YAML: всё после первого ": " (не режет URL по "://")
+yaml_val() {  # yaml_val <файл> <ключ>
+  local f="$1" k="$2"
+  [[ -r "$f" ]] || return 1
+  sed -n "s/^[[:space:]]*${k}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'
+}
 # BASH_SOURCE работает и при запуске, и при source (иначе ломаются libs)
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=""

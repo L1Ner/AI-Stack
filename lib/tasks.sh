@@ -109,3 +109,10 @@ except Exception: pass" 2>/dev/null)
   echo "→ ВЕРСИИ РАСХОДЯТСЯ"
   return 1
 }
+
+# значение из простого YAML: всё после первого ": " (не режет URL по "://")
+yaml_val() {  # yaml_val <файл> <ключ>
+  local f="$1" k="$2"
+  [[ -r "$f" ]] || return 1
+  sed -n "s/^[[:space:]]*${k}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'
+}

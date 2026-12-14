@@ -60,6 +60,8 @@ source "${APPSTACK_ROOT}/lib/ghostdesk.sh"
 source "${APPSTACK_ROOT}/lib/service-control.sh"
 # shellcheck source=lib/search.sh
 source "${APPSTACK_ROOT}/lib/search.sh"
+# shellcheck source=lib/backup-timer.sh
+source "${APPSTACK_ROOT}/lib/backup-timer.sh"
 
 usage() {
   cat <<'USAGE'
@@ -82,6 +84,7 @@ appstack — обслуживание личного application-сервера
   doctor --json          машиночитаемый вывод
   doctor --notify        отправить итог в Telegram
   backup                 запустить резервное копирование
+  backup schedule on|off|status   бэкап по расписанию (systemd timer)
   versions               сверить версии CLI / gateway / конфиг
   models status          состояние моделей
   models key <prov>      сохранить API-ключ провайдера
@@ -146,6 +149,11 @@ case "$cmd" in
     ;;
   backup)
     require_root
+    if [[ "${1:-}" == "schedule" ]]; then
+      shift
+      backup_schedule "$@"
+      exit $?
+    fi
     tasks_backup "$@"
     exit $?
     ;;

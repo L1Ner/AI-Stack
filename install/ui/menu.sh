@@ -1672,11 +1672,28 @@ menu_service() {
       "  8) О программе" \
       "  9) Полная проверка (appstack doctor)" \
       "  10) Обновить AppStack" \
+      "  11) Бэкап по расписанию: $(systemctl is-active appstack-backup.timer 2>/dev/null || echo нет)" \
       "" "  0) Назад"
-    ask_num "Выбор [0-10]: " || continue
+    ask_num "Выбор [0-11]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
+      11) _clr
+          local bst; bst=$(systemctl is-active appstack-backup.timer 2>/dev/null || echo "нет")
+          box "Бэкап по расписанию" \
+            "  сейчас: $bst" \
+            "  расписание: $(grep '^OnCalendar=' /etc/systemd/system/appstack-backup.timer 2>/dev/null | cut -d= -f2- || echo '—')" \
+            "" \
+            "  1) Включить (ежедневно 03:30)" \
+            "  2) Выключить" \
+            "  3) Показать статус и историю" \
+            "" "  0) Назад"
+          ask_num "Выбор [0-3]: " || continue
+          case "$REPLY" in
+            1) backup_timer_install >/dev/null 2>&1; _clr; box "Бэкап по расписанию" "  ${OK}✓ включён, ежедневно 03:30${R}"; pause ;;
+            2) backup_timer_remove >/dev/null 2>&1; _clr; box "Бэкап по расписанию" "  ${WARN}⚠ выключен${R}"; pause ;;
+            3) _clr; backup_timer_status | colored_log | less -R ;;
+          esac ;;
       1) clear; box "Обновление системы" "  запускаю apt upgrade…"
          printf "upgrade\n" > "$ST/selected"; run_action bash "$HERE/engine.sh" >/dev/null 2>&1
          _clr; box "Обновление системы" "$(grep -aE '✓|⚠' "$ST/engine.log" | tail -3)"; pause ;;

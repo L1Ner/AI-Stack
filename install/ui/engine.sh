@@ -745,7 +745,7 @@ EXC
            --env-file "$genv" \
            -p 127.0.0.1:3000:3000 \
            -p 127.0.0.1:6080:6080 \
-           -v "$gd/home:/home/agent:ro" \
+           -v "$gd/home:/home/agent" \
            "${tls_opts[@]}" \
            ghcr.io/yv17labs/ghostdesk:latest >>"$LOG" 2>&1; then
         local i=0

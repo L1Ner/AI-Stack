@@ -74,12 +74,13 @@ tasks_versions() {
   local cfg=/home/openclaw/.openclaw/openclaw.json
   local cliver procver cfgver procpath pkgdir
   cliver=$(runuser -u openclaw -- env HOME=/home/openclaw PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw --version 2>/dev/null | awk '{print $2; exit}')
-  procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw(-launcher\.mjs|/dist/index\.js)' | head -1)
+  procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw/(dist/index\.js|package\.json)' | head -1)
+  [[ -z "$procpath" ]] && procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*git-install[^ ]*' | head -1)
   procver=""
   if [[ -n "$procpath" ]]; then
     pkgdir=$(dirname "$procpath")
     local i=0
-    while (( i < 5 )) && [[ -n "$pkgdir" && "$pkgdir" != "/" ]]; do
+    while (( i < 6 )) && [[ -n "$pkgdir" && "$pkgdir" != "/" ]]; do
       if [[ -f "$pkgdir/package.json" ]]; then
         procver=$(python3 -c "
 import json

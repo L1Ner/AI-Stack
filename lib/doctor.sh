@@ -362,20 +362,20 @@ for k in ('lastTouchedVersion','writtenBy','writtenByVersion','version','configV
 " 2>/dev/null)
     _cliver=$(oc_cli openclaw --version 2>/dev/null | awk '{print $2; exit}')
     # версия процесса: ищем package.json рядом с запущенным gateway
-    _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw(-launcher\.mjs|/dist/index\.js)' | head -1)
+    _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw/(dist/index\.js|package\.json)' | head -1)
+    [[ -z "$_procpath" ]] && _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*git-install[^ ]*' | head -1)
     _procver=""
     if [[ -n "$_procpath" ]]; then
       local _pkgdir
       _pkgdir=$(dirname "$_procpath")
-      # поднимаемся до каталога с package.json
       local _i=0
-      while (( _i < 5 )) && [[ -n "$_pkgdir" && "$_pkgdir" != "/" ]]; do
+      while (( _i < 6 )) && [[ -n "$_pkgdir" && "$_pkgdir" != "/" ]]; do
         if [[ -f "$_pkgdir/package.json" ]]; then
           _procver=$(python3 -c "
-import json,sys
+import json
 try:
     d=json.load(open('$_pkgdir/package.json'))
-    print(d.get('version','') if d.get('name','').startswith('openclaw') else '')
+    print(d.get('version','') if str(d.get('name','')).startswith('openclaw') else '')
 except Exception: pass" 2>/dev/null)
           [[ -n "$_procver" ]] && break
         fi

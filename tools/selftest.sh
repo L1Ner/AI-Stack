@@ -77,6 +77,8 @@ fi
 echo "=== 6. Механизмы установки ==="
 [[ -f /opt/appstack/tools/check-deps.sh ]] && bash /opt/appstack/tools/check-deps.sh >/dev/null 2>&1 \
   && ok "зависимости реестра согласованы" || no "deps не согласованы"
+[[ -f /opt/appstack/tools/check-tasks.sh ]] && bash /opt/appstack/tools/check-tasks.sh >/dev/null 2>&1 \
+  && ok "реестр и TASKS согласованы" || no "реестр и TASKS расходятся"
 grep -q "uninstall:" /opt/appstack/services.d/*.yaml 2>/dev/null && ok "uninstall объявлен" || sk "uninstall не объявлен"
 python3 -c "
 import json,sys

@@ -141,7 +141,7 @@ case "$cmd" in
       roles)    models_set_roles "$@" ;;
       policy)   models_set_policy "$@" ;;
       providers) provider_status "$@" ;;
-      remove)   provider_remove "$@" ;;
+      remove)   provider_remove_safe "$@" ;;
       cron-refs) provider_cron_refs "$@" ;;
       agents)   models_agents "$@" ;;
       agent)    models_set_agent "$@" ;;

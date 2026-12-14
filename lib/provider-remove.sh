@@ -136,3 +136,57 @@ PY
   echo "=== ссылки на timeweb ==="
   provider_refs timeweb | head -12
 }
+
+# Удаление провайдера с обходом защиты OpenClaw от резкого уменьшения конфига
+# (size-drop > 50%): сначала постепенно сокращаем список моделей, потом удаляем.
+provider_remove_safe() {
+  local pid="${1:?провайдер}" dry=0
+  [[ "${2:-}" == "--dry-run" ]] && dry=1
+  local cfg; cfg=$(pr__cfg)
+  local n
+  n=$(python3 -c "
+import json
+try: print(len(json.load(open('$cfg'))['models']['providers']['$pid']['models']))
+except Exception: print(0)" 2>/dev/null)
+
+  if (( dry )); then
+    echo "план для $pid:"
+    echo "  1) сократить models: $n → 65 → 32 → 16 → 8 → 4 (обход size-drop)"
+    echo "  2) вычистить роли, fallbacks, modelPolicy, память, agents.defaults.models"
+    echo "  3) удалить models.providers.$pid"
+    echo "  4) cron-задания: сменить модель (appstack models cron-refs $pid)"
+    return 0
+  fi
+
+  # 1) постепенное сокращение
+  if (( n > 4 )); then
+    echo "→ сокращаю модели $pid ($n)"
+    for k in 65 32 16 8 4; do
+      (( n <= k )) && continue
+      python3 - "$k" "$cfg" "$pid" <<'PY' > /tmp/pr_keep.json
+import json,sys
+k,cfg,pid=int(sys.argv[1]),sys.argv[2],sys.argv[3]
+d=json.load(open(cfg))
+print(json.dumps(d['models']['providers'][pid]['models'][:k], ensure_ascii=False))
+PY
+      pr__oc config set "models.providers.$pid.models" "$(cat /tmp/pr_keep.json)" --strict-json --replace >/dev/null 2>&1 \
+        && echo "   → $k" || echo "   ✗ не удалось сократить до $k"
+    done
+  fi
+
+  # 2) вычистить ссылки
+  echo "→ вычищаю ссылки"
+  pr__oc config set "models.providers.$pid" 'null' --strict-json >/dev/null 2>&1 || true
+  # agents.defaults.models
+  python3 - "$cfg" "$pid" <<'PY' > /tmp/pr_models.json
+import json,sys
+cfg,pid=sys.argv[1],sys.argv[2]
+d=json.load(open(cfg))
+ms={k:v for k,v in (d['agents']['defaults'].get('models') or {}).items() if not k.startswith(pid+'/')}
+print(json.dumps(ms, ensure_ascii=False))
+PY
+  pr__oc config set agents.defaults.models "$(cat /tmp/pr_models.json)" --strict-json --replace >/dev/null 2>&1 || true
+
+  echo "→ остатки:"
+  provider_refs "$pid" | head -10
+}

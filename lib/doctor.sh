@@ -158,10 +158,11 @@ doctor_edge() {
   # gateway), 3) из манифеста сервиса, 4) только потом дефолт.
   domain=$(env_get "$GATEWAY_ENV" OPENCLAW_DOMAIN 2>/dev/null || true)
   if [[ -z "$domain" && -f "$CADDYFILE" ]]; then
+    # awk уже делает exit после первого совпадения — head не нужен (SIGPIPE под pipefail)
     domain=$(awk -v port="${OPENCLAW_PORT:-18789}" '
       /^[A-Za-z0-9._-]+[ \t]*\{[ \t]*$/ { site=$1 }
       $0 ~ ("127\\.0\\.0\\.1:" port) && site != "" { print site; exit }
-    ' "$CADDYFILE" 2>/dev/null | head -1 || true)
+    ' "$CADDYFILE" 2>/dev/null || true)
   fi
   if [[ -z "$domain" && -f /etc/application-stack/services/openclaw.json ]]; then
     domain=$(jq -r '.domains.panel // .domains.mode? // empty' /etc/application-stack/services/openclaw.json 2>/dev/null || true)
@@ -822,8 +823,8 @@ walk(d)
     # Tavily: где именно взят ключ
     if has_secret TAVILY_API_KEY; then
       local tavily_plugin apikind envkey
-      tavily_plugin=$(jq -r '.plugins.entries // {} | keys[] | select(test("tavily"; "i"))' \
-        "$cfgw" 2>/dev/null | head -1 || true)
+      tavily_plugin=$(jq -r '[.plugins.entries // {} | keys[] | select(test("tavily"; "i"))][0] // empty' \
+        "$cfgw" 2>/dev/null || true)
 
       apikind=$(jq -r '
         .plugins.entries.tavily.config.webSearch.apiKey

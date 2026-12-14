@@ -21,12 +21,16 @@ PASS=0; FAIL=0
 printf 'проверяю агентов: %s\n\n' "${#AGENTS[@]}"
 for a in "${AGENTS[@]}"; do
   printf '  %-12s ' "$a"
-  out=$( ( oc_cli agent --agent "$a" -m "Ответь одним словом: ok" ) 2>&1 & pid=$!
+  out=$( ( oc_cli agent --agent "$a" --session-key "test-$(date +%s)-$a" -m "Ответь одним словом: ok" ) 2>&1 & pid=$!
           ( sleep 90; kill -TERM "$pid" 2>/dev/null ) & watcher=$!
           wait "$pid"; rc=$?
           kill -TERM "$watcher" 2>/dev/null
           exit $rc )
-  if (( rc == 0 )) && [[ -n "$out" ]]; then
+  # ответ может прийти с rc=0, но содержать ошибку провайдера
+  if printf '%s' "$out" | grep -qiE 'billing error|\| 40[0-9]|insufficient|quota exceeded|provider.*error'; then
+    printf '\033[31m✗\033[0m ошибка провайдера: %s\n' "$(printf '%s' "$out" | tr '\n' ' ' | tail -c 110)"
+    FAIL=$((FAIL+1))
+  elif (( rc == 0 )) && [[ -n "$out" ]]; then
     line=$(printf '%s' "$out" | tr '\n' ' ' | tail -c 90)
     printf '\033[32m✓\033[0m %s\n' "$line"
     PASS=$((PASS+1))

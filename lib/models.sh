@@ -28,9 +28,9 @@ PY
 
 # ключ в store (штатно: models auth paste-api-key)
 models_add_key() {
-  local provider="${1:?провайдер}" key="${2:?ключ}"
-  echo "→ ключ для $provider в auth-profile"
-  printf '%s\n' "$key" | models__oc models auth paste-api-key --provider "$provider" 2>&1 | tail -3
+  local provider="${1:?провайдер}" key="${2:?ключ}" agent="${3:-main}"
+  echo "→ ключ для $provider в auth-profile (agent=$agent)"
+  printf '%s\n' "$key" | models__oc models auth paste-api-key --provider "$provider" --agent "$agent" 2>&1 | tail -3
 }
 
 # провайдер + список моделей (config set --strict-json — официальный builder)

@@ -76,8 +76,14 @@ if [[ -r /etc/appstack/web.yaml ]]; then
   while IFS=':' read -r svc host; do
     svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
     [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
-    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "https://$host" 2>/dev/null)
-    [[ "$code" =~ ^(200|301|302|401|403)$ ]] && ok "$svc: https://$host → $code" || no "$svc: https://$host → $code"
+    # для openclaw проверяем /health (на / он отдаёт 404 — это API, не сайт)
+    if [[ "$svc" == "openclaw" ]]; then
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "https://$host/health" 2>/dev/null)
+      [[ "$code" == "200" ]] && ok "$svc: https://$host/health → $code" || no "$svc: /health → $code"
+    else
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "https://$host" 2>/dev/null)
+      [[ "$code" =~ ^(200|301|302|401|403)$ ]] && ok "$svc: https://$host → $code" || no "$svc: https://$host → $code"
+    fi
   done < /etc/appstack/web.yaml
 else
   sk "web.yaml отсутствует"

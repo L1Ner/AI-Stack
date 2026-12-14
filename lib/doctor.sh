@@ -227,7 +227,12 @@ doctor_edge() {
       [[ -z "$svc" || "$svc" == "hosts" || "$svc" == "web" ]] && continue
       [[ -z "$host" ]] && continue
       checked=$((checked+1))
-      code=$(http_code "https://$host")
+      # openclaw на / отдаёт 404 (API, не сайт) — проверяем /health
+      if [[ "$svc" == "openclaw" ]]; then
+        code=$(http_code "https://$host/health")
+      else
+        code=$(http_code "https://$host")
+      fi
       if [[ "$code" == "200" || "$code" == "302" || "$code" == "401" || "$code" == "403" ]]; then
         rep ok EDGE "сервис ${svc}: https://${host} → HTTP ${code}"
       else

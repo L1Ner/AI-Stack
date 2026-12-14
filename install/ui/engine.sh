@@ -285,9 +285,36 @@ task_cmd() {
             svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
             [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
             case "$svc" in
-              openclaw) port=18789 ;; n8n) port=5678 ;; wpp) port=8080 ;; searxng) port=8888 ;; *) continue ;;
+              openclaw) port=18789 ;;
+              n8n) port=5678 ;;
+              wpp) port=8080 ;;
+              searxng) port=8888 ;;
+              ghostdesk) port=6080 ;;
+              *) continue ;;
             esac
-            echo "$host {"; echo "reverse_proxy 127.0.0.1:$port"; echo "}"; echo; n=$((n+1))
+            echo "$host {"
+            echo "encode zstd gzip"
+            # GhostDesk отдаёт noVNC по HTTPS с самоподписанным сертификатом
+            if [[ "$svc" == "ghostdesk" ]]; then
+              local _gp; _gp=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_VNC_PASSWORD)
+              if [[ -n "$_gp" ]]; then
+                echo "basic_auth {"
+                echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
+                echo "}"
+              fi
+              echo "reverse_proxy 127.0.0.1:6080 {"
+              echo "transport http {"
+              echo "tls"
+              echo "tls_trust_pool file /opt/ghostdesk/tls/server.crt"
+              echo "tls_server_name localhost"
+              echo "}"
+              echo "header_up X-Forwarded-For {remote_host}"
+              echo "header_up X-Real-IP {remote_host}"
+              echo "}"
+            else
+              echo "reverse_proxy 127.0.0.1:$port"
+            fi
+            echo "}"; echo; n=$((n+1))
           done < "$wy"; } > "$tmp"
         if caddy validate --adapter caddyfile --config "$tmp" >>"$LOG" 2>&1; then
           [[ -f "$cf" ]] && cp "$cf" "$cf.bak.$(date +%s)" 2>/dev/null || true
@@ -728,6 +755,15 @@ EXC
         log "создан env-файл GhostDesk (токен + VNC-пароль)"
       else
         log "env-файл GhostDesk уже есть — сохраняю"
+      fi
+      # VNC-пароль нужен caddy_sync для basic_auth → дублируем в secrets.yaml
+      local _gv; _gv=$(sed -n 's/^GHOSTDESK_VNC_PASSWORD=//p' "$genv" | head -1)
+      if [[ -n "$_gv" ]] && ! yaml_val /etc/appstack/secrets.yaml GHOSTDESK_VNC_PASSWORD >/dev/null 2>&1; then
+        if ! grep -q '^GHOSTDESK_VNC_PASSWORD:' /etc/appstack/secrets.yaml 2>/dev/null; then
+          printf 'GHOSTDESK_VNC_PASSWORD: %s\n' "$_gv" >> /etc/appstack/secrets.yaml
+          chmod 600 /etc/appstack/secrets.yaml
+          log "GHOSTDESK_VNC_PASSWORD добавлен в secrets.yaml (для basic_auth)"
+        fi
       fi
 
       # TLS для MCP по https (если есть — монтируем)

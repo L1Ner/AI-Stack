@@ -1802,10 +1802,30 @@ caddy_sync() {
         n8n)      port=5678 ;;
         wpp)      port=8080 ;;
         searxng)  port=8888 ;;
+        ghostdesk) port=6080 ;;
         *)        continue ;;
       esac
       echo "$host {"
-      echo "reverse_proxy 127.0.0.1:$port"
+      echo "encode zstd gzip"
+      if [[ "$svc" == "ghostdesk" ]]; then
+        local _gp; _gp=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_VNC_PASSWORD)
+        if [[ -n "$_gp" ]]; then
+          echo "basic_auth {"
+          echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
+          echo "}"
+        fi
+        echo "reverse_proxy 127.0.0.1:6080 {"
+        echo "transport http {"
+        echo "tls"
+        echo "tls_trust_pool file /opt/ghostdesk/tls/server.crt"
+        echo "tls_server_name localhost"
+        echo "}"
+        echo "header_up X-Forwarded-For {remote_host}"
+        echo "header_up X-Real-IP {remote_host}"
+        echo "}"
+      else
+        echo "reverse_proxy 127.0.0.1:$port"
+      fi
       echo "}"
       echo
     done < "$wy"

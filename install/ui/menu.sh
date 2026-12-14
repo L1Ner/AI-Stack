@@ -496,6 +496,12 @@ ask_question() {
   [[ "$a" == "b" || "$a" == "B" ]] && return 1
   [[ "$a" == "q" || "$a" == "Q" ]] && return 2
   [[ -z "$a" ]] && return 0
+  # пароль restic — сразу в файл 0600 (нужен при восстановлении)
+  if [[ "$key" == "restic_password" ]]; then
+    printf '%s' "$a" > /etc/appstack/restic-password.txt
+    chmod 600 /etc/appstack/restic-password.txt
+    printf '   %s✓ пароль сохранён в /etc/appstack/restic-password.txt%s\n' "$OK" "$R"
+  fi
   # S3 endpoint — проверяем, что хранилище достижимо
   if [[ "$key" == "s3_endpoint" ]]; then
     if s3_probe "$a"; then

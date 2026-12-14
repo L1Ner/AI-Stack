@@ -477,12 +477,60 @@ JSON
     backup)
       command -v restic >/dev/null || apt-get install -y -qq restic >>"$APTLOG" 2>&1
       command -v sqlite3 >/dev/null || apt-get install -y -qq sqlite3 >>"$APTLOG" 2>&1
-      local rp="${RESTIC_REPOSITORY:-}"
+      # креды берём из secrets.yaml, если не заданы в окружении
+      _secret() { awk -F': *' -v k="$1" '{k1=$1; gsub(/^[ \t]+/,"",k1)} k1==k {print $2; exit}' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"'; }
+      local rp="${RESTIC_REPOSITORY:-$(_secret RESTIC_REPOSITORY)}"
+      # если заданы только bucket+endpoint — собираем адрес сами
+      if [[ -z "$rp" ]]; then
+        local _b _e
+        _b=$(_secret S3_BUCKET); _e=$(_secret S3_ENDPOINT)
+        if [[ -n "$_b" && -n "$_e" ]]; then
+          _e="${_e#https://}"; _e="${_e#http://}"; _e="${_e%/}"
+          rp="s3:https://${_e}/${_b}/appstack/restic-${HOSTNAME}"
+        fi
+      fi
       if [[ -z "$rp" ]]; then log "⚠ RESTIC_REPOSITORY не задан — только установка restic"; return 0; fi
-      export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-}"
-      export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-}"
+      export RESTIC_REPOSITORY="$rp"
+      export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-$(_secret S3_ACCESS_KEY)}"
+      export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-$(_secret S3_SECRET_KEY)}"
       export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/appstack/restic-password.txt}"
       if [[ ! -s "$RESTIC_PASSWORD_FILE" ]]; then log "✗ нет файла пароля restic"; return 1; fi
+      if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
+        log "✗ нет S3-ключей (S3_ACCESS_KEY / S3_SECRET_KEY)"; return 1
+      fi
+
+      # ── Docker-тома: дамп с краткой остановкой (консистентно) ────────
+      local voldir=/var/backups/appstack
+      mkdir -p "$voldir"
+      _dump_volume() {   # $1=volume $2=container(опц.)
+        local vol="$1" cont="$2" stopped=0
+        command -v docker >/dev/null 2>&1 || return 0
+        docker volume inspect "$vol" >/dev/null 2>&1 || return 0
+        if [[ -n "$cont" ]] && docker ps --format '{{.Names}}' | grep -qx "$cont"; then
+          docker stop "$cont" >>"$LOG" 2>&1 && stopped=1
+        fi
+        if docker run --rm -v "$vol":/data:ro -v "$voldir":/out alpine \
+             tar czf "/out/${vol}.tar.gz" -C /data . >>"$LOG" 2>&1; then
+          log "  том $vol → $(du -h "$voldir/${vol}.tar.gz" 2>/dev/null | cut -f1)"
+        else
+          log "  ⚠ том $vol не удалось сохранить"
+        fi
+        (( stopped )) && docker start "$cont" >>"$LOG" 2>&1
+      }
+      export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+      log "Docker-тома:"
+      _dump_volume n8n_data n8n
+      _dump_volume ghostdesk_data ghostdesk
+      _dump_volume searxng_data searxng
+
+      # манифест томов — что и откуда восстанавливать
+      {
+        echo "# Docker-тома (создано $(date -Is))"
+        for f in "$voldir"/*.tar.gz; do
+          [[ -f "$f" ]] || continue
+          echo "$(basename "$f" .tar.gz)  $(du -h "$f" | cut -f1)"
+        done
+      } > "$voldir/volumes.txt" 2>/dev/null
 
       # 1. консистентный снимок SQLite (не копирование файла!)
       local db="/home/openclaw/.openclaw/agents/main/agent/openclaw-agent.sqlite"
@@ -531,7 +579,7 @@ JSON
 *.sqlite-shm
 /var/lib/appstack/restore
 EXC
-      local targets=(/etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel)
+      local targets=(/etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel /var/backups/appstack)
       [[ -f "$snap" ]] && targets+=("$snap")
       if ! restic backup "${targets[@]}" --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack >>"$LOG" 2>&1; then
         log "✗ снимок не создан"; rm -f "$snap"; return 1

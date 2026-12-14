@@ -5,10 +5,10 @@ name: Резервное копирование
 parent: openclaw
 group: ops
 critical: false
-deps: [packages]
+deps: [packages, docker]
 order: 90
 check: "command -v restic"
-install: "restic snapshot + check + forget"
+install: "docker-тома (stop→tar→start) + /etc/appstack + ~/.openclaw + restic backup + check + forget"
 questions:
   - key: s3_bucket
     prompt: "S3 bucket"
@@ -27,3 +27,8 @@ questions:
     prompt: "S3 secret key"
     type: secret
     store: secrets.S3_SECRET_KEY
+  - key: restic_password
+    prompt: "Пароль шифрования бэкапа"
+    why: "Без него восстановить данные невозможно. Запишите его отдельно!"
+    type: secret
+    store: secrets.RESTIC_PASSWORD

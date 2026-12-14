@@ -5,11 +5,12 @@ group: other
 critical: false
 deps: [docker]
 order: 55
-ports: [3000]
+ports: [3000, 6080]
 minutes: 6
 check: "command -v docker >/dev/null && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx ghostdesk"
-uninstall: "docker rm -f ghostdesk; docker volume rm ghostdesk_data 2>/dev/null || true"
-install: "ghostdesk installer (sway + wayvnc + websockify + ghostdesk)"
+uninstall: "docker rm -f ghostdesk; echo 'данные в /opt/ghostdesk/home сохранены'"
+install: "docker run ghostdesk: порты 3000 (MCP) + 6080 (VNC), env-файл, TLS, том /home/agent"
+why: "Рабочий стол агента: VNC для просмотра и MCP для управления"
 relations:
   - service: openclaw
     type: mcp

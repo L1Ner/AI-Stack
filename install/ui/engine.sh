@@ -690,7 +690,10 @@ EXC
           log "GHOSTDESK_MCP_TOKEN добавлен в env-файл gateway"
         fi
         # --no-probe: работает при запущенном gateway (probe требует offline)
-        if oc mcp add ghostdesk --url http://127.0.0.1:3000/mcp --transport streamable-http \
+        # схема зависит от TLS (на проде https)
+        local _gscheme=http
+        [[ -f /opt/ghostdesk/tls/server.crt ]] && _gscheme=https
+        if oc mcp add ghostdesk --url "$_gscheme://127.0.0.1:3000/mcp" --transport streamable-http \
              --header 'Authorization=Bearer ${GHOSTDESK_MCP_TOKEN}' --timeout 60 --no-probe >>"$LOG" 2>&1; then
           oc mcp reload >>"$LOG" 2>&1 || true
           log "✓ MCP ghostdesk зарегистрирован (streamable-http, токен через env)"
@@ -700,26 +703,67 @@ EXC
         fi
       fi ;;
     ghostdesk)
-      local gt
-      gt=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_TOKEN)
-      if [[ -z "$gt" ]]; then
-        gt=$(openssl rand -hex 24)
-        printf 'GHOSTDESK_TOKEN: %s\n' "$gt" >> /etc/appstack/secrets.yaml
-        chmod 600 /etc/appstack/secrets.yaml
-        log "сгенерирован GHOSTDESK_TOKEN"
+      # Конфигурация перенесена с прода: env-файл, TLS, том /home/agent, VNC 6080.
+      local gd=/opt/ghostdesk
+      local genv="$gd/ghostdesk.env"
+      install -d -m 755 "$gd" >>"$LOG" 2>&1
+      install -d -m 755 "$gd/home" >>"$LOG" 2>&1
+      install -d -m 755 "$gd/tls" >>"$LOG" 2>&1
+      chown -R openclaw:openclaw "$gd/home" 2>/dev/null || true
+
+      # env-файл: сохраняем существующий (там токен и VNC-пароль), иначе создаём
+      if [[ ! -f "$genv" ]]; then
+        local gtok gvnc
+        gtok=$(openssl rand -hex 24)
+        gvnc=$(openssl rand -hex 16)
+        {
+          echo "GHOSTDESK_AUTH__TOKEN=$gtok"
+          echo "GHOSTDESK_VNC_PASSWORD=$gvnc"
+          echo "GHOSTDESK_IDLE__TIMEOUT_SECS=0"
+          echo "GHOSTDESK_MCP__ALLOWED_HOSTS=localhost,127.0.0.1,::1"
+          echo "TZ=Europe/Moscow"
+          echo "LANG=en_US.UTF-8"
+        } > "$genv"
+        chmod 600 "$genv"
+        log "создан env-файл GhostDesk (токен + VNC-пароль)"
+      else
+        log "env-файл GhostDesk уже есть — сохраняю"
       fi
+
+      # TLS для MCP по https (если есть — монтируем)
+      local scheme=http
+      local -a tls_opts=()
+      if [[ -f "$gd/tls/server.crt" && -f "$gd/tls/server.key" ]]; then
+        tls_opts=(-v "$gd/tls/server.crt:/etc/ghostdesk/tls/server.crt"
+                  -v "$gd/tls/server.key:/etc/ghostdesk/tls/server.key")
+        scheme=https
+        log "TLS найден — MCP по https"
+      fi
+
       docker rm -f ghostdesk >>"$LOG" 2>&1 || true
       if docker run -d --name ghostdesk --restart unless-stopped \
+           --env-file "$genv" \
            -p 127.0.0.1:3000:3000 \
-           -e GHOSTDESK_TOKEN="$gt" \
+           -p 127.0.0.1:6080:6080 \
+           -v "$gd/home:/home/agent:ro" \
+           "${tls_opts[@]}" \
            ghcr.io/yv17labs/ghostdesk:latest >>"$LOG" 2>&1; then
         local i=0
         while (( i < 30 )); do
-          curl -sf --max-time 3 http://127.0.0.1:3000/health/ready >/dev/null 2>&1 && break
+          curl -sfk --max-time 3 "$scheme://127.0.0.1:3000/health/ready" >/dev/null 2>&1 && break
           sleep 2; i=$((i+1))
         done
-        if curl -sf --max-time 3 http://127.0.0.1:3000/health/ready >/dev/null 2>&1; then
-          log "✓ GhostDesk готов: 127.0.0.1:3000/mcp (только localhost, токен в секретах)"
+        if curl -sfk --max-time 3 "$scheme://127.0.0.1:3000/health/ready" >/dev/null 2>&1; then
+          local gtok2 _envf=/home/openclaw/.openclaw/gateway.systemd.env
+          gtok2=$(sed -n 's/^GHOSTDESK_AUTH__TOKEN=//p' "$genv" | head -1)
+          # store не поддерживает SecretRef в mcp.headers → токен в env gateway
+          if [[ -n "$gtok2" ]] && ! grep -q '^GHOSTDESK_MCP_TOKEN=' "$_envf" 2>/dev/null; then
+            printf 'GHOSTDESK_MCP_TOKEN=%s\n' "$gtok2" >> "$_envf"
+            chown openclaw:openclaw "$_envf" 2>/dev/null || true
+            chmod 600 "$_envf"
+            log "GHOSTDESK_MCP_TOKEN добавлен в env gateway"
+          fi
+          log "✓ GhostDesk готов: 127.0.0.1:3000/mcp ($scheme) · VNC 127.0.0.1:6080"
         else
           log "⚠ GhostDesk запущен, но /health/ready не ответил"
         fi

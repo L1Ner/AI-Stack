@@ -46,6 +46,8 @@ source "${APPSTACK_ROOT}/lib/self.sh"
 source "${APPSTACK_ROOT}/lib/tasks.sh"
 # shellcheck source=lib/models.sh
 source "${APPSTACK_ROOT}/lib/models.sh"
+# shellcheck source=lib/reasoning.sh
+source "${APPSTACK_ROOT}/lib/reasoning.sh"
 
 usage() {
   cat <<'USAGE'
@@ -78,6 +80,9 @@ appstack — обслуживание личного application-сервера
   models agents                     модели всех агентов
   models agent <id> <model>         модель конкретного агента
   models agent-reset <id>           агент наследует основную
+  reasoning status                  видимость размышлений и verbose
+  reasoning off|on|stream [--agents]  режим размышлений
+  reasoning quiet                   off для reasoning и verbose
   version                версия
   help                   эта справка
 
@@ -133,7 +138,18 @@ case "$cmd" in
       agents)   models_agents "$@" ;;
       agent)    models_set_agent "$@" ;;
       agent-reset) models_reset_agent "$@" ;;
-      *) echo "models: refs|status|key|provider|roles|policy" >&2; exit 1 ;;
+      *) echo "models: refs|status|key|provider|roles|policy|agents|agent|agent-reset" >&2; exit 1 ;;
+    esac
+    exit $?
+    ;;
+  reasoning)
+    require_root
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      status) reasoning_status "$@" ;;
+      quiet)  reasoning_quiet "$@" ;;
+      off|on|stream) reasoning_set "$sub" "$@" ;;
+      *) echo "reasoning: status|off|on|stream|quiet" >&2; exit 1 ;;
     esac
     exit $?
     ;;

@@ -50,6 +50,8 @@ source "${APPSTACK_ROOT}/lib/models.sh"
 source "${APPSTACK_ROOT}/lib/reasoning.sh"
 # shellcheck source=lib/provider-remove.sh
 source "${APPSTACK_ROOT}/lib/provider-remove.sh"
+# shellcheck source=lib/context.sh
+source "${APPSTACK_ROOT}/lib/context.sh"
 
 usage() {
   cat <<'USAGE'
@@ -84,6 +86,8 @@ appstack — обслуживание личного application-сервера
   reasoning status                  видимость размышлений и verbose
   reasoning off|on|stream [--agents]  режим размышлений
   reasoning quiet                   off для reasoning и verbose
+  context status                    бюджеты bootstrap-файлов
+  context trim                      какие разделы AGENTS.md выносить
   models providers                  список провайдеров
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
@@ -147,6 +151,16 @@ case "$cmd" in
       agent)    models_set_agent "$@" ;;
       agent-reset) models_reset_agent "$@" ;;
       *) echo "models: refs|status|key|provider|roles|policy|agents|agent|agent-reset" >&2; exit 1 ;;
+    esac
+    exit $?
+    ;;
+  context)
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      status) context_status "$@" ;;
+      trim)   context_trim "$@" ;;
+      check)  context_check "$@" ;;
+      *) echo "context: status|trim|check" >&2; exit 1 ;;
     esac
     exit $?
     ;;

@@ -396,6 +396,47 @@ except Exception: pass" 2>/dev/null)
     elif [[ -n "$_cliver" ]]; then
       rep ok CORE "версия OpenClaw: $_cliver"
     fi
+
+    # ── бюджет контекста: bootstrap-файлы ─────────────────────────────
+    # OpenClaw молча обрезает файлы, если сумма > bootstrapMaxChars (20k),
+    # а USER.md > 4000 символов. Это влияет на поведение агента.
+    local _ws="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/workspace"
+    if [[ -d "$_ws" ]]; then
+      local _ctx
+      _ctx=$(python3 - "$_ws" <<'PY' 2>/dev/null
+import os,sys
+ws=sys.argv[1]
+files=['AGENTS.md','SOUL.md','USER.md','IDENTITY.md','MEMORY.md','TOOLS.md','BOOTSTRAP.md','HEARTBEAT.md']
+total=0; user=0; big=[]
+for f in files:
+    p=os.path.join(ws,f)
+    if not os.path.exists(p): continue
+    n=len(open(p,encoding='utf-8').read())
+    total+=n
+    if f=='USER.md': user=n
+    big.append((f,n))
+big.sort(key=lambda x:-x[1])
+print(f'{total}|{user}|' + ','.join(f'{a}:{b}' for a,b in big[:3]))
+PY
+)
+      local _tot _usr _top
+      _tot=$(printf '%s' "$_ctx" | cut -d'|' -f1)
+      _usr=$(printf '%s' "$_ctx" | cut -d'|' -f2)
+      _top=$(printf '%s' "$_ctx" | cut -d'|' -f3)
+      if [[ -n "$_tot" ]]; then
+        if (( _tot > 20000 )); then
+          rep err CORE "контекст: ${_tot} символов > 20000 — файлы обрезаются" \
+            "appstack context trim (крупные: ${_top})"
+        elif (( _tot > 17000 )); then
+          rep warn CORE "контекст: ${_tot} из 20000 — близко к лимиту"
+        else
+          rep ok CORE "контекст: ${_tot} из 20000"
+        fi
+        if (( _usr > 4000 )); then
+          rep err CORE "USER.md: ${_usr} символов > 4000 — обрезается"
+        fi
+      fi
+    fi
   elif have openclaw || have openclaw-agent; then
     rep warn CORE "CLI есть в PATH root, но от $(oc_user) не отвечает" \
       "проверить: runuser -u $(oc_user) -- openclaw --version"

@@ -100,6 +100,12 @@ self_verify() {
   fi
 
   echo "проверка: ${dir}"
+  # отсутствующие файлы (например .github) не должны валить проверку установки
+  local missing=0
+  while IFS= read -r line; do
+    f="${line#* }"; f="${f# }"
+    [[ -f "$dir/$f" ]] || missing=$((missing+1))
+  done < "$manifest" 2>/dev/null
   if ( cd "$dir" && sha256sum -c --quiet MANIFEST.sha256 >/dev/null 2>&1 ); then
     echo "  ✓ контрольные суммы совпадают"
   else
@@ -138,6 +144,7 @@ self_verify() {
 # ---------- manifest ----------
 self_manifest() {
   local dir="${1:-${APPSTACK_ROOT}}"
+  [[ -d "$dir" ]] || mkdir -p "$dir" || { echo "не удалось создать $dir" >&2; return 1; }
   local out="${dir}/MANIFEST.sha256"
   (
     cd "$dir" || exit 1

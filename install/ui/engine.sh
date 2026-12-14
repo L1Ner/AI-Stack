@@ -302,10 +302,12 @@ task_cmd() {
                 echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
                 echo "}"
               fi
-              # внутри контейнера noVNC по http — Caddy даёт HTTPS снаружи
-              echo "reverse_proxy 127.0.0.1:6080"
+              # внутри контейнера noVNC по http — Caddy даёт HTTPS снаружи.
+              # header_up допустим только внутри блока reverse_proxy.
+              echo "reverse_proxy 127.0.0.1:6080 {"
               echo "header_up X-Forwarded-For {remote_host}"
               echo "header_up X-Real-IP {remote_host}"
+              echo "}"
             else
               echo "reverse_proxy 127.0.0.1:$port"
             fi

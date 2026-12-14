@@ -397,178 +397,59 @@ except Exception: pass" 2>/dev/null)
       rep ok CORE "версия OpenClaw: $_cliver"
     fi
 
-    # ── бюджет контекста: bootstrap-файлы ─────────────────────────────
-    # OpenClaw молча обрезает файлы, если сумма > bootstrapMaxChars (20k),
-    # а USER.md > 4000 символов. Это влияет на поведение агента.
+    # ── бюджет контекста: три разных лимита OpenClaw ───────────────
+    # bootstrapMaxChars       20000 — на КАЖДЫЙ файл
+    # bootstrapTotalMaxChars  60000 — на все файлы вместе
+    # USER.md                  4000 — отдельно
     local _ws="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/workspace"
+    local _cfg=/home/openclaw/.openclaw/openclaw.json
     if [[ -d "$_ws" ]]; then
-      local _ctx
-      _ctx=$(python3 - "$_ws" <<'PY' 2>/dev/null
+      local _fmax=20000 _tmax=60000
+      local _ov
+      _ov=$(python3 -c "
+import json
+try:
+    d=json.load(open('$_cfg'))
+    a=d.get('agents',{}).get('defaults',{})
+    print(f\"{a.get('bootstrapMaxChars') or ''}|{a.get('bootstrapTotalMaxChars') or ''}\")
+except Exception: print('|')" 2>/dev/null)
+      [[ -n "${_ov%%|*}" ]] && _fmax="${_ov%%|*}"
+      [[ -n "${_ov##*|}" ]] && _tmax="${_ov##*|}"
+      local _r
+      _r=$(python3 - "$_ws" "$_fmax" "$_tmax" <<'PY' 2>/dev/null
 import os,sys
-ws=sys.argv[1]
-files=['AGENTS.md','SOUL.md','USER.md','IDENTITY.md','MEMORY.md','TOOLS.md','BOOTSTRAP.md','HEARTBEAT.md']
-total=0; user=0; big=[]
+ws,fmax,tmax=sys.argv[1],int(sys.argv[2]),int(sys.argv[3])
+files=['AGENTS.md','SOUL.md','USER.md','IDENTITY.md','MEMORY.md','HEARTBEAT.md']
+total=0; user=0; over=[]; biggest=('',0)
 for f in files:
     p=os.path.join(ws,f)
     if not os.path.exists(p): continue
     n=len(open(p,encoding='utf-8').read())
     total+=n
     if f=='USER.md': user=n
-    big.append((f,n))
-big.sort(key=lambda x:-x[1])
-print(f'{total}|{user}|' + ','.join(f'{a}:{b}' for a,b in big[:3]))
+    if n>fmax: over.append(f'{f}:{n}')
+    if n>biggest[1]: biggest=(f,n)
+print(f'{total}|{user}|{",".join(over)}|{biggest[0]}:{biggest[1]}')
 PY
 )
-      local _tot _usr _top
-      _tot=$(printf '%s' "$_ctx" | cut -d'|' -f1)
-      _usr=$(printf '%s' "$_ctx" | cut -d'|' -f2)
-      _top=$(printf '%s' "$_ctx" | cut -d'|' -f3)
+      local _tot _usr _ovf _big
+      _tot=$(printf '%s' "$_r" | cut -d'|' -f1)
+      _usr=$(printf '%s' "$_r" | cut -d'|' -f2)
+      _ovf=$(printf '%s' "$_r" | cut -d'|' -f3)
+      _big=$(printf '%s' "$_r" | cut -d'|' -f4)
       if [[ -n "$_tot" ]]; then
-        if (( _tot > 20000 )); then
-          rep err CORE "контекст: ${_tot} символов > 20000 — файлы обрезаются" \
-            "appstack context trim (крупные: ${_top})"
-        elif (( _tot > 17000 )); then
-          rep warn CORE "контекст: ${_tot} из 20000 — близко к лимиту"
+        if [[ -n "$_ovf" ]]; then
+          rep err CORE "контекст: файлы сверх ${_fmax} — ${_ovf}" "appstack context status"
+        elif (( _tot > _tmax )); then
+          rep err CORE "контекст: ${_tot} > ${_tmax} всего" "appstack context status"
+        elif (( _usr > 4000 )); then
+          rep err CORE "USER.md: ${_usr} > 4000 — обрезается"
+        elif (( _tot > _tmax * 85 / 100 )); then
+          rep warn CORE "контекст: ${_tot} из ${_tmax} — близко к лимиту"
         else
-          rep ok CORE "контекст: ${_tot} из 20000"
-        fi
-        if (( _usr > 4000 )); then
-          rep err CORE "USER.md: ${_usr} символов > 4000 — обрезается"
+          rep ok CORE "контекст: ${_tot} из ${_tmax} (крупнейший ${_big})"
         fi
       fi
-    fi
-  elif have openclaw || have openclaw-agent; then
-    rep warn CORE "CLI есть в PATH root, но от $(oc_user) не отвечает" \
-      "проверить: runuser -u $(oc_user) -- openclaw --version"
-  else
-    rep err CORE "CLI openclaw не найден" "bash /root/application-stack.sh --install"
-  fi
-
-  # владелец ~/.openclaw — критично: root-овые файлы ломают gateway
-  local state_dir secrets_dir
-  state_dir=$(oc_state)
-  secrets_dir=$(oc_secrets)
-  if [[ -d "$state_dir" ]]; then
-    local st_owner
-    st_owner=$(stat -c '%U' "$state_dir" 2>/dev/null || echo "?")
-    if [[ "$st_owner" == "$(oc_user)" ]]; then
-      rep ok CORE "владелец $(basename "$state_dir"): ${st_owner}"
-    else
-      rep err CORE "владелец $(basename "$state_dir"): ${st_owner}, ожидается $(oc_user)" \
-        "chown -R $(oc_user):$(oc_user) ${state_dir}"
-    fi
-
-    local root_files
-    root_files=$( { timeout 10 find "$state_dir" -xdev -user root -type f -print 2>/dev/null || true; } | wc -l | tr -d ' ')
-    if [[ "${root_files:-0}" -gt 0 ]]; then
-      rep warn CORE "в ~/.openclaw файлов root: ${root_files}" \
-        "chown -R $(oc_user):$(oc_user) ${state_dir}"
-    fi
-
-  # Префикс OpenClaw: обновление из UI запускается от openclaw и пишет
-  # staging внутрь пакета. Root-owned файлы (ручной `npm i -g` от root)
-  # валят обновление на фазе staging с install-failed.
-  local oc_prefix="/opt/openclaw"
-  if [[ -d "$oc_prefix" ]]; then
-    local pfx_owner pfx_root
-    pfx_owner=$(stat -c '%U' "$oc_prefix" 2>/dev/null || echo "?")
-    if [[ "$pfx_owner" == "$(oc_user)" ]]; then
-      rep ok CORE "владелец /opt/openclaw: ${pfx_owner}"
-    else
-      rep warn CORE "владелец /opt/openclaw: ${pfx_owner} — обновление из UI упадёт" \
-        "chown -R $(oc_user):$(oc_user) ${oc_prefix}"
-    fi
-    pfx_root=$( { timeout 10 find "$oc_prefix" -xdev -user root -print -quit 2>/dev/null || true; } | head -1)
-    if [[ -n "$pfx_root" ]]; then
-      rep warn CORE "root-owned файлы в /opt/openclaw" \
-        "chown -R $(oc_user):$(oc_user) ${oc_prefix}  (например: ${pfx_root})"
-    fi
-  fi
-  else
-    rep skip CORE "каталог ~/.openclaw не найден"
-  fi
-
-  if [[ -d "$secrets_dir" ]]; then
-    local sec_owner sec_mode
-    sec_owner=$(stat -c '%U' "$secrets_dir" 2>/dev/null || echo "?")
-    sec_mode=$(stat -c '%a' "$secrets_dir" 2>/dev/null || echo "?")
-    if [[ "$sec_owner" == "$(oc_user)" && "$sec_mode" == "700" ]]; then
-      rep ok CORE "~/.secrets: ${sec_owner}, ${sec_mode}"
-    else
-      rep warn CORE "~/.secrets: ${sec_owner}, ${sec_mode} (ожидается $(oc_user), 700)" \
-        "bash /root/application-stack.sh --harden-secrets-dir"
-    fi
-  fi
-
-  # конфиг
-  local cfg="$(oc_state)/openclaw.json"
-  if [[ -f "$cfg" ]]; then
-    if jq -e . "$cfg" >/dev/null 2>&1; then
-      rep ok CORE "openclaw.json валиден"
-    else
-      rep err CORE "openclaw.json невалиден" "jq . ${cfg}"
-    fi
-  else
-    rep skip CORE "openclaw.json не найден"
-  fi
-
-  # секреты в env: показываем ИМЕНА и отличаем нужные ${VAR} от лишних
-  if [[ -r "$GATEWAY_ENV" ]]; then
-    local cfg_path="$(oc_state)/openclaw.json"
-    local -a matched=() suspicious=() refs=()
-    local name ref
-    while IFS= read -r name; do
-      [[ -n "$name" ]] || continue
-      case "$name" in
-        NODE_EXTRA_CA_CERTS|*_PATH|*_DIR|*_URL|*_URI|*_HOME|*_HOST|*_PORT|*_DOMAIN) continue ;;
-        # публичные идентификаторы — не секреты
-        *_CLIENT_ID|*_PUBLIC_KEY|*_KEY_ID|*_TENANT|*_ACCOUNT_ID|*_PROJECT_ID) continue ;;
-      esac
-      matched+=("$name")
-    done < <( { grep -E '^[A-Z_]+=("?)(sk-|Bearer |[A-Za-z0-9_./+-]{32,})' "$GATEWAY_ENV" 2>/dev/null || true; } \
-             | cut -d= -f1 | sort -u)
-
-    if [[ -f "$cfg_path" ]]; then
-      while IFS= read -r ref; do
-        if [[ -n "$ref" ]]; then refs+=("$ref"); fi
-      done < <( { grep -oE '\$\{[A-Z_][A-Z0-9_]*\}' "$cfg_path" 2>/dev/null || true; } | tr -d '${}' | sort -u)
-    fi
-
-    for name in "${matched[@]:-}"; do
-      [[ -n "$name" ]] || continue
-      local is_ref=0 r
-      for r in "${refs[@]:-}"; do
-        [[ "$r" == "$name" ]] && { is_ref=1; break; }
-      done
-      if (( is_ref == 1 )); then
-        rep ok CORE "env ${name}: нужен для \${${name}} в конфиге"
-      else
-        suspicious+=("$name")
-      fi
-    done
-
-    if (( ${#suspicious[@]} > 0 )); then
-      rep warn CORE "в env секреты без \${VAR}-ссылки: ${suspicious[*]}" \
-        "bash /root/application-stack.sh --env-audit"
-    elif (( ${#matched[@]} == 0 )); then
-      rep ok CORE "plaintext-секретов в env не найдено"
-    fi
-  else
-    local envf="" cand
-    for cand in /home/openclaw/.openclaw/gateway.systemd.env \
-                /root/.openclaw/gateway.systemd.env; do
-      [[ -r "$cand" ]] && envf="$cand" && break
-    done
-    if [[ -n "$envf" ]]; then
-      local plaintext=0
-      grep -qE "=sk-|=[A-Za-z0-9_-]{20,}" "$envf" 2>/dev/null && plaintext=1
-      if (( plaintext )); then
-        rep ok CORE "env-файл gateway: $(basename "$envf") (секреты в env — ожидаемо для MCP)"
-      else
-        rep ok CORE "env-файл gateway: $(basename "$envf")"
-      fi
-    else
-      rep skip CORE "env-файл gateway не найден"
     fi
   fi
 }

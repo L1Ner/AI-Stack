@@ -96,24 +96,12 @@ oc_home() { printf '/home/%s' "$(oc_user)"; }
 oc_state() { printf '/home/%s/.openclaw' "$(oc_user)"; }
 oc_secrets() { printf '/home/%s/.secrets' "$(oc_user)"; }
 
-# oc_cli <cmd...> — выполнить команду от имени openclaw с его окружением
-oc_cli() {
-  local u uid home
-  u=$(oc_user)
-  id -u "$u" >/dev/null 2>&1 || return 127
-  uid=$(id -u "$u")
-  home=$(oc_home)
-  runuser -u "$u" -- env \
-    HOME="$home" \
-    XDG_RUNTIME_DIR="/run/user/${uid}" \
-    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" \
-    PATH="/usr/local/bin:/usr/bin:/bin" \
-    "$@" 2>/dev/null
-}
+# oc_cli определён в lib/oc.sh — он запускает ИМЕННО ту версию OpenClaw,
+# которой пользуется пользователь (git-install), а не root-овскую /opt/openclaw.
+# Здесь оставляем только проверку доступности.
 
 # есть ли рабочий CLI у пользователя openclaw
 oc_cli_ok() {
-  # oc_cli уже указывает на нужный бинарник
   oc_cli --version >/dev/null 2>&1
 }
 

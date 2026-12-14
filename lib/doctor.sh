@@ -338,6 +338,27 @@ doctor_openclaw_core() {
   # CLI доступен от имени openclaw (не от root)
   if oc_cli_ok; then
     rep ok CORE "CLI openclaw работает от пользователя $(oc_user)"
+    # ── версия CLI vs версия, которой записан конфиг ──────────────
+    # OpenClaw сам предупреждает: «config was written by version X,
+    # but this command is running Y» — это реальный риск несовместимости.
+    local _cfgver _cliver
+    _cfgver=$(python3 -c "
+import json,sys
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+except Exception:
+    sys.exit(0)
+m=d.get('meta',{})
+for k in ('lastTouchedVersion','writtenBy','writtenByVersion','version','configVersion'):
+    if k in m: print(m[k]); break
+" 2>/dev/null)
+    _cliver=$(oc_cli openclaw --version 2>/dev/null | awk '{print $2}' | head -1)
+    if [[ -n "$_cfgver" && -n "$_cliver" && "$_cfgver" != "$_cliver" ]]; then
+      rep warn CORE "версия CLI ($_cliver) ≠ версия, записавшая конфиг ($_cfgver)" \
+        "обновить OpenClaw до $_cfgver или пересоздать конфиг на $_cliver"
+    elif [[ -n "$_cliver" ]]; then
+      rep ok CORE "версия CLI совпадает с конфигом ($_cliver)"
+    fi
   elif have openclaw || have openclaw-agent; then
     rep warn CORE "CLI есть в PATH root, но от $(oc_user) не отвечает" \
       "проверить: runuser -u $(oc_user) -- openclaw --version"

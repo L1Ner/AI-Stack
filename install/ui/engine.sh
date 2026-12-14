@@ -302,15 +302,10 @@ task_cmd() {
                 echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
                 echo "}"
               fi
-              echo "reverse_proxy 127.0.0.1:6080 {"
-              echo "transport http {"
-              echo "tls"
-              echo "tls_trust_pool file /opt/ghostdesk/tls/server.crt"
-              echo "tls_server_name localhost"
-              echo "}"
+              # внутри контейнера noVNC по http — Caddy даёт HTTPS снаружи
+              echo "reverse_proxy 127.0.0.1:6080"
               echo "header_up X-Forwarded-For {remote_host}"
               echo "header_up X-Real-IP {remote_host}"
-              echo "}"
             else
               echo "reverse_proxy 127.0.0.1:$port"
             fi
@@ -717,10 +712,8 @@ EXC
           log "GHOSTDESK_MCP_TOKEN добавлен в env-файл gateway"
         fi
         # --no-probe: работает при запущенном gateway (probe требует offline)
-        # схема зависит от TLS (на проде https)
-        local _gscheme=http
-        [[ -f /opt/ghostdesk/tls/server.crt ]] && _gscheme=https
-        if oc mcp add ghostdesk --url "$_gscheme://127.0.0.1:3000/mcp" --transport streamable-http \
+        # MCP всегда по http: loopback, шифрование не нужно (HTTPS даёт Caddy)
+        if oc mcp add ghostdesk --url "http://127.0.0.1:3000/mcp" --transport streamable-http \
              --header 'Authorization=Bearer ${GHOSTDESK_MCP_TOKEN}' --timeout 60 --no-probe >>"$LOG" 2>&1; then
           oc mcp reload >>"$LOG" 2>&1 || true
           log "✓ MCP ghostdesk зарегистрирован (streamable-http, токен через env)"
@@ -766,15 +759,11 @@ EXC
         fi
       fi
 
-      # TLS для MCP по https (если есть — монтируем)
+      # TLS внутри контейнера НЕ включаем: MCP ходит по loopback (127.0.0.1),
+      # шифрование там не нужно. Снаружи HTTPS даёт Caddy.
+      # Файлы /opt/ghostdesk/tls остаются на диске — для Caddy (tls_trust_pool).
       local scheme=http
-      local -a tls_opts=()
-      if [[ -f "$gd/tls/server.crt" && -f "$gd/tls/server.key" ]]; then
-        tls_opts=(-v "$gd/tls/server.crt:/etc/ghostdesk/tls/server.crt"
-                  -v "$gd/tls/server.key:/etc/ghostdesk/tls/server.key")
-        scheme=https
-        log "TLS найден — MCP по https"
-      fi
+      log "TLS внутри контейнера выключен — MCP по http (loopback), HTTPS даёт Caddy"
 
       docker rm -f ghostdesk >>"$LOG" 2>&1 || true
       if docker run -d --name ghostdesk --restart unless-stopped \
@@ -782,7 +771,6 @@ EXC
            -p 127.0.0.1:3000:3000 \
            -p 127.0.0.1:6080:6080 \
            -v "$gd/home:/home/agent" \
-           "${tls_opts[@]}" \
            ghcr.io/yv17labs/ghostdesk:latest >>"$LOG" 2>&1; then
         local i=0
         while (( i < 30 )); do

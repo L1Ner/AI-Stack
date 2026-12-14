@@ -1814,15 +1814,10 @@ caddy_sync() {
           echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
           echo "}"
         fi
-        echo "reverse_proxy 127.0.0.1:6080 {"
-        echo "transport http {"
-        echo "tls"
-        echo "tls_trust_pool file /opt/ghostdesk/tls/server.crt"
-        echo "tls_server_name localhost"
-        echo "}"
+        # внутри контейнера noVNC по http — Caddy даёт HTTPS снаружи
+        echo "reverse_proxy 127.0.0.1:6080"
         echo "header_up X-Forwarded-For {remote_host}"
         echo "header_up X-Real-IP {remote_host}"
-        echo "}"
       else
         echo "reverse_proxy 127.0.0.1:$port"
       fi

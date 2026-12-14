@@ -783,11 +783,20 @@ EXC
           local gtok2 _envf=/home/openclaw/.openclaw/gateway.systemd.env
           gtok2=$(sed -n 's/^GHOSTDESK_AUTH__TOKEN=//p' "$genv" | head -1)
           # store не поддерживает SecretRef в mcp.headers → токен в env gateway
-          if [[ -n "$gtok2" ]] && ! grep -q '^GHOSTDESK_MCP_TOKEN=' "$_envf" 2>/dev/null; then
-            printf 'GHOSTDESK_MCP_TOKEN=%s\n' "$gtok2" >> "$_envf"
-            chown openclaw:openclaw "$_envf" 2>/dev/null || true
-            chmod 600 "$_envf"
-            log "GHOSTDESK_MCP_TOKEN добавлен в env gateway"
+          if [[ -n "$gtok2" ]]; then
+            # всегда синхронизируем токен (контейнер мог быть пересоздан с новым)
+            if ! grep -qx "GHOSTDESK_MCP_TOKEN=$gtok2" "$_envf" 2>/dev/null; then
+              python3 - "$_envf" "$gtok2" <<'PYENV'
+import sys
+p, tok = sys.argv[1], sys.argv[2]
+lines = [l for l in open(p).read().splitlines() if not l.startswith('GHOSTDESK_MCP_TOKEN=')]
+lines.append(f'GHOSTDESK_MCP_TOKEN={tok}')
+open(p, 'w').write('\n'.join(lines) + '\n')
+PYENV
+              chown openclaw:openclaw "$_envf" 2>/dev/null || true
+              chmod 600 "$_envf"
+              log "GHOSTDESK_MCP_TOKEN синхронизирован в env gateway"
+            fi
           fi
           log "✓ GhostDesk готов: 127.0.0.1:3000/mcp ($scheme) · VNC 127.0.0.1:6080"
         else

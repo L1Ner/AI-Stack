@@ -38,11 +38,15 @@ oc_cli() {
   # токен: env-файл → конфиг gateway.auth.token (на проде он только в конфиге)
   tok=$(sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' "$h/.openclaw/gateway.systemd.env" 2>/dev/null | head -1)
   if [[ -z "$tok" ]]; then
+    # token может быть SecretRef {source,provider,id} — тогда берём из store
+    # через secrets store get невозможно (write-only), поэтому пробуем env-файл,
+    # а если токен — строка в конфиге, используем её.
     tok=$(python3 -c "
 import json
 try:
     d=json.load(open('$h/.openclaw/openclaw.json'))
-    print(d.get('gateway',{}).get('auth',{}).get('token','') or '')
+    t=d.get('gateway',{}).get('auth',{}).get('token')
+    print(t if isinstance(t,str) else '')
 except Exception: pass" 2>/dev/null)
   fi
   runuser -u openclaw -- env HOME="$h" USER=openclaw \

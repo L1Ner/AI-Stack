@@ -37,7 +37,8 @@ if id openclaw >/dev/null 2>&1; then
 import json
 try:
     d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
-    print(d.get('gateway',{}).get('auth',{}).get('token','') or '')
+    t=d.get('gateway',{}).get('auth',{}).get('token')
+    print(t if isinstance(t,str) else '')
 except Exception: pass" 2>/dev/null)
   if [[ -n "$TOK" ]]; then
     H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U OPENCLAW_GATEWAY_TOKEN="$TOK" \

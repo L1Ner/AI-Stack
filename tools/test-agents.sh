@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Проверка всех агентов OpenClaw коротким запросом (1 токен ответа).
+# Использует oc_cli из lib/oc.sh — CLI пользователя openclaw, не root.
+set -uo pipefail
+ROOT="${APPSTACK_ROOT:-/opt/appstack}"
+# shellcheck disable=SC1091
+source "$ROOT/lib/oc.sh"
+
+CFG="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"
+[[ -r "$CFG" ]] || { echo "нет конфига $CFG" >&2; exit 1; }
+
+mapfile -t AGENTS < <(python3 -c "
+import json
+d=json.load(open('$CFG'))
+a=d.get('agents',{})
+print('main')
+for k in (a.get('entries') or {}): print(k)
+" 2>/dev/null | awk '!seen[$0]++')
+
+PASS=0; FAIL=0
+printf 'проверяю агентов: %s\n\n' "${#AGENTS[@]}"
+for a in "${AGENTS[@]}"; do
+  printf '  %-12s ' "$a"
+  out=$(timeout 90 oc_cli agent --agent "$a" -m "Ответь одним словом: ok" 2>&1)
+  rc=$?
+  if (( rc == 0 )) && [[ -n "$out" ]]; then
+    line=$(printf '%s' "$out" | tr '\n' ' ' | tail -c 90)
+    printf '\033[32m✓\033[0m %s\n' "$line"
+    PASS=$((PASS+1))
+  else
+    printf '\033[31m✗\033[0m rc=%s %s\n' "$rc" "$(printf '%s' "$out" | tr '\n' ' ' | tail -c 120)"
+    FAIL=$((FAIL+1))
+  fi
+done
+echo
+printf 'итог: %d ok · %d ошибок\n' "$PASS" "$FAIL"
+(( FAIL > 0 )) && exit 1
+exit 0

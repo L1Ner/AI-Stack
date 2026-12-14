@@ -40,12 +40,18 @@ try:
     t=d.get('gateway',{}).get('auth',{}).get('token')
     print(t if isinstance(t,str) else '')
 except Exception: pass" 2>/dev/null)
-  if [[ -n "$TOK" ]]; then
-    H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U OPENCLAW_GATEWAY_TOKEN="$TOK" \
-      PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw gateway health 2>&1)
-    grep -qi "OK" <<<"$H" && ok "gateway health OK" || no "gateway health: $(head -1 <<<"$H")"
+  # токен может быть SecretRef — тогда открытый токен недоступен,
+  # но gateway работает (loopback + store). Проверяем health без токена.
+  local _envtok=""
+  [[ -n "$TOK" ]] && _envtok="OPENCLAW_GATEWAY_TOKEN=$TOK"
+  H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U $_envtok \
+    PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw gateway health 2>&1)
+  if grep -qi "OK" <<<"$H"; then
+    ok "gateway health OK"
+  elif grep -qi "reachable" <<<"$H"; then
+    ok "gateway reachable (токен в SecretRef)"
   else
-    no "нет OPENCLAW_GATEWAY_TOKEN"
+    no "gateway health: $(head -1 <<<"$H")"
   fi
   python3 -c "
 import json,sys

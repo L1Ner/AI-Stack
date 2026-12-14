@@ -26,7 +26,7 @@ _svc_mem() {
   local id="$1" kind; kind=$(_svc_kind "$id")
   case "$kind" in
     docker)
-      docker stats --no-stream --format '{{.MemUsage}}' "$id" 2>/dev/null | head -1 ;;
+      docker stats --no-stream --format '{{.MemUsage}}' "$id" 2>/dev/null | head -1 | cut -d/ -f1 | tr -d ' ' ;;
     systemd)
       local b; b=$(systemctl show "$id" -p MemoryCurrent --value 2>/dev/null)
       [[ -n "$b" && "$b" != "[not set]" && "$b" -gt 0 ]] 2>/dev/null && \
@@ -39,7 +39,7 @@ _svc_state() {
   local id="$1" kind; kind=$(_svc_kind "$id")
   case "$kind" in
     docker)
-      docker inspect "$id" --format '{{.State.Status}}' 2>/dev/null || echo "нет контейнера" ;;
+      docker inspect "$id" --format '{{.State.Status}}' 2>/dev/null | tr -d '\n' || echo "нет" ;;
     systemd)
       systemctl is-active "$id" 2>/dev/null || echo "inactive" ;;
     *) echo "неизвестно" ;;

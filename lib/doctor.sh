@@ -37,12 +37,25 @@ doctor_host() {
   if (( mem_total == 0 )); then
     rep skip HOST "RAM: /proc/meminfo недоступен"
   elif (( mem_total > 0 )); then
+    # какие «тяжёлые» сервисы запущены и сколько едят
+    local _svc_mem="" _sid _sst _smem
+    for _sid in ghostdesk n8n searxng; do
+      _sst=$(docker inspect "$_sid" --format '{{.State.Status}}' 2>/dev/null | tr -d '\n' || true)
+      [[ "$_sst" == "running" ]] || continue
+      _smem=$(docker stats --no-stream --format '{{.MemUsage}}' "$_sid" 2>/dev/null | cut -d/ -f1 | tr -d ' ')
+      _svc_mem+="${_sid} ${_smem:-?} "
+    done
     if (( mem_avail < 500 )); then
-      rep err HOST "RAM: ${mem_avail}M свободно из ${mem_total}M" "мало, проверить утечки"
+      if [[ -n "$_svc_mem" ]]; then
+        rep err HOST "RAM: ${mem_avail}M свободно из ${mem_total}M" \
+          "appstack services stop <id> (запущены: ${_svc_mem})"
+      else
+        rep err HOST "RAM: ${mem_avail}M свободно из ${mem_total}M" "мало, проверить утечки"
+      fi
     elif (( mem_avail < 1000 )); then
-      rep warn HOST "RAM: ${mem_avail}M свободно из ${mem_total}M"
+      rep warn HOST "RAM: ${mem_avail}M свободно из ${mem_total}M${_svc_mem:+ · $_svc_mem}"
     else
-      rep ok HOST "RAM: ${mem_avail}M свободно из ${mem_total}M"
+      rep ok HOST "RAM: ${mem_avail}M свободно из ${mem_total}M${_svc_mem:+ · $_svc_mem}"
     fi
   fi
 

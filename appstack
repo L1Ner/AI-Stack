@@ -54,6 +54,8 @@ source "${APPSTACK_ROOT}/lib/reasoning.sh"
 source "${APPSTACK_ROOT}/lib/provider-remove.sh"
 # shellcheck source=lib/context.sh
 source "${APPSTACK_ROOT}/lib/context.sh"
+# shellcheck source=lib/ghostdesk.sh
+source "${APPSTACK_ROOT}/lib/ghostdesk.sh"
 
 usage() {
   cat <<'USAGE'
@@ -92,6 +94,8 @@ appstack — обслуживание личного application-сервера
   reasoning quiet                   off для reasoning и verbose
   context status                    бюджеты bootstrap-файлов
   context trim                      какие разделы AGENTS.md выносить
+  ghostdesk                          реквизиты входа GhostDesk (адрес, логин, пароль)
+  ghostdesk password <новый>        сменить пароль GhostDesk
   models providers                  список провайдеров
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
@@ -157,6 +161,17 @@ case "$cmd" in
       reasoning) models_set_reasoning "$@" ;;
       reasoning-status) models_reasoning_status "$@" ;;
       *) echo "models: refs|status|key|provider|roles|policy|agents|agent|agent-reset" >&2; exit 1 ;;
+    esac
+    exit $?
+    ;;
+  ghostdesk)
+    require_root
+    sub="${1:-creds}"; shift || true
+    case "$sub" in
+      creds|"")  ghostdesk_creds "$@" ;;
+      --hide)    ghostdesk_creds --hide ;;
+      password)  ghostdesk_set_password "$@" ;;
+      *)         ghostdesk_creds "$@" ;;
     esac
     exit $?
     ;;

@@ -42,10 +42,16 @@ try:
 except Exception: pass" 2>/dev/null)
   # токен может быть SecretRef — тогда открытый токен недоступен,
   # но gateway работает (loopback + store). Проверяем health без токена.
-  local _envtok=""
-  [[ -n "$TOK" ]] && _envtok="OPENCLAW_GATEWAY_TOKEN=$TOK"
-  H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U $_envtok \
-    PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw gateway health 2>&1)
+  if [[ -n "$TOK" ]]; then
+    H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U \
+      OPENCLAW_GATEWAY_TOKEN="$TOK" \
+      PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
+      openclaw gateway health 2>&1)
+  else
+    H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U \
+      PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
+      openclaw gateway health 2>&1)
+  fi
   if grep -qi "OK" <<<"$H"; then
     ok "gateway health OK"
   elif grep -qi "reachable" <<<"$H"; then

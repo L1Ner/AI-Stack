@@ -43,6 +43,22 @@ yaml_val() {  # yaml_val <файл> <ключ>
 }
 models_add_provider() {
   local id="${1:?id}" base="${2:?baseUrl}" keyref="${3:?secret}" models_json="${4:-[]}"
+  local probe=1
+  for a in "$@"; do [[ "$a" == "--no-probe" ]] && probe=0; done
+
+  # Автопроба: есть ли у моделей поле reasoning. Без флага reasoning:true
+  # OpenClaw склеивает размышления с ответом → английский текст в чате.
+  if (( probe )); then
+    local key; key=$(mp__key "$keyref")
+    if [[ -n "$key" ]]; then
+      echo "→ проба моделей (reasoning)…"
+      models_json=$(python3 "${APPSTACK_ROOT}/lib/probe_mark.py" "$base" "$key" "$models_json") \
+        || { echo "   ⚠ проба не удалась — оставляю как есть"; }
+    else
+      echo "   ⚠ ключ $keyref не найден — проба пропущена"
+    fi
+  fi
+
   local json
   json=$(python3 - "$id" "$base" "$keyref" "$models_json" <<'PY'
 import json,sys

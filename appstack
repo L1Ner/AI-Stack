@@ -44,6 +44,8 @@ source "${APPSTACK_ROOT}/lib/doctor.sh"
 source "${APPSTACK_ROOT}/lib/self.sh"
 # shellcheck source=lib/tasks.sh
 source "${APPSTACK_ROOT}/lib/tasks.sh"
+# shellcheck source=lib/model-probe.sh
+source "${APPSTACK_ROOT}/lib/model-probe.sh"
 # shellcheck source=lib/models.sh
 source "${APPSTACK_ROOT}/lib/models.sh"
 # shellcheck source=lib/reasoning.sh

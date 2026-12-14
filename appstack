@@ -48,6 +48,8 @@ source "${APPSTACK_ROOT}/lib/tasks.sh"
 source "${APPSTACK_ROOT}/lib/models.sh"
 # shellcheck source=lib/reasoning.sh
 source "${APPSTACK_ROOT}/lib/reasoning.sh"
+# shellcheck source=lib/provider-remove.sh
+source "${APPSTACK_ROOT}/lib/provider-remove.sh"
 
 usage() {
   cat <<'USAGE'
@@ -71,7 +73,6 @@ appstack — обслуживание личного application-сервера
   doctor --notify        отправить итог в Telegram
   backup                 запустить резервное копирование
   versions               сверить версии CLI / gateway / конфиг
-  models refs <prov>     где используется провайдер
   models status          состояние моделей
   models key <prov>      сохранить API-ключ провайдера
   models provider <id> <baseUrl> <secretRef> <json>
@@ -83,6 +84,10 @@ appstack — обслуживание личного application-сервера
   reasoning status                  видимость размышлений и verbose
   reasoning off|on|stream [--agents]  режим размышлений
   reasoning quiet                   off для reasoning и verbose
+  models providers                  список провайдеров
+  models refs <prov>                все ссылки на провайдера
+  models remove <prov> [--dry-run]  удалить провайдера полностью
+  models cron-refs <prov>           cron-задания с этим провайдером
   version                версия
   help                   эта справка
 
@@ -135,6 +140,9 @@ case "$cmd" in
       provider) models_add_provider "$@" ;;
       roles)    models_set_roles "$@" ;;
       policy)   models_set_policy "$@" ;;
+      providers) provider_status "$@" ;;
+      remove)   provider_remove "$@" ;;
+      cron-refs) provider_cron_refs "$@" ;;
       agents)   models_agents "$@" ;;
       agent)    models_set_agent "$@" ;;
       agent-reset) models_reset_agent "$@" ;;

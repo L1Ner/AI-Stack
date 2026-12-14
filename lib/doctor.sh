@@ -819,14 +819,28 @@ walk(d)
       elif [[ "$apikind" == "store-ref" ]]; then
         # SecretRef внутри plugin config: CLI резолвит локально, а gateway
         # отвечает "unknown target id" и провайдер считается невалидным.
-        local logwarn
-        logwarn=$( { tail -n 2000 "$(oc_state)/logs/openclaw-$(date +%Y-%m-%d).log" 2>/dev/null || true; } \
-          | grep -c 'WEB_SEARCH_PROVIDER_INVALID_AUTODETECT' 2>/dev/null || true)
-        if [[ "${logwarn:-0}" -gt 0 ]]; then
-          rep warn SECRETS "tavily: SecretRef в plugin config не резолвится gateway" \
-            "перенести ключ в TAVILY_API_KEY (/etc/openclaw-gateway.env) — см. docs/web-search.md"
+        # Ошибка AUTODETECT означает только одно: tools.web.search.provider
+        # указывает на провайдера, плагин которого не активен. Это НЕ проблема
+        # SecretRef. Для searxng нужен установленный плагин.
+        local curprov logwarn
+        curprov=$(python3 -c "
+import json
+try:
+    d=json.load(open('$(oc_state)/openclaw.json'))
+    print(d.get('tools',{}).get('web',{}).get('search',{}).get('provider','') or '')
+except Exception: print('')" 2>/dev/null)
+        logwarn=$( { tail -n 500 "$(oc_state)/logs/openclaw-$(date +%Y-%m-%d).log" 2>/dev/null || true; } \
+          | grep 'WEB_SEARCH_PROVIDER_INVALID_AUTODETECT' 2>/dev/null \
+          | grep -c "provider is \"${curprov}\"" 2>/dev/null || true)
+        if [[ -n "$curprov" && "${logwarn:-0}" -gt 0 ]]; then
+          rep warn SECRETS "веб-поиск: провайдер \"${curprov}\" не активен" \
+            "appstack search tavily|searxng — проверить и переключить"
+        elif [[ "$curprov" == "tavily" ]]; then
+          rep ok SECRETS "веб-поиск: tavily (ключ через SecretRef)"
+        elif [[ -n "$curprov" ]]; then
+          rep ok SECRETS "веб-поиск: ${curprov}"
         else
-          rep ok SECRETS "tavily: ключ через SecretRef, провайдер выбран"
+          rep ok SECRETS "веб-поиск: провайдер не задан (автоопределение)"
         fi
       elif [[ "$apikind" == "plain" ]]; then
         rep warn SECRETS "tavily: ключ записан в конфиг открытым текстом" \

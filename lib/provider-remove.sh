@@ -104,6 +104,129 @@ provider_cron_refs() {
   done
 }
 
+# перевести cron-задания с провайдера на другую модель (штатно: openclaw cron edit --model)
+provider_cron_fix() {
+  local pid="${1:?провайдер}" model="${2:?новая модель}" dry=0
+  [[ "${3:-}" == "--dry-run" ]] && dry=1
+  local db="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite"
+  [[ -r "$db" ]] || { echo "нет $db" >&2; return 1; }
+
+  local ids
+  ids=$(sqlite3 "$db" "select job_id from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null)
+  if [[ -z "$ids" ]]; then
+    echo "→ cron-заданий с $pid нет"
+    return 0
+  fi
+
+  local total ok=0 fail=0 id name
+  total=$(printf '%s\n' "$ids" | grep -c .)
+  echo "→ cron-заданий на $pid: $total → перевожу на $model"
+
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    name=$(sqlite3 "$db" "select name from cron_jobs where job_id='$id';" 2>/dev/null)
+    if (( dry )); then
+      printf '   (dry-run) %-32s → %s\n' "${name:0:32}" "$model"
+      continue
+    fi
+    if pr__oc cron edit "$id" --model "$model" >/dev/null 2>&1; then
+      printf '   \033[32m✓\033[0m %s\n' "${name:0:40}"
+      ok=$((ok+1))
+    else
+      printf '   \033[31m✗\033[0m %s\n' "${name:0:40}"
+      fail=$((fail+1))
+    fi
+  done <<< "$ids"
+
+  (( dry )) && return 0
+  echo "   итог: $ok переведено, $fail ошибок"
+  # проверка
+  local left
+  left=$(sqlite3 "$db" "select count(*) from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null)
+  if [[ "$left" == "0" ]]; then
+    echo "   ✓ заданий с $pid не осталось"
+    return 0
+  fi
+  echo "   ⚠ осталось заданий с $pid: $left"
+  return 1
+}
+
+# удалить провайдера полностью
+provider_remove() {
+  local pid="${1:?провайдер}" dry=0
+  [[ "${2:-}" == "--dry-run" ]] && dry=1
+  local args=(); (( dry )) && args+=(--dry-run)
+
+  echo "=== 1. ссылки до удаления ==="
+  provider_refs "$pid"
+  echo
+
+  echo "=== 2. вычищаю роли, fallbacks и политику ==="
+  local json
+  json=$(python3 - "$(pr__cfg)" "$pid" <<'PY'
+import json,sys
+cfg,pid=sys.argv[1],sys.argv[2]
+d=json.load(open(cfg))
+a=d.get('agents',{}).get('defaults',{})
+
+def clean_model(x):
+    """убирает ссылки на pid из строки/объекта модели"""
+    if isinstance(x,str):
+        return None if x.startswith(pid+'/') else x
+    if isinstance(x,dict):
+        out={}
+        for k,v in x.items():
+            if k=='fallbacks' and isinstance(v,list):
+                nv=[i for i in v if not (isinstance(i,str) and i.startswith(pid+'/'))]
+                if nv: out[k]=nv
+            else:
+                cv=clean_model(v)
+                if cv not in (None,''): out[k]=cv
+        return out if out else None
+    return x
+
+patch={}
+# model / utilityModel / imageModel
+for role in ('model','utilityModel','imageModel'):
+    if role in a:
+        nv=clean_model(a[role])
+        patch.setdefault('agents',{}).setdefault('defaults',{})[role]=nv
+# modelPolicy.allow
+pol=a.get('modelPolicy',{}).get('allow')
+if isinstance(pol,list):
+    np=[x for x in pol if not (isinstance(x,str) and (x==pid+'/*' or x.startswith(pid+'/')))]
+    patch['agents']['defaults'].setdefault('modelPolicy',{})['allow']=np
+# память
+mem=d.get('memory',{}).get('search',{})
+if isinstance(mem.get('model'),str) and mem['model'].startswith(pid+'/'):
+    patch.setdefault('memory',{}).setdefault('search',{})['model']=None
+rem=mem.get('remote',{})
+if isinstance(rem.get('baseUrl'),str) and pid in rem.get('baseUrl','') and 'timeweb' in rem.get('baseUrl',''):
+    patch.setdefault('memory',{}).setdefault('search',{}).setdefault('remote',{})['baseUrl']=None
+# сам провайдер
+patch.setdefault('models',{}).setdefault('providers',{})[pid]=None
+print(json.dumps(patch, ensure_ascii=False))
+PY
+)
+  echo "$json" | python3 -m json.tool 2>/dev/null | head -40
+  echo
+  echo "=== 3. применяю ==="
+  pr__oc config patch --stdin "${args[@]}" <<< "$json" 2>&1 | tail -3
+  echo
+  echo "=== 4. остатки после ==="
+  (( dry )) && echo "  (dry-run — проверь план выше)" || provider_refs "$pid"
+}
+
+# cron-задания, где зашита модель провайдера
+provider_cron_refs() {
+  local pid="${1:?провайдер}"
+  local db="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite"
+  [[ -r "$db" ]] || { echo "нет $db"; return 1; }
+  sqlite3 "$db" "select job_id, name from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null | while IFS='|' read -r id name; do
+    echo "  $name  ($id)"
+  done
+}
+
 # перевести cron-задания с одного провайдера на модель
 provider_cron_fix() {
   local pid="${1:?провайдер}" model="${2:?новая модель}" dry=0
@@ -149,13 +272,35 @@ import json
 try: print(len(json.load(open('$cfg'))['models']['providers']['$pid']['models']))
 except Exception: print(0)" 2>/dev/null)
 
+  # модель, на которую переводим cron-задания (основная текущая)
+  local newmodel
+  newmodel=$(python3 -c "
+import json
+try:
+    d=json.load(open('$cfg'))
+    m=d['agents']['defaults']['model']
+    print(m.get('primary','') if isinstance(m,dict) else (m or ''))
+except Exception: pass" 2>/dev/null)
+
   if (( dry )); then
-    echo "план для $pid:"
-    echo "  1) сократить models: $n → 65 → 32 → 16 → 8 → 4 (обход size-drop)"
-    echo "  2) вычистить роли, fallbacks, modelPolicy, память, agents.defaults.models"
-    echo "  3) удалить models.providers.$pid"
-    echo "  4) cron-задания: сменить модель (appstack models cron-refs $pid)"
+    local cnt
+    cnt=$(sqlite3 "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite" \
+      "select count(*) from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null || echo "?")
+    echo "план удаления $pid:"
+    echo "  1) cron-задания: $cnt → перевести на ${newmodel:-(не определена)}"
+    echo "  2) сократить models: $n → 65 → 32 → 16 → 8 → 4 (обход size-drop)"
+    echo "  3) вычистить роли, fallbacks, modelPolicy, память, agents.defaults.models"
+    echo "  4) удалить models.providers.$pid"
     return 0
+  fi
+
+  # 0) СНАЧАЛА cron — иначе задания останутся на удалённом провайдере
+  if [[ -n "$newmodel" ]]; then
+    echo "=== 0. cron-задания ==="
+    provider_cron_fix "$pid" "$newmodel" || echo "   ⚠ cron переведён не полностью"
+    echo
+  else
+    echo "⚠ не смог определить основную модель — cron не трогаю"
   fi
 
   # 1) постепенное сокращение

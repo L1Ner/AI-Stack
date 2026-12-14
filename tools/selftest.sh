@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Самопроверка appstack на живом сервере: что реально работает.
 set -uo pipefail
+# корень определяем от своего расположения (может быть /opt/appstack/current)
+ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+APPSTACK_BIN="$ROOT/appstack"
 PASS=0; FAIL=0; SKIP=0
 ok(){ printf '  \033[32m✓\033[0m %s\n' "$1"; PASS=$((PASS+1)); }
 no(){ printf '  \033[31m✗\033[0m %s\n' "$1"; FAIL=$((FAIL+1)); }
@@ -8,9 +11,9 @@ sk(){ printf '  \033[33m○\033[0m %s\n' "$1"; SKIP=$((SKIP+1)); }
 has(){ command -v "$1" >/dev/null 2>&1; }
 
 echo "=== 1. Точка входа ==="
-has appstack || [[ -x /opt/appstack/appstack ]] && ok "appstack найден" || no "appstack не найден"
-/opt/appstack/appstack version >/dev/null 2>&1 && ok "appstack version работает" || no "version не работает"
-/opt/appstack/appstack help >/dev/null 2>&1 && ok "appstack help работает" || no "help не работает"
+has appstack || [[ -x $APPSTACK_BIN ]] && ok "appstack найден" || no "appstack не найден"
+$APPSTACK_BIN version >/dev/null 2>&1 && ok "appstack version работает" || no "version не работает"
+$APPSTACK_BIN help >/dev/null 2>&1 && ok "appstack help работает" || no "help не работает"
 
 echo "=== 2. База ==="
 systemctl is-active --quiet caddy && ok "Caddy активен" || no "Caddy не активен"
@@ -75,11 +78,11 @@ else
 fi
 
 echo "=== 6. Механизмы установки ==="
-[[ -f /opt/appstack/tools/check-deps.sh ]] && bash /opt/appstack/tools/check-deps.sh >/dev/null 2>&1 \
+[[ -f $ROOT/tools/check-deps.sh ]] && bash $ROOT/tools/check-deps.sh >/dev/null 2>&1 \
   && ok "зависимости реестра согласованы" || no "deps не согласованы"
-[[ -f /opt/appstack/tools/check-tasks.sh ]] && bash /opt/appstack/tools/check-tasks.sh >/dev/null 2>&1 \
+[[ -f $ROOT/tools/check-tasks.sh ]] && bash $ROOT/tools/check-tasks.sh >/dev/null 2>&1 \
   && ok "реестр и TASKS согласованы" || no "реестр и TASKS расходятся"
-grep -q "uninstall:" /opt/appstack/services.d/*.yaml 2>/dev/null && ok "uninstall объявлен" || sk "uninstall не объявлен"
+grep -q "uninstall:" $ROOT/services.d/*.yaml 2>/dev/null && ok "uninstall объявлен" || sk "uninstall не объявлен"
 python3 -c "
 import json,sys
 d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Аудит: каждая функция загружается, не падает при вызове без аргументов где это возможно
 set -uo pipefail
+# корень определяем от своего расположения (может быть /opt/appstack/current)
+ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+APPSTACK_BIN="$ROOT/appstack"
 export APPSTACK_NO_MAIN=1 TERM=xterm-256color
-cd /opt/appstack/install/ui || exit 1
+cd "$ROOT/install/ui" || exit 1
 # shellcheck disable=SC1091
 source ./menu.sh >/dev/null 2>&1
 echo "загружено функций: $(declare -F | wc -l)"

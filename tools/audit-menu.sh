@@ -2,19 +2,22 @@
 # Детерминированный аудит меню. Каждая группа проверок — в своём bash -c,
 # чтобы set -u из menu.sh не влиял на аудит.
 set -uo pipefail
+# корень определяем от своего расположения (может быть /opt/appstack/current)
+ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+APPSTACK_BIN="$ROOT/appstack"
 bad=0
 ok(){ printf '  \033[32m✓\033[0m %s\n' "$1"; }
 no(){ printf '  \033[31m✗\033[0m %s\n' "$1"; bad=$((bad+1)); }
-run(){ bash -c "cd /opt/appstack/install/ui; export APPSTACK_NO_MAIN=1 TERM=xterm; source ./menu.sh >/dev/null 2>\&1; $1" 2>/dev/null; }
+run(){ bash -c "cd '\''$ROOT/install/ui'\''; export APPSTACK_NO_MAIN=1 TERM=xterm; source ./menu.sh >/dev/null 2>&1; $1" 2>/dev/null; }
 
 echo "=== 1. Команды appstack ==="
 for c in "version" "help"; do
-  /opt/appstack/appstack $c >/dev/null 2>&1 && ok "appstack $c" || no "appstack $c"
+  $APPSTACK_BIN $c >/dev/null 2>&1 && ok "appstack $c" || no "appstack $c"
 done
-dc=$(/opt/appstack/appstack doctor --group HOST >/dev/null 2>&1; echo $?)
+dc=$($APPSTACK_BIN doctor --group HOST >/dev/null 2>&1; echo $?)
 # rc=0 — чисто, rc=2 — есть предупреждения (это норма), rc=1 — ошибки
 [[ "$dc" == "0" || "$dc" == "2" ]] && ok "appstack doctor --group HOST (rc=$dc)" || no "doctor --group (rc=$dc)"
-sm=$(/opt/appstack/appstack self manifest /tmp/mtest >/dev/null 2>&1; echo $?)
+sm=$($APPSTACK_BIN self manifest /tmp/mtest >/dev/null 2>&1; echo $?)
 [[ "$sm" == "0" ]] && ok "appstack self manifest" || no "self manifest (rc=$sm)"
 
 echo "=== 2. Функции экранов ==="

@@ -84,6 +84,7 @@ context_status() {
   local rc=0
   echo "=== main ==="
   context_check "$home/.openclaw/workspace" || rc=1
+  local _main_ws="$home/.openclaw/workspace"
 
   # остальные агенты с собственным workspace
   python3 - "$cfg" <<'PY' 2>/dev/null | while IFS='|' read -r name ws; do
@@ -94,6 +95,7 @@ for n,e in (d.get('agents',{}).get('entries') or {}).items():
     w=e.get('workspace')
     if w: print(f'{n}|{w}')
 PY
+    [[ "$ws" == "$_main_ws" ]] && continue
     echo
     echo "=== агент: $name ($ws) ==="
     context_check "$ws" || true

@@ -128,7 +128,9 @@ doctor_edge() {
     # sshd -T даёт действующий конфиг с учётом Include и порядком файлов
     pwa=$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication"{print tolower($2); exit}')
     [[ -n "$pwa" ]] || pwa="yes"
-    keys=$( { cat /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys 2>/dev/null || true; } | grep -c '^ssh-' || true)
+    # без пайпа: awk читает все файлы и считает сам (pipefail+head/grep -c давали SIGPIPE)
+    keys=$(awk '/^ssh-/{n++} END{print n+0}' \
+             /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys 2>/dev/null || echo 0)
     if [[ "$pwa" == "yes" && "${keys:-0}" -gt 0 ]]; then
       rep warn HOST "вход по паролю включён, хотя ключей ${keys} — можно отключить" \
         "PasswordAuthentication no в /etc/ssh/sshd_config.d/"

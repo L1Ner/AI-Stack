@@ -40,6 +40,10 @@ source "${APPSTACK_ROOT}/lib/core.sh"
 source "${APPSTACK_ROOT}/lib/doctor.sh"
 # shellcheck source=lib/self.sh
 source "${APPSTACK_ROOT}/lib/self.sh"
+# shellcheck source=lib/tasks.sh
+source "${APPSTACK_ROOT}/lib/tasks.sh"
+# shellcheck source=lib/models.sh
+source "${APPSTACK_ROOT}/lib/models.sh"
 
 usage() {
   cat <<'USAGE'
@@ -61,6 +65,14 @@ appstack — обслуживание личного application-сервера
   doctor --group <name>  только одна группа
   doctor --json          машиночитаемый вывод
   doctor --notify        отправить итог в Telegram
+  backup                 запустить резервное копирование
+  versions               сверить версии CLI / gateway / конфиг
+  models refs <prov>     где используется провайдер
+  models status          состояние моделей
+  models key <prov>      сохранить API-ключ провайдера
+  models provider <id> <baseUrl> <secretRef> <json>
+  models roles <primary> [fallback] [utility] [image]
+  models policy <json>
   version                версия
   help                   эта справка
 
@@ -92,6 +104,29 @@ case "$cmd" in
     ;;
   self)
     self_dispatch "$@"
+    exit $?
+    ;;
+  backup)
+    require_root
+    tasks_backup "$@"
+    exit $?
+    ;;
+  versions|version-check)
+    tasks_versions "$@"
+    exit $?
+    ;;
+  models)
+    require_root
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      refs)     models_refs "$@" ;;
+      status)   models_status "$@" ;;
+      key)      models_add_key "$@" ;;
+      provider) models_add_provider "$@" ;;
+      roles)    models_set_roles "$@" ;;
+      policy)   models_set_policy "$@" ;;
+      *) echo "models: refs|status|key|provider|roles|policy" >&2; exit 1 ;;
+    esac
     exit $?
     ;;
   version|--version|-V)

@@ -56,6 +56,8 @@ source "${APPSTACK_ROOT}/lib/provider-remove.sh"
 source "${APPSTACK_ROOT}/lib/context.sh"
 # shellcheck source=lib/ghostdesk.sh
 source "${APPSTACK_ROOT}/lib/ghostdesk.sh"
+# shellcheck source=lib/service-control.sh
+source "${APPSTACK_ROOT}/lib/service-control.sh"
 
 usage() {
   cat <<'USAGE'
@@ -96,6 +98,11 @@ appstack — обслуживание личного application-сервера
   context trim                      какие разделы AGENTS.md выносить
   ghostdesk                          реквизиты входа GhostDesk (адрес, логин, пароль)
   ghostdesk password <новый>        сменить пароль GhostDesk
+  services                          сервисы: состояние, память, автозапуск
+  services stop <id>                остановить (данные сохраняются)
+  services start <id>               запустить
+  services autostart <id> on|off    автозапуск при загрузке
+  memory                            память сервера и по сервисам
   models providers                  список провайдеров
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
@@ -164,6 +171,22 @@ case "$cmd" in
     esac
     exit $?
     ;;
+  services)
+    require_root
+    sub="${1:-list}"; shift || true
+    case "$sub" in
+      list|"")   svc_list ;;
+      stop)      svc_stop "$@" ;;
+      start)     svc_start "$@" ;;
+      autostart) svc_autostart_set "$@" ;;
+      status)    svc_status_one "$@" ;;
+      *)         svc_list ;;
+    esac
+    exit $?
+    ;;
+  stop)   require_root; svc_stop   "$@"; exit $? ;;
+  start)  require_root; svc_start  "$@" ; exit $? ;;
+  memory) require_root; svc_memory_report; exit $? ;;
   ghostdesk)
     require_root
     sub="${1:-creds}"; shift || true

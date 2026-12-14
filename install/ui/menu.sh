@@ -1719,6 +1719,90 @@ menu_open() {
 }
 
 
+# Память и автозапуск сервисов: что ест память, что можно остановить.
+menu_memory() {
+  local a id st kind mem as mode
+  while :; do
+    _clr
+    local lines=()
+    lines+=("  Память сервера")
+    local total avail used
+    total=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
+    avail=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+    used=$((total - avail))
+    lines+=("  всего ${total} МБ · занято ${used} МБ · свободно ${avail} МБ")
+    lines+=("")
+    lines+=("  Сервис        Состояние     Память      Автозапуск")
+    for id in ghostdesk ollama n8n searxng; do
+      st=$(docker inspect "$id" --format '{{.State.Status}}' 2>/dev/null || systemctl is-active "$id" 2>/dev/null || echo "нет")
+      mem=$(docker stats --no-stream --format '{{.MemUsage}}' "$id" 2>/dev/null | cut -d/ -f1 | tr -d ' ')
+      [[ -z "$mem" || "$st" != "running" && "$st" != "active" ]] && mem="—"
+      case "$id" in
+        ghostdesk|n8n|searxng)
+          local rp; rp=$(docker inspect "$id" --format '{{.HostConfig.RestartPolicy.Name}}' 2>/dev/null)
+          [[ "$rp" == "unless-stopped" || "$rp" == "always" ]] && as="вкл" || as="выкл" ;;
+        ollama) systemctl is-enabled ollama >/dev/null 2>&1 && as="вкл" || as="выкл" ;;
+        *) as="—" ;;
+      esac
+      lines+=("$(printf '  %-13s %-13s %-11s %s' "$id" "$st" "$mem" "$as")")
+    done
+    lines+=("")
+    lines+=("  1) Остановить сервис (данные сохранятся)")
+    lines+=("  2) Запустить сервис")
+    lines+=("  3) Включить/выключить автозапуск")
+    lines+=("  0) Назад")
+    box "Память и автозапуск" "${lines[@]}"
+    ask_num "Выбор [0-3]: " || continue
+    a="$REPLY"
+    case "$a" in
+      0) return 0 ;;
+      1|2|3)
+        _clr
+        box "Какой сервис?" "  1) ghostdesk" "  2) ollama" "  3) n8n" "  4) searxng" "" "  0) Назад"
+        ask_num "Выбор: " || continue
+        case "$REPLY" in
+          1) id=ghostdesk ;; 2) id=ollama ;; 3) id=n8n ;; 4) id=searxng ;; *) continue ;;
+        esac
+        case "$a" in
+          1)
+            _clr
+            mem=$(docker stats --no-stream --format '{{.MemUsage}}' "$id" 2>/dev/null | cut -d/ -f1 | tr -d ' ')
+            box "Остановить $id?" \
+              "  освободится памяти: ${mem:-—}" \
+              "  данные сохранятся" \
+              "  ⚠ сервис станет недоступен, пока не запустите снова" "" \
+              "  1) Да, остановить" "  0) Отмена"
+            ask_num "Выбор: " || continue
+            if [[ "$REPLY" == "1" ]]; then
+              if [[ "$id" == "ollama" ]]; then systemctl stop ollama 2>/dev/null
+              else docker stop "$id" >/dev/null 2>&1; fi
+              echo "   ✓ $id остановлен"; pause
+            fi ;;
+          2)
+            if [[ "$id" == "ollama" ]]; then systemctl start ollama 2>/dev/null
+            else docker start "$id" >/dev/null 2>&1; fi
+            sleep 3
+            echo "   $id: $(docker inspect "$id" --format '{{.State.Status}}' 2>/dev/null || systemctl is-active "$id" 2>/dev/null)"
+            pause ;;
+          3)
+            _clr
+            box "Автозапуск $id" "  1) Включить (стартует при загрузке)" "  2) Выключить (только вручную)" "" "  0) Назад"
+            ask_num "Выбор: " || continue
+            case "$REPLY" in
+              1) mode=on ;; 2) mode=off ;; *) continue ;;
+            esac
+            if [[ "$id" == "ollama" ]]; then
+              [[ "$mode" == "on" ]] && systemctl enable ollama >/dev/null 2>&1 || systemctl disable ollama >/dev/null 2>&1
+            else
+              if [[ "$mode" == "on" ]]; then docker update --restart unless-stopped "$id" >/dev/null 2>&1
+              else docker update --restart no "$id" >/dev/null 2>&1; fi
+            fi
+            echo "   ✓ автозапуск $id: $mode"; pause ;;
+        esac ;;
+    esac
+  done
+}
+
 menu_baza() {
   _clr
   box "База (инфраструктура)" \
@@ -1772,13 +1856,16 @@ menu_services_list() {
       n=$((n+1))
       lines+=("  $(printf '%2d' $n)) $(printf '%-22s' "${NAME_OF[$id]:-$id}") $(svc_status "$id")")
     done
-    lines+=("" "  база: caddy $(systemctl is-active caddy 2>/dev/null) · docker $(systemctl is-active docker 2>/dev/null) · ssh $(systemctl is-active ssh 2>/dev/null)" "  b) состояние базы · 0) Назад")
+    lines+=("" \
+      "  база: caddy $(systemctl is-active caddy 2>/dev/null) · docker $(systemctl is-active docker 2>/dev/null) · ssh $(systemctl is-active ssh 2>/dev/null)" \
+      "  m) память и автозапуск · b) состояние базы · 0) Назад")
     _clr
     box "Сервисы" "${lines[@]}"
     ask_num "Выбор [0-$n]: " || continue
     a="$REPLY"
     [[ "$a" == "0" ]] && return 0
     [[ "$a" == "b" ]] && { menu_baza; continue; }
+    [[ "$a" == "m" ]] && { menu_memory; continue; }
     (( a>=1 && a<=n )) && menu_card "${ids[$((a-1))]}"
   done
 }

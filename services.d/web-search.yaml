@@ -8,16 +8,11 @@ deps: [openclaw]
 order: 86
 minutes: 2
 check: "oc config get tools.web.search >/dev/null 2>&1"
-install: "oc config patch tools.web.search (провайдер + ключ или SearXNG)"
+install: "tools.web.search: провайдер + ключ (Tavily) или SearXNG"
+why: "Поиск в интернете. Tavily — по ключу и лучше по качеству; SearXNG — бесплатный локальный резерв"
 questions:
   - key: search_provider
-    prompt: "Провайдер веб-поиска"
-    why: "Tavily — по ключу, SearXNG — бесплатно в собственном контейнере"
-    type: choice
-    options: [tavily, searxng]
-    store: profile.ai.search_provider
-  - key: search_key
-    prompt: "API-ключ поиска (только для Tavily)"
-    why: "Для SearXNG ключ не нужен — оставьте пустым"
-    type: secret
-    store: secrets.SEARCH_API_KEY
+    prompt: "Веб-поиск агента"
+    why: "Tavily — основной (по ключу). SearXNG — локальный резерв, если Tavily недоступен. OpenClaw использует один провайдер за раз"
+    type: action
+    store: none

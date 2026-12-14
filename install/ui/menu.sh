@@ -1400,7 +1400,9 @@ menu_setup() {
       line="${qs[$((a-1))]}"
       id="${line%%|*}"; rest="${line#*|}"
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
-      if [[ "$key" == "tts_setup" ]]; then
+      if [[ "$key" == "search_provider" ]]; then
+        search_setup; continue
+      elif [[ "$key" == "tts_setup" ]]; then
         tts_setup; continue
       elif [[ "$key" == "providers" ]]; then
         menu_providers
@@ -1495,6 +1497,43 @@ tts_probe() {   # $1=provider-label $2=profile-ai-tts_model $3=voice -> 0 есл
   sz=$(stat -c%s "$out" 2>/dev/null || echo 0); rm -f "$out"
   [[ "$code" == "200" ]] && (( sz > 3000 )) && return 0
   return 1
+}
+
+# Выбор провайдера веб-поиска: Tavily (основной) / SearXNG (локальный резерв).
+# OpenClaw использует ОДИН провайдер за раз — переключение явное.
+search_setup() {
+  local a
+  while :; do
+    _clr
+    local cur; cur=$(grep '^  *provider:' /home/openclaw/.openclaw/openclaw.json 2>/dev/null | head -1 | awk '{print $2}' | tr -d '",')
+    local tav="○ не настроен" sea="○ не запущен"
+    grep -q '"tavily"' /home/openclaw/.openclaw/openclaw.json 2>/dev/null && tav="✓ ключ есть"
+    [[ "$(docker inspect searxng --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] && sea="✓ работает"
+    box "Веб-поиск агента" \
+      "  сейчас: ${cur:-не задан}" \
+      "" \
+      "  1) Tavily — основной, по ключу        $tav" \
+      "  2) SearXNG — локальный резерв         $sea" \
+      "" \
+      "  ⓘ OpenClaw использует один провайдер за раз." \
+      "    Переключение вручную — при сбое основного." \
+      "" "  0) Назад"
+    ask_num "Выбор [0-2]: " || continue
+    a="$REPLY"
+    case "$a" in
+      0) return 0 ;;
+      1|2)
+        local to=tavily; [[ "$a" == "2" ]] && to=searxng
+        _clr
+        echo "   переключаю на $to…"
+        if search_switch "$to"; then
+          box "Веб-поиск" "  ${OK}✓ провайдер: $to${R}"
+        else
+          box "Веб-поиск" "  ${NO}✗ не удалось переключить${R}" "" "  см. подсказку выше"
+        fi
+        pause ;;
+    esac
+  done
 }
 
 tts_setup() {

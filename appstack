@@ -58,6 +58,8 @@ source "${APPSTACK_ROOT}/lib/context.sh"
 source "${APPSTACK_ROOT}/lib/ghostdesk.sh"
 # shellcheck source=lib/service-control.sh
 source "${APPSTACK_ROOT}/lib/service-control.sh"
+# shellcheck source=lib/search.sh
+source "${APPSTACK_ROOT}/lib/search.sh"
 
 usage() {
   cat <<'USAGE'
@@ -103,6 +105,8 @@ appstack — обслуживание личного application-сервера
   services start <id>               запустить
   services autostart <id> on|off    автозапуск при загрузке
   memory                            память сервера и по сервисам
+  search                            провайдер веб-поиска: состояние
+  search tavily|searxng             переключить провайдер поиска
   models providers                  список провайдеров
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
@@ -187,6 +191,16 @@ case "$cmd" in
   stop)   require_root; svc_stop   "$@"; exit $? ;;
   start)  require_root; svc_start  "$@" ; exit $? ;;
   memory) require_root; svc_memory_report; exit $? ;;
+  search)
+    require_root
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      status|"") search_status ;;
+      tavily|searxng) search_switch "$sub" ;;
+      *) search_status ;;
+    esac
+    exit $?
+    ;;
   ghostdesk)
     require_root
     sub="${1:-creds}"; shift || true

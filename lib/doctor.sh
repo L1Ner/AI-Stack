@@ -342,26 +342,59 @@ doctor_openclaw_core() {
   # CLI доступен от имени openclaw (не от root)
   if oc_cli_ok; then
     rep ok CORE "CLI openclaw работает от пользователя $(oc_user)"
-    # ── версия CLI vs версия, которой записан конфиг ──────────────
-    # OpenClaw сам предупреждает: «config was written by version X,
-    # but this command is running Y» — это реальный риск несовместимости.
-    local _cfgver _cliver
+    # ── три версии должны совпадать: CLI / процесс gateway / конфиг ──
+    # OpenClaw пишет «config was written by version X, but this command is
+    # running Y». На проде реально встретились 3 разные версии:
+    #   CLI из /opt/openclaw = 2026.12.7
+    #   процесс gateway из ~/.openclaw/git-install = 2026.12.10
+    #   конфиг = 2026.12.9
+    local _cfgver _cliver _procver _procpath
+    local _ocjson=/home/openclaw/.openclaw/openclaw.json
     _cfgver=$(python3 -c "
 import json,sys
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open('$_ocjson'))
 except Exception:
     sys.exit(0)
 m=d.get('meta',{})
 for k in ('lastTouchedVersion','writtenBy','writtenByVersion','version','configVersion'):
     if k in m: print(m[k]); break
 " 2>/dev/null)
-    _cliver=$(oc_cli openclaw --version 2>/dev/null | awk '{print $2}' | head -1)
-    if [[ -n "$_cfgver" && -n "$_cliver" && "$_cfgver" != "$_cliver" ]]; then
-      rep warn CORE "версия CLI ($_cliver) ≠ версия, записавшая конфиг ($_cfgver)" \
-        "обновить OpenClaw до $_cfgver или пересоздать конфиг на $_cliver"
+    _cliver=$(oc_cli openclaw --version 2>/dev/null | awk '{print $2; exit}')
+    # версия процесса: ищем package.json рядом с запущенным gateway
+    _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw(-launcher\.mjs|/dist/index\.js)' | head -1)
+    _procver=""
+    if [[ -n "$_procpath" ]]; then
+      local _pkgdir
+      _pkgdir=$(dirname "$_procpath")
+      # поднимаемся до каталога с package.json
+      local _i=0
+      while (( _i < 5 )) && [[ -n "$_pkgdir" && "$_pkgdir" != "/" ]]; do
+        if [[ -f "$_pkgdir/package.json" ]]; then
+          _procver=$(python3 -c "
+import json,sys
+try:
+    d=json.load(open('$_pkgdir/package.json'))
+    print(d.get('version','') if d.get('name','').startswith('openclaw') else '')
+except Exception: pass" 2>/dev/null)
+          [[ -n "$_procver" ]] && break
+        fi
+        _pkgdir=$(dirname "$_pkgdir"); _i=$((_i+1))
+      done
+    fi
+    # сравнение
+    if [[ -n "$_cfgver" && -n "$_cliver" && -n "$_procver" ]]; then
+      if [[ "$_cfgver" == "$_cliver" && "$_cliver" == "$_procver" ]]; then
+        rep ok CORE "версии совпадают: CLI, gateway и конфиг — $_cliver"
+      else
+        rep warn CORE "версии расходятся: CLI $_cliver · gateway $_procver · конфиг $_cfgver" \
+          "обновить CLI до версии gateway или перезапустить gateway на версии CLI"
+      fi
+    elif [[ -n "$_cliver" && -n "$_cfgver" && "$_cliver" != "$_cfgver" ]]; then
+      rep warn CORE "версия CLI ($_cliver) ≠ конфиг ($_cfgver)" \
+        "обновить OpenClaw или пересоздать конфиг"
     elif [[ -n "$_cliver" ]]; then
-      rep ok CORE "версия CLI совпадает с конфигом ($_cliver)"
+      rep ok CORE "версия OpenClaw: $_cliver"
     fi
   elif have openclaw || have openclaw-agent; then
     rep warn CORE "CLI есть в PATH root, но от $(oc_user) не отвечает" \

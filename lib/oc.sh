@@ -35,7 +35,16 @@ oc_cli() {
   h=$(oc_user_home); u=$(id -u openclaw 2>/dev/null) || { echo "нет пользователя openclaw" >&2; return 1; }
   prefix=$(oc_user_prefix) || { echo "не найден OpenClaw пользователя" >&2; return 1; }
   node=$(oc_node) || { echo "не найден node" >&2; return 1; }
+  # токен: env-файл → конфиг gateway.auth.token (на проде он только в конфиге)
   tok=$(sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' "$h/.openclaw/gateway.systemd.env" 2>/dev/null | head -1)
+  if [[ -z "$tok" ]]; then
+    tok=$(python3 -c "
+import json
+try:
+    d=json.load(open('$h/.openclaw/openclaw.json'))
+    print(d.get('gateway',{}).get('auth',{}).get('token','') or '')
+except Exception: pass" 2>/dev/null)
+  fi
   runuser -u openclaw -- env HOME="$h" USER=openclaw \
     XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus \
     ${tok:+OPENCLAW_GATEWAY_TOKEN=$tok} \

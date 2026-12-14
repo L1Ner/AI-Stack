@@ -33,6 +33,12 @@ if id openclaw >/dev/null 2>&1; then
   runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$U systemctl --user is-active openclaw-gateway >/dev/null 2>&1 \
     && ok "gateway активен" || no "gateway не активен"
   TOK=$(sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' /home/openclaw/.openclaw/gateway.systemd.env 2>/dev/null | head -1)
+  [[ -z "$TOK" ]] && TOK=$(python3 -c "
+import json
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    print(d.get('gateway',{}).get('auth',{}).get('token','') or '')
+except Exception: pass" 2>/dev/null)
   if [[ -n "$TOK" ]]; then
     H=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$U OPENCLAW_GATEWAY_TOKEN="$TOK" \
       PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw gateway health 2>&1)

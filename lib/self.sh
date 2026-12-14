@@ -106,11 +106,19 @@ self_verify() {
     f="${line#* }"; f="${f# }"
     [[ -f "$dir/$f" ]] || missing=$((missing+1))
   done < "$manifest" 2>/dev/null
-  if ( cd "$dir" && sha256sum -c --quiet MANIFEST.sha256 >/dev/null 2>&1 ); then
+  # проверяем только существующие файлы — отсутствие (например .github) не ошибка
+  local tmpm; tmpm=$(mktemp)
+  while IFS= read -r line; do
+    f="${line#* }"; f="${f# }"
+    [[ -f "$dir/$f" ]] && printf '%s\n' "$line" >> "$tmpm"
+  done < "$manifest" 2>/dev/null
+  if ( cd "$dir" && sha256sum -c --quiet "$tmpm" >/dev/null 2>&1 ); then
+    rm -f "$tmpm"
     echo "  ✓ контрольные суммы совпадают"
   else
     echo "  ✗ контрольные суммы НЕ совпадают" >&2
-    ( cd "$dir" && sha256sum -c MANIFEST.sha256 2>/dev/null | grep -v ': OK$' ) >&2 || true
+    ( cd "$dir" && sha256sum -c "$tmpm" 2>/dev/null | grep -v ': OK$' ) >&2 || true
+    rm -f "$tmpm"
     rc=1
   fi
 

@@ -90,3 +90,34 @@ models_set_policy() {
 
 # статус
 models_status() { models__oc models status 2>&1 | tail -20; }
+
+# модель конкретного агента (штатно: config set agents.entries.<id>.model)
+models_set_agent() {
+  local agent="${1:?агент}" model="${2:?модель}"
+  echo "→ агент $agent = $model"
+  models__oc config set "agents.entries.$agent.model" "$model" 2>&1 | tail -2
+}
+
+# снять переопределение (агент наследует основную модель)
+models_reset_agent() {
+  local agent="${1:?агент}"
+  echo "→ агент $agent наследует default"
+  models__oc config set "agents.entries.$agent.model" 'null' --strict-json 2>&1 | tail -2
+}
+
+# показать модели всех агентов
+models_agents() {
+  python3 - "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json" <<'PY'
+import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception as e: print('нет конфига:',e); sys.exit(1)
+a=d.get('agents',{})
+def prim(x):
+    if isinstance(x,dict): return x.get('primary','')
+    return x or ''
+print('default:', prim(a.get('defaults',{}).get('model')))
+for name,e in (a.get('entries') or {}).items():
+    m=prim(e.get('model'))
+    print(f'  {name:12} {m or "(наследует default)"}')
+PY
+}

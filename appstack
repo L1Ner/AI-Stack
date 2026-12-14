@@ -75,6 +75,9 @@ appstack — обслуживание личного application-сервера
   models provider <id> <baseUrl> <secretRef> <json>
   models roles <primary> [fallback] [utility] [image]
   models policy <json>
+  models agents                     модели всех агентов
+  models agent <id> <model>         модель конкретного агента
+  models agent-reset <id>           агент наследует основную
   version                версия
   help                   эта справка
 
@@ -127,6 +130,9 @@ case "$cmd" in
       provider) models_add_provider "$@" ;;
       roles)    models_set_roles "$@" ;;
       policy)   models_set_policy "$@" ;;
+      agents)   models_agents "$@" ;;
+      agent)    models_set_agent "$@" ;;
+      agent-reset) models_reset_agent "$@" ;;
       *) echo "models: refs|status|key|provider|roles|policy" >&2; exit 1 ;;
     esac
     exit $?

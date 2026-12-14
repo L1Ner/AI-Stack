@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Проверка всех агентов OpenClaw коротким запросом (1 токен ответа).
 # Использует oc_cli из lib/oc.sh — CLI пользователя openclaw, не root.
-set -uo pipefail
+set -o pipefail
 ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # shellcheck disable=SC1091
 source "$ROOT/lib/oc.sh"

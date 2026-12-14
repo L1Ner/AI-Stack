@@ -45,7 +45,9 @@ oc_cli() {
 
 # версия CLI пользователя
 oc_user_version() {
-  oc_cli --version 2>/dev/null | awk '{print $2; exit}'
+  local out
+  out=$(oc_cli --version 2>/dev/null || true)
+  printf '%s' "${out#OpenClaw }" | awk '{print $1}' | head -1
 }
 
 # версия gateway-процесса

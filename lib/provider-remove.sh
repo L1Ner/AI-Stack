@@ -321,7 +321,11 @@ PY
 
   # 2) вычистить ссылки
   echo "→ вычищаю ссылки"
-  pr__oc config set "models.providers.$pid" 'null' --strict-json >/dev/null 2>&1 || true
+  # config set null может не сработать — тогда patch (штатный путь удаления)
+  if ! pr__oc config set "models.providers.$pid" 'null' --strict-json >/dev/null 2>&1; then
+    printf '{"models":{"providers":{"%s":null}}}' "$pid" > /tmp/pr_rm.json
+    pr__oc config patch --file /tmp/pr_rm.json >/dev/null 2>&1 || true
+  fi
   # agents.defaults.models
   python3 - "$cfg" "$pid" <<'PY' > /tmp/pr_models.json
 import json,sys

@@ -2,7 +2,7 @@
 # Проверка всех агентов OpenClaw коротким запросом (1 токен ответа).
 # Использует oc_cli из lib/oc.sh — CLI пользователя openclaw, не root.
 set -uo pipefail
-ROOT="${APPSTACK_ROOT:-/opt/appstack}"
+ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # shellcheck disable=SC1091
 source "$ROOT/lib/oc.sh"
 
@@ -21,8 +21,11 @@ PASS=0; FAIL=0
 printf 'проверяю агентов: %s\n\n' "${#AGENTS[@]}"
 for a in "${AGENTS[@]}"; do
   printf '  %-12s ' "$a"
-  out=$(timeout 90 oc_cli agent --agent "$a" -m "Ответь одним словом: ok" 2>&1)
-  rc=$?
+  out=$( ( oc_cli agent --agent "$a" -m "Ответь одним словом: ok" ) 2>&1 & pid=$!
+          ( sleep 90; kill -TERM "$pid" 2>/dev/null ) & watcher=$!
+          wait "$pid"; rc=$?
+          kill -TERM "$watcher" 2>/dev/null
+          exit $rc )
   if (( rc == 0 )) && [[ -n "$out" ]]; then
     line=$(printf '%s' "$out" | tr '\n' ' ' | tail -c 90)
     printf '\033[32m✓\033[0m %s\n' "$line"

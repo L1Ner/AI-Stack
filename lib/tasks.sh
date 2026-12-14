@@ -30,8 +30,7 @@ tasks_models_switch_from() {
     runuser -u openclaw -- env HOME=/home/openclaw USER=openclaw \
       XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus \
       ${tok:+OPENCLAW_GATEWAY_TOKEN=$tok} \
-      PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
-      openclaw "$@"
+      PATH=/usr/local/bin:/usr/bin:/bin openclaw "$@"
   }
   local cfg=/home/openclaw/.openclaw/openclaw.json
   [[ -r "$cfg" ]] || { echo "нет конфига $cfg" >&2; return 1; }
@@ -70,45 +69,7 @@ except Exception: print('')" 2>/dev/null)
 }
 
 # ── версии ────────────────────────────────────────────────────────────────
-tasks_versions() {
-  local cfg=/home/openclaw/.openclaw/openclaw.json
-  local cliver procver cfgver procpath pkgdir
-  cliver=$(runuser -u openclaw -- env HOME=/home/openclaw PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin openclaw --version 2>/dev/null | awk '{print $2; exit}')
-  procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw/(dist/index\.js|package\.json)' | head -1)
-  [[ -z "$procpath" ]] && procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*git-install[^ ]*' | head -1)
-  procver=""
-  if [[ -n "$procpath" ]]; then
-    pkgdir=$(dirname "$procpath")
-    local i=0
-    while (( i < 6 )) && [[ -n "$pkgdir" && "$pkgdir" != "/" ]]; do
-      if [[ -f "$pkgdir/package.json" ]]; then
-        procver=$(python3 -c "
-import json
-try:
-    d=json.load(open('$pkgdir/package.json'))
-    print(d.get('version','') if str(d.get('name','')).startswith('openclaw') else '')
-except Exception: pass" 2>/dev/null)
-        [[ -n "$procver" ]] && break
-      fi
-      pkgdir=$(dirname "$pkgdir"); i=$((i+1))
-    done
-  fi
-  cfgver=$(python3 -c "
-import json
-try:
-    d=json.load(open('$cfg'))
-    print(d.get('meta',{}).get('lastTouchedVersion',''))
-except Exception: pass" 2>/dev/null)
-  printf 'CLI:      %s\n' "${cliver:-нет}"
-  printf 'gateway:  %s\n' "${procver:-нет}"
-  printf 'конфиг:   %s\n' "${cfgver:-нет}"
-  if [[ "$cliver" == "$procver" && "$cliver" == "$cfgver" ]]; then
-    echo "→ версии совпадают"
-    return 0
-  fi
-  echo "→ ВЕРСИИ РАСХОДЯТСЯ"
-  return 1
-}
+tasks_versions() { oc_versions_check; }
 
 # значение из простого YAML: всё после первого ": " (не режет URL по "://")
 yaml_val() {  # yaml_val <файл> <ключ>

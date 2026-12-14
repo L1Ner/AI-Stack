@@ -360,7 +360,7 @@ m=d.get('meta',{})
 for k in ('lastTouchedVersion','writtenBy','writtenByVersion','version','configVersion'):
     if k in m: print(m[k]); break
 " 2>/dev/null)
-    _cliver=$(oc_cli openclaw --version 2>/dev/null | awk '{print $2; exit}')
+    _cliver=$(oc_user_version 2>/dev/null)
     # версия процесса: ищем package.json рядом с запущенным gateway
     _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw/(dist/index\.js|package\.json)' | head -1)
     [[ -z "$_procpath" ]] && _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*git-install[^ ]*' | head -1)
@@ -781,7 +781,7 @@ doctor_secrets() {
   # store читаем от имени openclaw: он владелец ~/.openclaw и SQLite store
   local out
   # oc_cli принимает полную команду, включая имя бинарника
-  out=$(oc_cli openclaw secrets store list 2>/dev/null || true)
+  out=$(oc_cli secrets store list 2>/dev/null || true)
   if [[ -z "$out" ]]; then
     rep skip SECRETS "secrets store недоступен"
     return 0

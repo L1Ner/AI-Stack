@@ -113,8 +113,8 @@ oc_cli() {
 
 # есть ли рабочий CLI у пользователя openclaw
 oc_cli_ok() {
-  oc_cli openclaw --version >/dev/null 2>&1 \
-    || oc_cli openclaw-agent --version >/dev/null 2>&1
+  # oc_cli уже указывает на нужный бинарник
+  oc_cli --version >/dev/null 2>&1
 }
 
 service_mode() {

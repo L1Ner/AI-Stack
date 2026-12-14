@@ -34,6 +34,8 @@ JSON_MODE=0
 GROUP_FILTER=""
 DOCTOR_NOTIFY=0
 
+# shellcheck source=lib/oc.sh
+source "${APPSTACK_ROOT}/lib/oc.sh"
 # shellcheck source=lib/core.sh
 source "${APPSTACK_ROOT}/lib/core.sh"
 # shellcheck source=lib/doctor.sh

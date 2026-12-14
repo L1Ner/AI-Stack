@@ -2,16 +2,7 @@
 # Замена провайдера моделей штатными командами openclaw.
 # Никакой прямой правки openclaw.json — только openclaw models / config set.
 
-models__oc() {
-  local u tok
-  u=$(id -u openclaw 2>/dev/null) || { echo "нет пользователя openclaw" >&2; return 1; }
-  tok=$(sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' /home/openclaw/.openclaw/gateway.systemd.env 2>/dev/null | head -1)
-  runuser -u openclaw -- env HOME=/home/openclaw USER=openclaw \
-    XDG_RUNTIME_DIR=/run/user/$u DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus \
-    ${tok:+OPENCLAW_GATEWAY_TOKEN=$tok} \
-    PATH=/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin \
-    openclaw "$@"
-}
+models__oc() { oc_cli "$@"; }
 
 # показать все места, где упомянут провайдер
 models_refs() {

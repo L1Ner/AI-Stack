@@ -35,10 +35,10 @@ diag_ram()  { awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{if(t>0)printf "%d/%d"
 diag_swap() { awk '/SwapTotal/{if($2==0)print "нет"; else printf "%dM",$2/1024}' /proc/meminfo; }
 diag_disk() { df -h / 2>/dev/null | awk 'NR==2{gsub(/%/,"",$5);print $5}'; }
 diag_443()  { ss -ltn 2>/dev/null | grep -q ':443 ' && echo "занят" || echo "свободен"; }
-diag_caddy(){ command -v caddy >/dev/null && echo "caddy" || echo "нет"; }
 diag_tun()  { ip -o link show 2>/dev/null | grep -qE 'tun|wg' && echo "есть" || echo "нет"; }
-diag_time() { timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes && echo "ok" || echo "?"; }
-diag_net()  { timeout 3 curl -sI https://api.telegram.org >/dev/null 2>&1 && echo "ok" || echo "нет"; }
+
+# clear без ошибок при отсутствии TERM (важно для тестов и cron)
+_clr() { command -v clear >/dev/null 2>&1 && [[ -n "${TERM:-}" ]] && clear 2>/dev/null || printf '\033[H\033[2J\033[3J'; }
 
 job_running() { pgrep -f "engine.sh" >/dev/null 2>&1; }
 bar() { local p=${1:-0} n=$(( ${1:-0} / 5 )) i o=""; for ((i=0;i<20;i++)); do (( i<n )) && o+="█" || o+="░"; done; printf '%s' "$o"; }
@@ -252,7 +252,7 @@ prov_menu() {
   done
   files=("${ru[@]}" "${ww[@]}")
   while :; do
-    clear
+    _clr
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "Провайдер AI" "$B"; hr
     i=0; local grp=""
@@ -274,7 +274,7 @@ prov_menu() {
         PROVIDER_NAME=$(prov_field "$PROVIDER_FILE" name)
         PROVIDER_BASE=$(prov_field "$PROVIDER_FILE" baseUrl)
         PROVIDER_HINT=$(prov_field "$PROVIDER_FILE" howToGet)
-        clear; printf '\n   %sⓘ %s%s\n\n   Enter — дальше' "$DIM" "$PROVIDER_HINT" "$R"; read -r _
+        _clr; printf '\n   %sⓘ %s%s\n\n   Enter — дальше' "$DIM" "$PROVIDER_HINT" "$R"; read -r _
         return 0
       elif (( a == ${#files[@]}+1 )); then
         printf '\n   baseUrl: '; IFS= read -r PROVIDER_BASE
@@ -290,7 +290,7 @@ prov_menu() {
 
 key_set_checked() {
   local k
-  clear
+  _clr
   printf '\n   %sAPI-ключ для %s%s\n   ввод скрыт: ' "$B" "${PROVIDER_NAME:-провайдера}" "$R"
   IFS= read -rs k; echo
   [[ -z "$k" ]] && return 1
@@ -322,7 +322,7 @@ rows=d.get('data', d if isinstance(d,list) else [])
 for m in rows[:30]: print(m.get('id') or m.get('name',''))
 " 2>/dev/null)
   while :; do
-    clear
+    _clr
     printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
     row "Модели ${PROVIDER_NAME}" "$B"; hr
     row "  0) ★ Одна кнопка — рекомендованная + fallback"
@@ -353,7 +353,7 @@ for m in rows[:30]: print(m.get('id') or m.get('name',''))
 
 embeddings_menu() {
   local a
-  clear
+  _clr
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   row "Эмбеддинги (память агента)" "$B"; hr
   row "  1) Удалённые (у провайдера)      ★ быстро"
@@ -652,7 +652,7 @@ for lst in (chat[:3], vism[:1], embm[:1]):
 PY
 )
   while :; do
-    clear
+    _clr
     box "Модели провайдера $id" \
       "  В каталоге: $(python3 -c "import json;print(len(json.load(open('$catalog')).get('data',[])))" 2>/dev/null || echo 0) моделей" \
       "" \
@@ -690,7 +690,7 @@ print('\n'.join(m['id'] for m in d.get('data',[]) if m.get('id')))
 ")
   local q="" w ok mid
   while :; do
-    clear
+    _clr
     lines=("  поиск: ${q:-*} · номера через пробел · Enter — готово" "")
     n=0; sel=()
     for mid in "${ids[@]}"; do
@@ -785,7 +785,7 @@ menu_providers() {
     done < <(prov_list)
     (( n == 0 )) && lines+=("   пока нет своих провайдеров")
     lines+=("" "  ВСТРОЕННЫЕ (OpenClaw)" "   Groq · Anthropic · OpenAI · Google · OpenRouter · GitHub Copilot" "   ⓘ подключить ключом здесь или входом в интерфейсе OpenClaw" "" "  a) добавить свой   b) подключить встроенный" "  d) удалить         c) обновить каталог" "  0) Назад")
-    clear
+    _clr
     box "Провайдеры" "${lines[@]}"
     printf '%s> %s' "$C2" "$R"
     IFS= read -r a || return 0
@@ -821,10 +821,10 @@ menu_providers() {
            case "$REPLY" in
              1) id=groq ;; 2) id=anthropic ;; 3) id=openai ;; 4) id=google ;; 5) id=openrouter ;; 6) id=github-copilot ;; *) continue ;;
            esac
-           clear; box "Подключение: $id" "  1) API-ключ" "  2) Вход через OpenClaw (OAuth)"
+           _clr; box "Подключение: $id" "  1) API-ключ" "  2) Вход через OpenClaw (OAuth)"
            ask_num "Выбор: " || continue
            if [[ "$REPLY" == "2" ]]; then
-             clear; box "Вход: $id" "  запускаю openclaw models auth login…"
+             _clr; box "Вход: $id" "  запускаю openclaw models auth login…"
              oc models auth login "$id" || echo "   вход не завершён"
              pause
            else
@@ -837,7 +837,7 @@ menu_providers() {
            [[ -z "$id" ]] && continue
            local used; used=$(prov_models_used "$id")
            if (( used > 0 )); then
-             clear
+             _clr
              box "Нельзя удалить: $id" \
                "  Модели этого провайдера назначены на слоты:" \
                "$(prov_used_slots "$id" | sed 's/^/    · /')" \
@@ -847,7 +847,7 @@ menu_providers() {
              continue
            fi
            local nmod; nmod=$(prov_list | awk -F'|' -v p="$id" '$1==p{print $5}')
-           clear
+           _clr
            box "Удалить провайдера $id?" \
              "  Моделей в каталоге: ${nmod:-0}" \
              "  Слоты не используют его модели — удаление безопасно" "" \
@@ -943,7 +943,7 @@ embed_mode_menu() {
   local a cur cloud_model local_model
   cur=$(profile_get ai.embed_mode 2>/dev/null)
   while :; do
-    clear
+    _clr
     box "Память агента: где хранить векторы" \
       "  сейчас: ${cur:-не выбрано}" \
       "" \
@@ -1069,7 +1069,7 @@ menu_slots() {
   local a slot ids=() q="" n mid w ok cur
   sync_profile_from_oc
   while :; do
-    clear
+    _clr
     local lines=("  номер — назначить · 0) Назад")
     n=0
     for slot in $SLOTS; do
@@ -1085,7 +1085,7 @@ menu_slots() {
     IFS= read -r a || return 0
     [[ -z "$a" || "$a" == "0" ]] && return 0
     if [[ "$a" == "?" ]]; then
-      clear
+      _clr
       box "Что значит каждый слот" \
         "  Основная       — с ней агент отвечает в чате. Обязательна." \
         "  Резервные      — включаются, если основная недоступна." \
@@ -1122,7 +1122,7 @@ menu_slots() {
     fi
     q=""
     while :; do
-      clear
+      _clr
       printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
       row "$(slot_title "$slot")" "$B"
       row "каталог: все провайдеры, где введён ключ · поиск по названию" "$DIM"
@@ -1194,7 +1194,7 @@ menu_slots() {
 provider_setup() {
   local ep key code ids=() mid a q="" n i mname
   local purpose="${1:-chat}"
-  clear
+  _clr
   box "Провайдер AI · шаг 1 из 4" \
     "  Адрес провайдера" \
     "  ⓘ URL API моделей, обычно заканчивается на /v1" \
@@ -1248,7 +1248,7 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
 
   # выбор основной модели
   while :; do
-    clear
+    _clr
     local mlines=("  Основная модель агента")
     mlines+=("")
     mlines+=("  поиск: ${q:-*}   (слова через пробел, * — сброс)" "  0) ввести имя модели вручную")
@@ -1342,7 +1342,7 @@ menu_setup() {
       echo "${n:-0}" > "$ST/models_warn"
     fi ) >/dev/null 2>&1 &
   while :; do
-    clear
+    _clr
     local lines=("  номер — ответить · Enter — назад")
     [[ "${mswarn:-0}" != "0" ]] && lines+=("  ⚠ models status: есть проблемы с авторизацией")
     lines+=("")
@@ -1416,12 +1416,6 @@ menu_setup() {
 
 
 # ─────────────── главное меню ───────────────
-diag_time() {
-  local tz
-  tz=$(timedatectl show -p Timezone --value 2>/dev/null)
-  [[ -z "$tz" ]] && tz=$(cat /etc/timezone 2>/dev/null)
-  printf '%s' "${tz:-UTC}"
-}
 diag_caddy() {
   command -v caddy >/dev/null 2>&1 || { printf 'нет'; return; }
   systemctl is-active --quiet caddy 2>/dev/null && printf 'активен' || printf 'не активен'
@@ -1499,7 +1493,7 @@ tts_probe() {   # $1=provider-label $2=profile-ai-tts_model $3=voice -> 0 есл
 tts_setup() {
   local a prov model voice mode
   while :; do
-    clear
+    _clr
     box "Синтез речи (TTS)" \
       "  сейчас: провайдер $(profile_get ai.tts_provider 2>/dev/null || echo —)" \
       "          голос $(profile_get ai.tts_voice 2>/dev/null || echo —)" \
@@ -1523,7 +1517,7 @@ tts_setup() {
            1) prov=openai ;; 2) prov=azure-speech ;; 3) prov=elevenlabs ;;
            4) prov=minimax ;; 5) prov=inworld ;; *) continue ;;
          esac
-         clear; box "Параметры $prov" "  модель (пусто — по умолчанию провайдера):"
+         _clr; box "Параметры $prov" "  модель (пусто — по умолчанию провайдера):"
          IFS= read -r model
          box "Параметры $prov" "  голос (пусто — по умолчанию):"
          IFS= read -r voice ;;
@@ -1531,7 +1525,7 @@ tts_setup() {
     esac
 
     # ── ОБЯЗАТЕЛЬНАЯ ПРОВЕРКА перед применением ──────────────────
-    clear
+    _clr
     box "Проверка синтеза" \
       "  провайдер: $prov" \
       "  модель:    ${model:-по умолчанию}" \
@@ -1551,7 +1545,7 @@ tts_setup() {
       fi
     fi
 
-    clear
+    _clr
     box "Когда озвучивать" \
       "  1) никогда (off)" \
       "     озвучивание выключено" \
@@ -1602,7 +1596,7 @@ tts_setup() {
     if python3 -c "import json;json.load(open('/tmp/tts.json'))" 2>/dev/null \
        && oc config patch --file /tmp/tts.json --dry-run >>"$ST/engine.log" 2>&1 \
        && oc config patch --file /tmp/tts.json >>"$ST/engine.log" 2>&1; then
-      clear; box "TTS применён" \
+      _clr; box "TTS применён" \
         "  провайдер: $prov" \
         "  модель: ${model:-по умолчанию}" \
         "  голос: ${voice:-по умолчанию}" \
@@ -1610,7 +1604,7 @@ tts_setup() {
         "  что: только финальные ответы (mode=final)"
       pause
     else
-      clear; box "TTS" "  ${WARN}⚠ конфиг не применён — см. лог${R}"; pause
+      _clr; box "TTS" "  ${WARN}⚠ конфиг не применён — см. лог${R}"; pause
     fi
     return 0
   done
@@ -1620,7 +1614,7 @@ tts_setup() {
 menu_service() {
   local a
   while :; do
-    clear
+    _clr
     box "Диагностика" \
       "  1) Обновить систему (apt upgrade)" \
       "  2) Обновления безопасности: $([ -f /etc/cron.d/appstack-auto ] && echo вкл || echo выкл)" \
@@ -1639,7 +1633,7 @@ menu_service() {
       0) return 0 ;;
       1) clear; box "Обновление системы" "  запускаю apt upgrade…"
          printf "upgrade\n" > "$ST/selected"; run_action bash "$HERE/engine.sh" >/dev/null 2>&1
-         clear; box "Обновление системы" "$(grep -aE '✓|⚠' "$ST/engine.log" | tail -3)"; pause ;;
+         _clr; box "Обновление системы" "$(grep -aE '✓|⚠' "$ST/engine.log" | tail -3)"; pause ;;
       2) if [[ -f /etc/cron.d/appstack-auto ]]; then rm -f /etc/cron.d/appstack-auto
          else printf '0 4 * * * root cd /root/ui && bash engine.sh >> /var/log/appstack-auto.log 2>&1\n' > /etc/cron.d/appstack-auto
               chmod 644 /etc/cron.d/appstack-auto; fi; sleep 1 ;;
@@ -1665,7 +1659,7 @@ menu_service() {
          bid=""; for i in "${!REG_IDS[@]}"; do [[ "${REG_NAME[$i]}" == "$bad" ]] && bid="${REG_IDS[$i]}"; done
          if [[ -z "$bid" ]]; then clear; box "Повтор задачи" "  не нашёл задачу «$bad»"; pause; continue; fi
          printf '%s\n' "$bid" > "$ST/selected"; run_action bash "$HERE/engine.sh" >/dev/null 2>&1
-         clear; box "Повтор: $bad" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" | tail -4)"; pause ;;
+         _clr; box "Повтор: $bad" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" | tail -4)"; pause ;;
       6) local kl=()
          if [[ -r /etc/appstack/web.yaml ]]; then
            while IFS=':' read -r svc host; do
@@ -1675,19 +1669,19 @@ menu_service() {
              else kl+=("  $(printf '%-12s' "$svc") https://$host"); fi
            done < /etc/appstack/web.yaml
          else kl+=("  web.yaml не найден"); fi
-         clear; box "Домены сервисов" "${kl[@]}"; pause ;;
+         _clr; box "Домены сервисов" "${kl[@]}"; pause ;;
       7) clear; box "Язык" "  1) Русский" "  2) English" "" "  0) Назад"
          ask_num "Выбор: " || continue
          [[ "$REPLY" == "1" ]] && APPSTACK_LANG=ru
          [[ "$REPLY" == "2" ]] && APPSTACK_LANG=en ;;
       10) local ab2; ab2=$(appstack_bin)
          if [[ -z "$ab2" ]]; then clear; box "Обновление AppStack" "  appstack не найден"; pause; continue; fi
-         clear; box "Обновление AppStack" "  текущая: $("$ab2" version | awk '{print $2}')" "" "  запускаю self update…"
+         _clr; box "Обновление AppStack" "  текущая: $("$ab2" version | awk '{print $2}')" "" "  запускаю self update…"
          "$ab2" self update 2>&1 | tail -20
          pause ;;
       9) local ab; ab=$(appstack_bin)
          if [[ -z "$ab" ]]; then clear; box "Полная проверка" "  appstack не найден"; pause; continue; fi
-         clear; box "Полная проверка" "  запускаю appstack doctor…"
+         _clr; box "Полная проверка" "  запускаю appstack doctor…"
          "$ab" doctor 2>&1 | tail -40
          pause ;;
       8) clear; box "О программе" "  AppStack — управление личным сервером" "  версия 0.3 · личное использование" "  документация: docs.openclaw.ai"; pause ;;
@@ -1712,14 +1706,14 @@ menu_open() {
     lines+=("  web.yaml не найден — домены не настроены")
   fi
   lines+=("" "  GhostDesk MCP   http://127.0.0.1:3000/mcp" "  Ollama          http://127.0.0.1:11434")
-  clear
+  _clr
   box "Открыть" "${lines[@]}"
   pause
 }
 
 
 menu_baza() {
-  clear
+  _clr
   box "База (инфраструктура)" \
     "  Базовые пакеты   ✓ $(dpkg -l 2>/dev/null | grep -c '^ii') пакетов" \
     "  SSH              $(systemctl is-active ssh 2>/dev/null) · пароль $([ -s /etc/ssh/sshd_config ] && grep -qi '^PasswordAuthentication no' /etc/ssh/sshd_config && echo выключен || echo включён)" \
@@ -1732,7 +1726,9 @@ menu_baza() {
 
 
 svc_status() {
-  local id="$1" name="${NAME_OF[$1]:-$1}" chk mm
+  local id="${1:-}" name chk mm
+  [[ -z "$id" ]] && { printf '—'; return 0; }
+  name="${NAME_OF[$id]:-$id}"
   chk=$(sed -n 's/^check:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | sed 's/^"//; s/"$//')
   if [[ -n "$chk" ]] && timeout 6 bash -c "$chk" >/dev/null 2>&1; then
     if mm=$(req_missing "$id"); then printf '◔ не настроен: %s' "$mm"; else printf '✓ работает'; fi
@@ -1770,7 +1766,7 @@ menu_services_list() {
       lines+=("  $(printf '%2d' $n)) $(printf '%-22s' "${NAME_OF[$id]:-$id}") $(svc_status "$id")")
     done
     lines+=("" "  база: caddy $(systemctl is-active caddy 2>/dev/null) · docker $(systemctl is-active docker 2>/dev/null) · ssh $(systemctl is-active ssh 2>/dev/null)" "  b) состояние базы · 0) Назад")
-    clear
+    _clr
     box "Сервисы" "${lines[@]}"
     ask_num "Выбор [0-$n]: " || continue
     a="$REPLY"
@@ -1838,7 +1834,7 @@ menu_card() {
     lines+=("" "  1) Настройки            ($qs вопросов)" "  2) Установить / Обновить" "  3) Статус и логи" "  4) Бэкап и восстановление" "  5) Связанные сервисы" "  6) Домен")
     [[ -n "$vo" ]] && lines+=("  7) Сменить реализацию")
     lines+=("  8) Удалить сервис" "" "  0) Назад")
-    clear
+    _clr
     box "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "${lines[@]}"
     ask_num "Выбор: " || continue
     a="$REPLY"
@@ -1846,7 +1842,7 @@ menu_card() {
       0) return 0 ;;
       1) menu_setup "$id" ;;
       2) if [[ "$id" == "openclaw" ]] && [[ "$(svc_status "$id")" == ✓* ]]; then
-           clear; box "Обновление OpenClaw" "  текущая: $(oc --version 2>/dev/null | awk '{print $2}')" "" "  запускаю openclaw update…"
+           _clr; box "Обновление OpenClaw" "  текущая: $(oc --version 2>/dev/null | awk '{print $2}')" "" "  запускаю openclaw update…"
            oc update 2>&1 | tail -6
            pause
          else
@@ -1863,16 +1859,16 @@ menu_card() {
          esac ;;
       5) rel=$(sed -n '/^relations:/,/^[a-z]/p' "$ROOT/services.d/$id.yaml" 2>/dev/null | grep -oE 'service: [a-z0-9-]+' | awk '{print $2}')
          local rl=(); if [[ -z "$rel" ]]; then rl+=("  нет связей"); else for r in $rel; do rl+=("  • ${NAME_OF[$r]:-$r} ($(svc_status "$r"))"); done; fi
-         clear; box "Связанные сервисы" "${rl[@]}"; pause ;;
+         _clr; box "Связанные сервисы" "${rl[@]}"; pause ;;
       6) local cur; cur=$(awk -v k="$id" '$1==k":"{print $2}' /etc/appstack/web.yaml 2>/dev/null | tr -d '"')
-         clear; box "Домен" "  сейчас: ${cur:-не задан}" "" \
+         _clr; box "Домен" "  сейчас: ${cur:-не задан}" "" \
            "  введите домен (например n8n.nl.example.com)" \
            "  Enter — оставить как есть · - — убрать публикацию"
          IFS= read -r a
          # валидация: либо пусто, либо настоящий FQDN
          if [[ "$a" == "-" ]]; then a=""; fi
          if [[ -n "$a" && ! "$a" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]]; then
-           clear; box "Домен" "  ${NO}✗ это не похоже на домен: $a${R}" "" "  пример: n8n.nl.example.com"
+           _clr; box "Домен" "  ${NO}✗ это не похоже на домен: $a${R}" "" "  пример: n8n.nl.example.com"
            pause; continue
          fi
          if [[ -n "$a" || "$a" == "" ]]; then
@@ -1895,7 +1891,7 @@ PY
            [[ "$_vn2" == "$vo" ]] && alts+=("${REG_IDS[$_i2]}")
          done
          local vl=() _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); vl+=("  $_k) ${NAME_OF[$_i2]:-$_i2}"); done
-         clear; box "Реализация" "${vl[@]}"; ask_num "Выбор: " || continue
+         _clr; box "Реализация" "${vl[@]}"; ask_num "Выбор: " || continue
          (( REPLY>=1 && REPLY<=${#alts[@]} )) && id="${alts[$((REPLY-1))]}" ;;
       8) clear
          local has_data="нет"
@@ -1976,7 +1972,7 @@ draw_main() {
   local cpu cores virt ram swap disk sp scol ts l1 l2
   cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
   ram=$(diag_ram); swap=$(diag_swap); disk=$(diag_disk)
-  clear
+  _clr
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
   row "AppStack · $(hostname -s)" "$B"
   row "${cpu} · x${cores} · ${virt}   RAM ${ram} · SWAP ${swap}   диск ${disk}%"
@@ -2017,7 +2013,7 @@ if [[ -z "${APPSTACK_NO_MAIN:-}" ]]; then
 preflight
 mkdir -p "$ST"
 if ! job_running; then rm -f "$ST/status" "$ST/progress"; echo "0/0" > "$ST/progress"; fi
-trap 'stty sane 2>/dev/null; clear' EXIT
+trap 'stty sane 2>/dev/null; _clr' EXIT
 
 PROVIDER_IDX="${PROVIDER_IDX:-0}"
 while :; do
@@ -2045,7 +2041,7 @@ while :; do
          fi ;;
       v) mkdir -p "$ST"; printf 'verify\n' > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
-         clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         _clr; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Проверка сервера" "$B"; hr
          tail -n 14 "$ST/engine.log" 2>/dev/null | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
@@ -2054,7 +2050,7 @@ while :; do
       4) clear; printf '%sПроверка и диагностика%s\n\n' "$B" "$R"
          printf "verify\n" > "$ST/selected"
          bash "$HERE/engine.sh" >/dev/null 2>&1
-         clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+         _clr; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Проверка и диагностика" "$B"; hr
          grep -aE "✓|⚠|✗" "$ST/engine.log" 2>/dev/null | tail -14 | colored_log
          hr; row "порты: $(ss -ltn 2>/dev/null | grep -c LISTEN) слушают" "$DIM"

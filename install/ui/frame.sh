@@ -9,7 +9,7 @@ done
 registry_load 2>/dev/null || true
 
 
-rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80)
+command -v tput >/dev/null 2>&1 && [[ -n "${TERM:-}" ]] && { rows=$(tput lines 2>/dev/null || echo 24); cols=$(tput cols 2>/dev/null || echo 80); } || { rows=24; cols=80; }
 (( rows < 18 )) && rows=18
 rows=$((rows-1))
 (( cols < 60 )) && cols=60
@@ -481,7 +481,9 @@ collect_state
 load_providers
 reset_stale_state
 load_profile
-tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true; clear; draw
+tput smcup 2>/dev/null || true; tput civis 2>/dev/null || true
+  [[ -n "${TERM:-}" ]] && clear 2>/dev/null || printf '\033[H\033[2J\033[3J'
+  draw
 stty -echo -icanon min 0 time 1 2>/dev/null || true
 while :; do
   SPIN_IDX=$((SPIN_IDX+1))

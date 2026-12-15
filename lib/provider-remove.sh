@@ -336,6 +336,23 @@ print(json.dumps(ms, ensure_ascii=False))
 PY
   pr__oc config set agents.defaults.models "$(cat /tmp/pr_models.json)" --strict-json --replace >/dev/null 2>&1 || true
 
+  # чистим секреты провайдера в store (LLM_<PID>_KEY, <PID>_API_KEY и т.п.)
+  echo "→ секреты в store"
+  pr__oc secrets store list 2>/dev/null | awk '{print $1}' | while read -r sname; do
+    [[ -z "$sname" ]] && continue
+    case "${sname^^}" in
+      *"${pid^^}"*) 
+        if pr__oc secrets store rm "$sname" --yes >/dev/null 2>&1; then
+          echo "   удалён секрет: $sname"
+        else
+          echo "   ⚠ не удалось удалить: $sname (вручную: openclaw secrets store rm $sname --yes)"
+        fi ;;
+    esac
+  done
+
   echo "→ остатки:"
   provider_refs "$pid" | head -10
+  local _left
+  _left=$(pr__oc secrets store list 2>/dev/null | grep -ci "$pid" || true)
+  [[ "${_left:-0}" -gt 0 ]] && echo "   ⚠ секретов с '$pid' в store: $_left"
 }

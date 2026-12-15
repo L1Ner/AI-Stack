@@ -730,9 +730,14 @@ EXC
       local genv="$gd/ghostdesk.env"
       install -d -m 755 "$gd" >>"$LOG" 2>&1
       install -d -m 755 "$gd/home" >>"$LOG" 2>&1
-      # entrypoint пишет конфиг sway в ~/.config/sway — каталог должен быть
-      install -d -m 755 -o openclaw -g openclaw "$gd/home/.config" >>"$LOG" 2>&1 || true
-      install -d -m 755 -o openclaw -g openclaw "$gd/home/.config/sway" >>"$LOG" 2>&1 || true
+      # entrypoint пишет конфиги в ~/.config/{sway,wayvnc,mako,swaybar} —
+      # каталоги должны существовать, иначе контейнер уходит в рестарт-луп
+      local _xdg
+      for _xdg in .config .config/sway .config/wayvnc .config/mako .config/swaybar \
+                  .local .local/share .local/state .cache; do
+        mkdir -p "$gd/home/$_xdg" >>"$LOG" 2>&1 || true
+      done
+      chown -R openclaw:openclaw "$gd/home" 2>/dev/null || true
       install -d -m 755 "$gd/tls" >>"$LOG" 2>&1
       chown -R openclaw:openclaw "$gd/home" 2>/dev/null || true
 

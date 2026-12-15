@@ -122,6 +122,7 @@ TASKS=(
  "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
  "searxng|docker|0|SearXNG (веб-поиск)"
  "tts|openclaw|0|Синтез речи (TTS)"
+ "stt|openclaw|0|Распознавание речи"
  "web-search|openclaw|0|Веб-поиск агента"
  "n8n|docker|0|N8N"
  "backup|harden|0|Резервное копирование"
@@ -915,6 +916,26 @@ YML
       else
         log "⚠ SearXNG не запустился — причина в логе"
       fi ;;
+    stt)
+      # tools.media.audio: Groq whisper основной, RouterAI резерв.
+      # ВАЖНО: params модели до API не доходят — отключение размышлений
+      # делается через --thinking off (cron) или /think off (сессия).
+      local _stt_json=/tmp/appstack-stt.json
+      cat > "$_stt_json" <<'JSON'
+{"tools":{"media":{
+  "audio":{"enabled":true,"timeoutSeconds":180,"language":"ru"},
+  "models":[
+    {"provider":"groq","model":"whisper-large-v3-turbo","capabilities":["audio"],"type":"provider","timeoutSeconds":120},
+    {"provider":"routerai","model":"openai/whisper-large-v3-turbo","capabilities":["audio"],"type":"provider","baseUrl":"https://routerai.ru/api/v1","timeoutSeconds":180}
+  ]}}}
+JSON
+      if oc config patch --file "$_stt_json" --dry-run >>"$LOG" 2>&1 \
+         && oc config patch --file "$_stt_json" >>"$LOG" 2>&1; then
+        log "✓ распознавание речи: groq (основной) → routerai (резерв)"
+      else
+        log "⚠ не удалось настроить распознавание речи"
+      fi
+      rm -f "$_stt_json" ;;
     tts)
       local tp tv tm tk tmod
       tp=$(yaml_val /etc/appstack/profile.yaml tts_provider)

@@ -730,6 +730,9 @@ EXC
       local genv="$gd/ghostdesk.env"
       install -d -m 755 "$gd" >>"$LOG" 2>&1
       install -d -m 755 "$gd/home" >>"$LOG" 2>&1
+      # entrypoint пишет конфиг sway в ~/.config/sway — каталог должен быть
+      install -d -m 755 -o openclaw -g openclaw "$gd/home/.config" >>"$LOG" 2>&1 || true
+      install -d -m 755 -o openclaw -g openclaw "$gd/home/.config/sway" >>"$LOG" 2>&1 || true
       install -d -m 755 "$gd/tls" >>"$LOG" 2>&1
       chown -R openclaw:openclaw "$gd/home" 2>/dev/null || true
 

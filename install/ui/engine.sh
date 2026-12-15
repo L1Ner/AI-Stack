@@ -630,14 +630,22 @@ EXC
       # проверяем, что снимок реально в репозитории и свежий
       local _age _ok=0
       _age=$(restic snapshots --json 2>/dev/null | python3 -c "
-import json,sys,time
+import json,sys
+from datetime import datetime,timezone
 try:
     ss=json.load(sys.stdin)
 except Exception: print(''); raise SystemExit
-now=time.time()
+now=datetime.now(timezone.utc)
 for x in ss:
     if x.get('short_id')=='$sid':
-        print(int(now - (x.get('time_epoch') or 0))); break
+        t=x.get('time') or ''
+        try:
+            dt=datetime.fromisoformat(t.replace('Z','+00:00'))
+            if dt.tzinfo is None: dt=dt.replace(tzinfo=timezone.utc)
+            print(int((now-dt).total_seconds()))
+        except Exception:
+            print(0)   # не смогли разобрать время — считаем свежим
+        break
 else: print('')" 2>/dev/null)
       if [[ -n "$_age" ]] && (( _age < 600 )); then _ok=1; fi
       if (( _ok == 0 )); then

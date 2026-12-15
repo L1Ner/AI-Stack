@@ -66,3 +66,24 @@ Fallback настраивается на уровне OpenClaw: `agents.defaults
 и таймауты до того, как запрос дойдёт до OpenClaw. Это опция пользователя,
 установщик её не трогает. Двойная защита не мешает: провайдерский уровень
 отрабатывает раньше, OpenClaw-уровень — если провайдер недоступен целиком.
+
+## Встроенные провайдеры OpenClaw — файлов НЕ нужно
+
+OpenClaw знает ~88 провайдеров из коробки (`docs/providers/*.md`):
+`anthropic, openai, google, groq, deepseek, openrouter, xiaomi, qwen,
+mistral, xai, moonshot, zai, minimax, ollama, vllm, lmstudio…`
+
+Для них **не нужен** файл в `providers.d/` — OpenClaw сам знает baseUrl,
+способ авторизации и формат запросов.
+
+Файл нужен только если провайдер **не встроенный** и мы знаем о нём то,
+чего OpenClaw не знает:
+
+| Поле | Пример | Зачем |
+|---|---|---|
+| `aggregator: true` | routerai, openrouter | нужен `chat_template_kwargs` |
+| `recommended` | timeweb (20 моделей) | каталог без ключа отдаёт 401 |
+| `tags: [ru]` | timeweb | группировка в меню |
+
+Проверка: `ls <openclaw>/docs/providers/<id>.md`. Если файл есть —
+в `providers.d/` он не нужен.

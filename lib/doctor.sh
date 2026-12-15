@@ -435,7 +435,28 @@ except Exception: pass" 2>/dev/null)
     elif [[ "$_td" != "off" ]]; then
       rep warn CORE "thinkingDefault=${_td:-не задан} — модель генерирует размышления" "appstack reasoning quiet"
     else
-      rep ok CORE "размышления выключены (reasoning+thinking = off)"
+      # даже при off агрегаторы могут утекать — нужен chat_template_kwargs
+      local _agg_bad
+      _agg_bad=$(python3 -c "
+import json
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+except Exception: raise SystemExit
+bad=[]
+for pid,p in (d.get('models',{}).get('providers') or {}).items():
+    base=(p or {}).get('baseUrl','') or ''
+    if not any(x in base for x in ('routerai','openrouter')): continue
+    for m in (p.get('models') or []):
+        if m.get('reasoning') and not (m.get('params') or {}).get('chat_template_kwargs',{}).get('enable_thinking') is False:
+            bad.append(m.get('id'))
+print(','.join(bad[:3]))
+" 2>/dev/null)
+      if [[ -n "$_agg_bad" ]]; then
+        rep warn CORE "агрегатор: reasoning-модели без chat_template_kwargs" \
+          "может утекать английский: $_agg_bad → appstack models provider ... (перезаписать)"
+      else
+        rep ok CORE "размышления выключены (reasoning+thinking = off)"
+      fi
     fi
 
     # ── бюджет контекста: три разных лимита OpenClaw ───────────────

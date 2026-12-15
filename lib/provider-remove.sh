@@ -4,6 +4,8 @@
 # память, rerank и упоминания в cron-заданиях. Ничего не оставляет.
 
 pr__oc() { oc_cli "$@"; }
+# агент по умолчанию — main (индекс памяти лежит в его БД)
+pr__agent() { printf 'main'; }
 pr__cfg() { printf '%s' "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"; }
 
 # список всех ссылок на провайдера в конфиге
@@ -90,6 +92,35 @@ PY
   echo "=== 3. применяю ==="
   pr__oc config patch --stdin "${args[@]}" <<< "$json" 2>&1 | tail -3
   echo
+  # индекс памяти хранит имя модели, которой он построен.
+  # Если модель индекса принадлежала удалённому провайдеру — индекс мёртв,
+  # поиск молча перестаёт работать. Пересобираем, если модель задана.
+  local _memmodel _need_reindex=0
+  _memmodel=$(python3 -c "
+import json
+try:
+    d=json.load(open('$(oc_state)/openclaw.json'))
+    print(d.get('memory',{}).get('search',{}).get('model') or '')
+except Exception: print('')" 2>/dev/null)
+  if [[ -n "$_memmodel" ]]; then
+    local _imodels
+    _imodels=$(sqlite3 "$(oc_state)/agents/$(pr__agent)/agent/openclaw-agent.sqlite" \
+      "select distinct model from memory_index_chunks;" 2>/dev/null || true)
+    if [[ -n "$_imodels" ]] && ! grep -qx "$_memmodel" <<< "$_imodels"; then
+      _need_reindex=1
+    fi
+  fi
+  if (( _need_reindex )); then
+    echo "=== 4. пересборка индекса памяти ==="
+    echo "  индекс построен моделью: $(tr '\n' ' ' <<< "$_imodels")"
+    echo "  конфиг указывает:        $_memmodel"
+    if pr__oc memory index --agent "$(pr__agent)" 2>&1 | tail -2; then
+      echo "  ✓ индекс пересобран"
+    else
+      echo "  ⚠ пересоберите вручную: openclaw memory index --agent $(pr__agent)"
+    fi
+    echo
+  fi
   echo "=== 4. остатки после ==="
   (( dry )) && echo "  (dry-run — проверь план выше)" || provider_refs "$pid"
 }

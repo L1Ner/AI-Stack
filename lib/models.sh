@@ -53,6 +53,26 @@ models_add_provider() {
     i=$((i+1))
   done
 
+  # Агрегаторы (RouterAI, OpenRouter) — это OpenAI-совместимые шлюзы,
+  # а не нативные провайдеры. У них thinking отключается ТОЛЬКО через
+  # chat_template_kwargs.enable_thinking=false; верхнеуровневый
+  # enable_thinking они молча игнорируют → английские размышления в ответе.
+  case "$base" in
+    *routerai*|*openrouter*)
+      models_json=$(python3 - "$models_json" <<'PYAGG'
+import json,sys
+ms=json.loads(sys.argv[1])
+for m in ms:
+    if m.get('reasoning') is True:
+        params=m.setdefault('params',{})
+        params.setdefault('chat_template_kwargs',{})['enable_thinking']=False
+print(json.dumps(ms,ensure_ascii=False))
+PYAGG
+)
+      echo "   агрегатор: reasoning-моделям добавлен chat_template_kwargs.enable_thinking=false"
+      ;;
+  esac
+
   # Автопроба: есть ли у моделей поле reasoning. Без флага reasoning:true
   # OpenClaw склеивает размышления с ответом → английский текст в чате.
   if (( probe )); then

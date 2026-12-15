@@ -704,6 +704,21 @@ else: print('')" 2>/dev/null)
       for v in "$dst"/var/backups/appstack/*.tar.gz; do
         [[ -f "$v" ]] && log "  том: $(basename "$v" .tar.gz) ($(du -h "$v" | cut -f1))"
       done
+      # ⚠ конфиг OpenClaw содержит lastTouchedVersion. Если он новее
+      # установленного бинарника — gateway откажется стартовать (rc=78).
+      local _cfgv _binv
+      _cfgv=$(python3 -c "
+import json
+try:
+    d=json.load(open('$dst/home/openclaw/.openclaw/openclaw.json'))
+    print(d.get('meta',{}).get('lastTouchedVersion',''))
+except Exception: print('')" 2>/dev/null)
+      _binv=$(oc_user_version 2>/dev/null || true)
+      if [[ -n "$_cfgv" && -n "$_binv" && "$_cfgv" != "$_binv" ]]; then
+        log "⚠ ВНИМАНИЕ: конфиг в снимке от OpenClaw $_cfgv, а установлен $_binv"
+        log "   gateway НЕ запустится на старом бинарнике (rc=78 CONFIG)"
+        log "   перед применением: обновите OpenClaw до $_cfgv, либо примените только данные"
+      fi
       log "staging: $dst — проверьте и только потом применяйте" ;;
     ollama)
       if ! command -v ollama >/dev/null 2>&1; then

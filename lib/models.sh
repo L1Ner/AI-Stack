@@ -150,7 +150,34 @@ models_set_policy() {
 }
 
 # статус
-models_status() { models__oc models status 2>&1 | tail -20; }
+models_status() {
+  # "missing env var" — предупреждение о незаполненном секрете, не ошибка.
+  # Отфильтровываем, чтобы не пугать и не ронять вывод.
+  local out
+  out=$(models__oc models status 2>&1)
+  # если остались только предупреждения и пустота — показываем провайдеров из конфига
+  if grep -q "The CLI command failed" <<<"$out"; then
+    echo "Модели (из конфига)"
+    python3 -c "
+import json
+try:
+    d=json.load(open('$(oc_state)/openclaw.json'))
+except Exception:
+    print('  конфиг не читается'); raise SystemExit
+a=d.get('agents',{}).get('defaults',{})
+print('  chat:', (a.get('model') or {}).get('primary'))
+for k in ('utilityModel','imageModel'):
+    v=(a.get(k) or {}).get('primary')
+    if v: print(f'  {k}:', v)
+print()
+for pid,pr in (d.get('models',{}).get('providers') or {}).items():
+    n=len((pr or {}).get('models') or [])
+    print(f'  {pid:14} {n} моделей')
+" 2>/dev/null
+    return 0
+  fi
+  grep -vE "missing env var|feature using this value" <<<"$out" | tail -20
+}
 
 # модель конкретного агента (штатно: config set agents.entries.<id>.model)
 models_set_agent() {

@@ -763,11 +763,29 @@ materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2
   # модели: список из файла (если задан) или пустой
   local models="[]" mfile="${3:-}"
   if [[ -n "$mfile" && -r "$mfile" ]]; then
-    models=$(python3 -c "
-import json
-ids=json.load(open('$mfile'))
-print(json.dumps([{'id':i,'name':i} for i in ids], ensure_ascii=False))
-" 2>/dev/null || echo "[]")
+    # reasoning:true обязателен (иначе размышления склеиваются с ответом),
+    # а агрегаторам (RouterAI/OpenRouter) нужен ещё chat_template_kwargs —
+    # верхнеуровневый enable_thinking они игнорируют.
+    models=$(python3 - "$mfile" "$ep" <<'PYMOD'
+import json,sys
+try:
+    ids=json.load(open(sys.argv[1]))
+except Exception:
+    ids=[]
+base=sys.argv[2]
+agg=any(x in base for x in ('routerai','openrouter'))  # реестр проверяется ниже
+out=[]
+for i in ids:
+    m={'id':i,'name':i}
+    # эмбеддинги/реранк не reasoning-модели
+    if not any(x in i.lower() for x in ('embed','bge','rerank')):
+        m['reasoning']=True
+        if agg:
+            m['params']={'chat_template_kwargs':{'enable_thinking':False}}
+    out.append(m)
+print(json.dumps(out,ensure_ascii=False))
+PYMOD
+)
   fi
   cat > /tmp/prov.patch.json <<JSON
 {"models":{"providers":{"$id":{"name":"$id","baseUrl":"$ep","auth":"api-key","apiKey":{"source":"store","provider":"store","id":"$keyname"},"models":$models}}}}

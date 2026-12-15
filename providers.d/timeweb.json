@@ -157,5 +157,6 @@
     "ru",
     "openai-compatible"
   ],
-  "howToGet": "Панель Timeweb → AI → API-ключи → Создать ключ"
+  "howToGet": "Панель Timeweb → AI → API-ключи → Создать ключ",
+  "aggregator": false
 }

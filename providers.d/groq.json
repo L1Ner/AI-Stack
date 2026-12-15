@@ -2,7 +2,15 @@
   "id": "groq",
   "name": "Groq",
   "baseUrl": "https://api.groq.com/openai/v1",
-  "tags": ["world", "openai-compatible", "fast"],
+  "tags": [
+    "world",
+    "openai-compatible",
+    "fast"
+  ],
   "howToGet": "console.groq.com → API Keys → Create API Key",
-  "models": ["llama-3.3-70b-versatile", "qwen-2.5-32b"]
+  "models": [
+    "llama-3.3-70b-versatile",
+    "qwen-2.5-32b"
+  ],
+  "aggregator": false
 }

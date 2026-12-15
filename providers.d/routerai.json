@@ -35,5 +35,9 @@
     "openai-compatible",
     "router"
   ],
-  "howToGet": "routerai.ru → Личный кабинет → API-ключи"
+  "howToGet": "routerai.ru → Личный кабинет → API-ключи",
+  "aggregator": true,
+  "thinking": {
+    "disableParam": "chat_template_kwargs.enable_thinking"
+  }
 }

@@ -41,6 +41,25 @@ yaml_val() {  # yaml_val <файл> <ключ>
   [[ -r "$f" ]] || return 1
   sed -n "s/^[[:space:]]*${k}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'
 }
+# Определяет, требует ли провайдер chat_template_kwargs для отключения thinking.
+# Сначала смотрит явный флаг в реестре providers.d/<id>.json, затем baseUrl.
+mp__needs_ctk() {  # $1 = id провайдера, $2 = baseUrl
+  local pid="${1:-}" base="${2:-}" f
+  for f in "${APPSTACK_ROOT}/providers.d/${pid}.json" /etc/appstack/providers.d/"${pid}".json; do
+    [[ -r "$f" ]] || continue
+    if python3 -c "
+import json,sys
+d=json.load(open('$f'))
+sys.exit(0 if d.get('aggregator') is True else 1)" 2>/dev/null; then
+      return 0
+    fi
+    return 1
+  done
+  # реестра нет — эвристика по URL
+  case "$base" in *routerai*|*openrouter*) return 0 ;; esac
+  return 1
+}
+
 models_add_provider() {
   local id="${1:?id}" base="${2:?baseUrl}" keyref="${3:?secret}" models_json="${4:-[]}"
   local probe=1 probekey=""
@@ -57,8 +76,7 @@ models_add_provider() {
   # а не нативные провайдеры. У них thinking отключается ТОЛЬКО через
   # chat_template_kwargs.enable_thinking=false; верхнеуровневый
   # enable_thinking они молча игнорируют → английские размышления в ответе.
-  case "$base" in
-    *routerai*|*openrouter*)
+  if mp__needs_ctk "$id" "$base"; then
       models_json=$(python3 - "$models_json" <<'PYAGG'
 import json,sys
 ms=json.loads(sys.argv[1])
@@ -70,8 +88,7 @@ print(json.dumps(ms,ensure_ascii=False))
 PYAGG
 )
       echo "   агрегатор: reasoning-моделям добавлен chat_template_kwargs.enable_thinking=false"
-      ;;
-  esac
+  fi
 
   # Автопроба: есть ли у моделей поле reasoning. Без флага reasoning:true
   # OpenClaw склеивает размышления с ответом → английский текст в чате.

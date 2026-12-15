@@ -2091,6 +2091,12 @@ if os.path.exists(f):
     lines=[l for l in open(f).read().splitlines() if not re.match(r'\s+'+re.escape(sid)+r':', l)]
     open(f,'w').write('\n'.join(lines)+'\n')
 PY
+           # Caddyfile должен обновиться — иначе домен останется и даст 502
+           if caddy_sync; then
+             printf '   ✓ Caddyfile обновлён (домен убран)\n'
+           else
+             printf '   ⚠ Caddyfile не обновлён — проверьте вручную\n'
+           fi
            printf '   ✓ %s удалён (настройки в профиле сохранены)\n' "$id"
            pause
            return 0

@@ -416,6 +416,28 @@ except Exception: pass" 2>/dev/null)
       rep ok CORE "версия OpenClaw: $_cliver"
     fi
 
+    # ── reasoning: размышления не должны попадать в ответ ──────────
+    local _rd _td
+    _rd=$(python3 -c "
+import json
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    print(d.get('agents',{}).get('defaults',{}).get('reasoningDefault','') or '')
+except Exception: pass" 2>/dev/null)
+    _td=$(python3 -c "
+import json
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    print(d.get('agents',{}).get('defaults',{}).get('thinkingDefault','') or '')
+except Exception: pass" 2>/dev/null)
+    if [[ "$_rd" != "off" ]]; then
+      rep warn CORE "reasoningDefault=${_rd:-не задан} — размышления видны" "appstack reasoning quiet"
+    elif [[ "$_td" != "off" ]]; then
+      rep warn CORE "thinkingDefault=${_td:-не задан} — модель генерирует размышления" "appstack reasoning quiet"
+    else
+      rep ok CORE "размышления выключены (reasoning+thinking = off)"
+    fi
+
     # ── бюджет контекста: три разных лимита OpenClaw ───────────────
     # bootstrapMaxChars       20000 — на КАЖДЫЙ файл
     # bootstrapTotalMaxChars  60000 — на все файлы вместе

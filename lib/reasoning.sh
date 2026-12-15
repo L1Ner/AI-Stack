@@ -19,6 +19,9 @@ def val(k):
 print('=== agents.defaults ===')
 for k in ('reasoningDefault','verboseDefault','thinkingDefault'):
     print(f'  {k:18} {val(k)}')
+print()
+print('  ⓘ reasoningDefault — скрыть размышления')
+print('  ⓘ thinkingDefault=off — модель НЕ генерирует их (экономит токены)')
 ent=d.get('agents',{}).get('entries',{}) or {}
 ov=[(n,{k:e[k] for k in ('reasoningDefault','verboseDefault','thinkingDefault') if k in e}) for n,e in ent.items()]
 ov=[x for x in ov if x[1]]
@@ -68,8 +71,12 @@ except Exception: pass" 2>/dev/null | while read -r ag; do
 reasoning_quiet() {
   local dry=0; [[ "${1:-}" == "--dry-run" ]] && dry=1
   local args=(); (( dry )) && args+=(--dry-run)
-  echo "→ тихий режим: reasoning=off, verbose=off"
+  echo "→ тихий режим: reasoning=off, verbose=off, thinking=off"
+  # ВАЖНО: reasoningDefault только СКРЫВАЕТ размышления.
+  # thinkingDefault=off заставляет модель их не генерировать вовсе —
+  # без этого reasoning-модели могут отдавать английский текст в content.
   reasoning__oc config set agents.defaults.reasoningDefault off "${args[@]}" 2>&1 | tail -1
   reasoning__oc config set agents.defaults.verboseDefault off "${args[@]}" 2>&1 | tail -1
+  reasoning__oc config set agents.defaults.thinkingDefault off "${args[@]}" 2>&1 | tail -1
   (( dry )) || echo "→ перезапустить gateway"
 }

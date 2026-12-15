@@ -1,0 +1,31 @@
+{
+  "id": "lowrouter",
+  "name": "LowRouter",
+  "baseUrl": "https://api.lowrouter.ru/v1",
+  "docs": "https://lowrouter.ru",
+  "tags": ["ru", "aggregator"],
+  "aggregator": true,
+  "thinking": { "disableParam": "chat_template_kwargs.enable_thinking" },
+  "key": { "secretName": "LOWROUTER_API_KEY", "delivery": "store" },
+  "catalog": { "path": "/models", "requiresKey": true },
+  "api": "openai-completions",
+  "notes": "Российский агрегатор. 80 моделей: Claude, GPT, Gemini, Grok, Qwen, Kimi, DeepSeek. Reasoning у части моделей приходит отдельным полем.",
+  "roles": {
+    "chat": { "model": "" },
+    "utility": { "model": "" },
+    "vision": { "model": "" },
+    "embedding": { "model": "" }
+  },
+  "recommended": [
+    "claude-haiku-4-5",
+    "claude-sonnet-4-5",
+    "gpt-6.2-sol",
+    "gemini-3.6-flash",
+    "qwen3.8-flash",
+    "qwen3.8-max",
+    "grok-4.5",
+    "glm-5.4",
+    "kimi-k3",
+    "deepseek-v4-1-flash-1017-ultrafast"
+  ]
+}

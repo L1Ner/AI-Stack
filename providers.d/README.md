@@ -87,3 +87,14 @@ mistral, xai, moonshot, zai, minimax, ollama, vllm, lmstudio…`
 
 Проверка: `ls <openclaw>/docs/providers/<id>.md`. Если файл есть —
 в `providers.d/` он не нужен.
+
+## Текущий реестр
+
+| Файл | Почему нужен |
+|---|---|
+| `routerai.json` | агрегатор (chat_template_kwargs), 11 моделей в каталоге |
+| `lowrouter.json` | российский агрегатор, 80 моделей |
+| `timeweb.json` | каталог без ключа отдаёт 401 → нужен `recommended` |
+
+Остальные (openai, anthropic, google, groq, deepseek, openrouter, xai,
+moonshot, zai, ollama…) — **встроены в OpenClaw**, файлов не требуют.

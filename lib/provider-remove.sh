@@ -417,14 +417,13 @@ PYSEC
     local _rm=0
     for _f in /etc/appstack/model-catalogs/*.json; do
       [[ -r "$_f" ]] || continue
+      # файл принадлежит провайдеру, если в нём записан его id
       if python3 -c "
 import json,sys
 try:
     d=json.load(open('$_f'))
-    base='${pid}'
-    ids=[m.get('id','') for m in d.get('data',[])]
-    sys.exit(0 if not ids else 1)
-except Exception: sys.exit(1)" 2>/dev/null; then
+except Exception: sys.exit(1)
+sys.exit(0 if str(d.get('provider','')) == '${pid}' else 1)" 2>/dev/null; then
         rm -f "$_f"; _rm=$((_rm+1))
       fi
     done
@@ -438,7 +437,15 @@ try:
 except Exception: print('')" 2>/dev/null)
     if [[ -n "$_base" ]]; then
       local _h; _h=$(printf '%s' "$_base" | sha1sum | cut -c1-12)
-      [[ -f /etc/appstack/model-catalogs/$_h.json ]] && { rm -f "/etc/appstack/model-catalogs/$_h.json"; _rm=$((_rm+1)); }
+      # старый формат: имя = sha1(endpoint); удаляем только если провайдер не записан
+      if [[ -f /etc/appstack/model-catalogs/$_h.json ]] && \
+         ! python3 -c "
+import json,sys
+try: d=json.load(open('/etc/appstack/model-catalogs/$_h.json'))
+except Exception: sys.exit(1)
+sys.exit(0 if d.get('provider') else 1)" 2>/dev/null; then
+        rm -f "/etc/appstack/model-catalogs/$_h.json"; _rm=$((_rm+1))
+      fi
     fi
     (( _rm > 0 )) && echo "   удалён кэш каталога: $_rm файл(ов)"
   fi

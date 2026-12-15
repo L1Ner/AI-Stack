@@ -695,9 +695,12 @@ EXC
       ollama pull "$om" >>"$LOG" 2>&1 && log "✓ Ollama + модель $om" ;;
     mcp-ghostdesk)
       local mt
-      mt=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_TOKEN)
+      # токен живёт в env-файле контейнера (GHOSTDESK_AUTH__TOKEN),
+      # в secrets.yaml его может не быть — читаем оттуда, где он есть
+      mt=$(sed -n 's/^GHOSTDESK_AUTH__TOKEN=//p' /opt/ghostdesk/ghostdesk.env 2>/dev/null | head -1)
+      [[ -z "$mt" ]] && mt=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_TOKEN)
       if [[ -z "$mt" ]]; then
-        log "⚠ нет GHOSTDESK_TOKEN — сначала установите GhostDesk"
+        log "⚠ нет токена GhostDesk — сначала установите GhostDesk"
       else
         if oc mcp show ghostdesk >/dev/null 2>&1; then
           log "MCP ghostdesk уже зарегистрирован — пропускаю добавление"

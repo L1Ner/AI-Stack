@@ -167,36 +167,131 @@ svc_memory_report() {
 # Пересобрать индексы памяти у всех агентов (после смены модели эмбеддингов).
 svc_memory_reindex() {
   local state; state=$(oc_state 2>/dev/null || echo /home/openclaw/.openclaw)
+  local cfg="$state/openclaw.json"
+  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
   local memmodel
   memmodel=$(python3 -c "
 import json
-try: print(json.load(open('$state/openclaw.json')).get('memory',{}).get('search',{}).get('model','') or '')
+try: print(json.load(open('$cfg')).get('memory',{}).get('search',{}).get('model','') or '')
 except Exception: print('')" 2>/dev/null)
+
   echo "Переиндексация памяти"
   echo "────────────────────────────────────────────"
   echo "  модель в конфиге: ${memmodel:-не задана}"
+
+  # 1. какие SecretRef в конфиге не разрешаются?
+  local missing
+  missing=$(runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$u \
+    PATH=/usr/local/bin:/usr/bin:/bin openclaw secrets store list 2>/dev/null | awk '{print $1}' | sort)
+  local refs
+  refs=$(python3 - "$cfg" <<'PY'
+import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+out=set()
+def walk(o):
+    if isinstance(o,dict):
+        if o.get('source')=='store' and o.get('id'): out.add(o['id'])
+        for v in o.values(): walk(v)
+    elif isinstance(o,list):
+        for v in o: walk(v)
+walk(d)
+print('\n'.join(sorted(out)))
+PY
+)
+  local miss=""
+  local r
+  for r in $refs; do
+    grep -qx "$r" <<< "$missing" || miss+="$r "
+  done
+
+  if [[ -n "$miss" ]]; then
+    echo
+    echo "  ⚠ нет в store: $miss"
+    echo "  ⓘ memory index резолвит ВСЕ секреты конфига — с отсутствующими упадёт."
+    echo "    Временно отключаю ссылки, после переиндексации верну как было."
+    cp "$cfg" /tmp/appstack-memreindex.bak 2>/dev/null
+    python3 - "$cfg" $miss <<'PY'
+import json,sys
+cfg=sys.argv[1]; missing=set(sys.argv[2:])
+d=json.load(open(cfg))
+def strip(o):
+    if isinstance(o,dict):
+        if o.get('source')=='store' and o.get('id') in missing:
+            return None
+        return {k: strip(v) for k,v in o.items() if strip(v) is not None or not isinstance(v,dict)}
+    if isinstance(o,list):
+        return [strip(v) for v in o if strip(v) is not None]
+    return o
+# выключаем провайдеров/плагины/каналы, у которых ключ отсутствует
+for pid,pr in list((d.get('models',{}).get('providers') or {}).items()):
+    k=(pr or {}).get('apiKey')
+    if isinstance(k,dict) and k.get('id') in missing:
+        d['models']['providers'].pop(pid)
+for sec in ('plugins','skills'):
+    for name,e in list((d.get(sec,{}).get('entries') or {}).items()):
+        txt=json.dumps(e)
+        if any(m in txt for m in missing): e['enabled']=False
+tg=(d.get('channels',{}) or {}).get('telegram')
+if tg and isinstance(tg.get('botToken'),dict) and tg['botToken'].get('id') in missing:
+    tg['enabled']=False
+json.dump(d,open(cfg,'w'),ensure_ascii=False,indent=2)
+print('    временный конфиг записан')
+PY
+    chown openclaw:openclaw "$cfg" 2>/dev/null || true
+    local restored=1
+  else
+    echo "  ✓ все секреты на месте"
+    local restored=0
+  fi
+
+  # 2. gateway должен быть остановлен (offline-операция)
+  local was_active
+  was_active=$(runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active openclaw-gateway 2>/dev/null || true)
+  if [[ "$was_active" == "active" ]]; then
+    echo "  → останавливаю gateway (memory index — offline)"
+    runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user stop openclaw-gateway >/dev/null 2>&1
+    sleep 4
+  fi
+
+  # 3. переиндексация по всем агентам
   echo
-  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
   local a done_n=0 fail_n=0
   for a in $(python3 -c "
 import json
 try:
-    d=json.load(open('$state/openclaw.json'))
+    d=json.load(open('$cfg'))
     print(' '.join((d.get('agents',{}).get('entries') or {}).keys()))
 except Exception: pass" 2>/dev/null); do
     printf '  %-12s ' "$a"
     if runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$u \
-         PATH=/usr/local/bin:/usr/bin:/bin openclaw memory index --agent "$a" >/tmp/_mi.log 2>&1; then
-      echo "✓ $(grep -oE '[0-9]+ files indexed' /tmp/_mi.log | head -1)"
+         PATH=/usr/local/bin:/usr/bin:/bin timeout 180 \
+         openclaw memory index --agent "$a" >/tmp/_mi.log 2>&1; then
+      local _n; _n=$(grep -oE '[0-9]+ files indexed' /tmp/_mi.log | head -1)
+      echo "✓ ${_n:-готово}"
       done_n=$((done_n+1))
     else
-      echo "✗ (gateway должен быть остановлен)"
+      echo "✗ $(grep -oE 'resolved command secrets|unresolved|ECONNREFUSED' /tmp/_mi.log | head -1)"
       fail_n=$((fail_n+1))
     fi
   done
   rm -f /tmp/_mi.log
+
+  # 4. вернуть конфиг и поднять gateway
+  if (( restored )); then
+    cp /tmp/appstack-memreindex.bak "$cfg" 2>/dev/null
+    chown openclaw:openclaw "$cfg" 2>/dev/null || true
+    rm -f /tmp/appstack-memreindex.bak
+    echo
+    echo "  ✓ конфиг восстановлен"
+  fi
+  if [[ "$was_active" == "active" ]]; then
+    runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user start openclaw-gateway >/dev/null 2>&1
+    sleep 12
+    echo "  gateway: $(runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user is-active openclaw-gateway)"
+  fi
+
   echo
   echo "  переиндексировано: $done_n, ошибок: $fail_n"
-  (( fail_n > 0 )) && echo "  ⓘ memory index — offline-операция: appstack services stop openclaw → переиндекс → start"
   return 0
 }

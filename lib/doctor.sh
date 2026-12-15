@@ -938,6 +938,25 @@ doctor_data() {
 
   # последний run через rclone
   # источник истины — история restic-бэкапов (restic, а не rclone)
+  # S3-репозиторий доступен? (Timeweb отдавал UserSuspended при неоплате)
+  if [[ -f /etc/appstack/secrets.yaml ]] && command -v restic >/dev/null 2>&1; then
+    local _rr _s3err
+    _rr=$(sed -n 's/^RESTIC_REPOSITORY: *//p' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+    if [[ -n "$_rr" ]]; then
+      _s3err=$(RESTIC_REPOSITORY="$_rr" \
+        RESTIC_PASSWORD_FILE=/etc/appstack/restic-password.txt \
+        AWS_ACCESS_KEY_ID=$(sed -n 's/^S3_ACCESS_KEY: *//p' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"') \
+        AWS_SECRET_ACCESS_KEY=$(sed -n 's/^S3_SECRET_KEY: *//p' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"') \
+        timeout 25 restic snapshots --latest 1 --json 2>&1 >/dev/null | grep -oE "UserSuspended|unable to open config|403|404" | head -1 || true)
+      if [[ -n "$_s3err" ]]; then
+        rep err DATA "S3-репозиторий недоступен: $_s3err" \
+          "проверить оплату Timeweb S3 / ключи"
+      else
+        rep ok DATA "S3-репозиторий доступен"
+      fi
+    fi
+  fi
+
   local hist=/var/lib/appstack/backup-history.log
   if [[ ! -r "$hist" ]]; then
     rep skip DATA "история бэкапов не найдена (appstack backup ещё не запускался)"

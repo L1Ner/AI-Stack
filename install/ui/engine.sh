@@ -613,8 +613,36 @@ JSON
 EXC
       local targets=(/etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel /var/backups/appstack)
       [[ -f "$snap" ]] && targets+=("$snap")
-      if ! restic backup "${targets[@]}" --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack >>"$LOG" 2>&1; then
-        log "✗ снимок не создан"; rm -f "$snap"; return 1
+      # ID снимка берём ИЗ ВЫВОДА backup, а не из snapshots --latest
+      # (--latest возвращал не тот снимок → история врала)
+      local bout; bout=$(mktemp)
+      if ! restic backup "${targets[@]}" --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack 2>&1 | tee "$bout" >>"$LOG"; then
+        log "✗ снимок не создан"; rm -f "$snap" "$bout"; return 1
+      fi
+      local sid
+      sid=$(grep -oE 'snapshot [0-9a-f]{8} saved' "$bout" 2>/dev/null | awk '{print $2}' | tail -1)
+      rm -f "$bout"
+      if [[ -z "$sid" ]]; then
+        log "✗ restic не сообщил ID снимка — бэкап не подтверждён"
+        rm -f "$snap"; return 1
+      fi
+
+      # проверяем, что снимок реально в репозитории и свежий
+      local _age _ok=0
+      _age=$(restic snapshots --json 2>/dev/null | python3 -c "
+import json,sys,time
+try:
+    ss=json.load(sys.stdin)
+except Exception: print(''); raise SystemExit
+now=time.time()
+for x in ss:
+    if x.get('short_id')=='$sid':
+        print(int(now - (x.get('time_epoch') or 0))); break
+else: print('')" 2>/dev/null)
+      if [[ -n "$_age" ]] && (( _age < 600 )); then _ok=1; fi
+      if (( _ok == 0 )); then
+        log "✗ снимок $sid не найден в репозитории (или старше 10 мин) — бэкап НЕ подтверждён"
+        rm -f "$snap"; return 1
       fi
 
       # 4. проверка целостности
@@ -622,7 +650,6 @@ EXC
         && log "проверка целостности: ok" || log "⚠ restic check вернул предупреждения"
 
       # 5. запись результата
-      local sid; sid=$(restic snapshots --latest 1 --json 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin)[0]["short_id"])' 2>/dev/null || echo "?")
       mkdir -p /var/lib/appstack
       echo "$(date -Is) ok $sid" >> /var/lib/appstack/backup-history.log
       log "бэкап завершён: $sid"

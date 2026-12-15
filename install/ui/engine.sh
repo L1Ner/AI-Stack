@@ -566,7 +566,9 @@ JSON
 
       # 1. консистентный снимок SQLite (не копирование файла!)
       local db="/home/openclaw/.openclaw/agents/main/agent/openclaw-agent.sqlite"
-      local snap="/tmp/appstack-snap-$$.db"
+      # имя БЕЗ PID: restic группирует снимки по путям, и меняющийся путь
+      # ломает retention (каждый запуск = новая группа)
+      local snap="/tmp/appstack-main.sqlite"
       if [[ -f "$db" ]]; then
         sqlite3 "$db" ".backup '$snap'" >>"$LOG" 2>&1 \
           && log "снимок БД готов: $(du -h "$snap" | cut -f1)" || log "⚠ снимок БД не удался"
@@ -663,8 +665,13 @@ else: print('')" 2>/dev/null)
       log "бэкап завершён: $sid"
 
       # 6. политика и уборка
-      restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune >>"$LOG" 2>&1 \
-        && log "retention: 7дн / 4нед / 6мес" || log "⚠ retention не применён"
+      # ВАЖНО: без --group-by restic группирует по ПУТЯМ. Путь снимка БД
+      # содержит PID (/tmp/appstack-snap-<pid>.db) → каждый снимок попадает
+      # в свою группу и retention удаляет почти всё. Группируем по host,tags.
+      restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 \
+        --group-by host,tags --prune >>"$LOG" 2>&1 \
+        && log "retention: 7дн / 4нед / 6мес (группировка host,tags)" \
+        || log "⚠ retention не применён"
       rm -f "$snap" ;;
     restore)
       command -v restic >/dev/null || { log "✗ restic не установлен"; return 1; }

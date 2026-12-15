@@ -1,0 +1,18 @@
+id: stt
+kind: config
+parent: openclaw
+name: Распознавание речи
+group: ai
+critical: false
+deps: [openclaw]
+order: 87
+minutes: 2
+check: "oc config get tools.media.audio >/dev/null 2>&1"
+install: "tools.media.audio: Groq whisper (бесплатный лимит) основной, RouterAI резерв"
+why: "Голосовые сообщения в Telegram превращаются в текст. Groq бесплатно до ~2000 запросов в день"
+questions:
+  - key: stt_provider
+    prompt: "Распознавание речи"
+    why: "Groq whisper — бесплатный лимит (~2000/день), RouterAI — платный резерв если Groq исчерпан"
+    type: action
+    store: none

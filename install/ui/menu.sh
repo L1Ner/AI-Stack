@@ -852,10 +852,18 @@ menu_providers() {
              echo "   ${WARN}провайдер сохранён как черновик (без моделей)${R}"
            fi
            sleep 2 ;;
-      b|B) clear; box "Встроенные провайдеры" "  1) Groq" "  2) Anthropic" "  3) OpenAI" "  4) Google" "  5) OpenRouter" "  6) GitHub Copilot"
+      b|B) clear; box "Встроенные провайдеры OpenClaw (файл в providers.d не нужен)" \
+             "  1) OpenAI          6) OpenRouter" \
+             "  2) Anthropic       7) xAI (Grok)" \
+             "  3) Google          8) DeepSeek" \
+             "  4) Groq            9) Moonshot (Kimi)" \
+             "  5) Ollama         10) Z.AI (GLM)" \
+             "" "  0) Назад"
            ask_num "Выбор: " || continue
            case "$REPLY" in
-             1) id=groq ;; 2) id=anthropic ;; 3) id=openai ;; 4) id=google ;; 5) id=openrouter ;; 6) id=github-copilot ;; *) continue ;;
+             1) id=openai ;; 2) id=anthropic ;; 3) id=google ;; 4) id=groq ;;
+             5) id=ollama ;; 6) id=openrouter ;; 7) id=xai ;; 8) id=deepseek ;;
+             9) id=moonshot ;; 10) id=zai ;; *) continue ;;
            esac
            _clr; box "Подключение: $id" "  1) API-ключ" "  2) Вход через OpenClaw (OAuth)"
            ask_num "Выбор: " || continue

@@ -50,6 +50,8 @@ source "${APPSTACK_ROOT}/lib/model-probe.sh"
 source "${APPSTACK_ROOT}/lib/models.sh"
 # shellcheck source=lib/catalog.sh
 source "${APPSTACK_ROOT}/lib/catalog.sh"
+# shellcheck source=lib/stt.sh
+source "${APPSTACK_ROOT}/lib/stt.sh"
 # shellcheck source=lib/reasoning.sh
 source "${APPSTACK_ROOT}/lib/reasoning.sh"
 # shellcheck source=lib/provider-remove.sh
@@ -112,6 +114,8 @@ appstack — обслуживание личного application-сервера
   memory                            память сервера и по сервисам
   search                            провайдер веб-поиска: состояние
   search tavily|searxng             переключить провайдер поиска
+  stt                               распознавание речи: состояние
+  stt groq|routerai [резерв]        сменить провайдера распознавания
   models list                       что настроено + каталоги
   models add <prov>/<model>         добавить модель в конфиг (автопроба)
   models catalogs                   состояние кэшей каталогов
@@ -207,6 +211,16 @@ case "$cmd" in
   stop)   require_root; svc_stop   "$@"; exit $? ;;
   start)  require_root; svc_start  "$@" ; exit $? ;;
   memory) require_root; svc_memory_report; exit $? ;;
+  stt)
+    require_root
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      status|"") stt_status ;;
+      groq|routerai) stt_set "$sub" "${1:-}" ;;
+      *) stt_status ;;
+    esac
+    exit $?
+    ;;
   search)
     require_root
     sub="${1:-status}"; shift || true

@@ -232,3 +232,126 @@ for pid,p in (d.get('models',{}).get('providers') or {}).items():
     for x in noflag[:5]: print(f'     ⚠ {x}')
 PY
 }
+
+# Добавить модель в конфиг OpenClaw (с автопробой reasoning).
+# appstack models add <provider>/<model> [--no-probe]
+models_add_one() {
+  local ref="${1:?провайдер/модель}" probe=1
+  [[ "${2:-}" == "--no-probe" ]] && probe=0
+  local pid="${ref%%/*}" mid="${ref#*/}"
+  if [[ -z "$pid" || -z "$mid" || "$pid" == "$ref" ]]; then
+    echo "укажи в формате <провайдер>/<модель>, напр. routerai/xiaomi/mimo-v2.6-flash" >&2
+    return 1
+  fi
+
+  local state; state=$(oc_state)
+  local base; base=$(python3 -c "
+import json
+try:
+    d=json.load(open('$state/openclaw.json'))
+    print((d.get('models',{}).get('providers',{}).get('$pid') or {}).get('baseUrl',''))
+except Exception: print('')" 2>/dev/null)
+  if [[ -z "$base" ]]; then
+    echo "✗ провайдер '$pid' не настроен — сначала добавьте его" >&2
+    return 1
+  fi
+
+  # уже есть?
+  local exists
+  exists=$(python3 -c "
+import json
+d=json.load(open('$state/openclaw.json'))
+ids=[m.get('id') for m in (d.get('models',{}).get('providers',{}).get('$pid') or {}).get('models',[])]
+print('1' if '$mid' in ids else '0')" 2>/dev/null)
+  if [[ "$exists" == "1" ]]; then
+    echo "→ $pid/$mid уже объявлена"
+    return 0
+  fi
+
+  # есть ли в кэше каталога?
+  local incat=""
+  incat=$(catalog_ids "$pid" 2>/dev/null | grep -Fx "$mid" || true)
+  if [[ -z "$incat" ]]; then
+    echo "   ⚠ модели '$mid' нет в кэше каталога '$pid' — добавляю всё равно"
+  fi
+
+  # reasoning-проба
+  local reasoning="null"
+  if (( probe )); then
+    local key; key=$(mp__key "LLM_${pid^^}_KEY" 2>/dev/null)
+    if [[ -n "$key" ]]; then
+      echo "→ проба reasoning…"
+      reasoning=$(python3 - "$base" "$key" "$mid" <<'PYPROBE'
+import json,sys,urllib.request
+base,key,mid=sys.argv[1:4]
+req=urllib.request.Request(
+    base.rstrip('/')+'/chat/completions',
+    data=json.dumps({"model":mid,"max_tokens":256,
+      "messages":[{"role":"user","content":"What is 17*23? Think step by step"}]}).encode(),
+    headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
+try:
+    with urllib.request.urlopen(req, timeout=60) as r:
+        d=json.loads(r.read())
+    m=d['choices'][0]['message']
+    has=any(isinstance(m.get(k),str) for k in ('reasoning','reasoning_content','thinking'))
+    print('true' if has else 'false')
+except Exception:
+    print('null')
+PYPROBE
+)
+    fi
+  fi
+
+  # агрегатор → chat_template_kwargs
+  local agg=0
+  if type mp__needs_ctk >/dev/null 2>&1 && mp__needs_ctk "$pid" "$base"; then agg=1; fi
+
+  # сборка записи и патч
+  local patch
+  patch=$(python3 - "$state/openclaw.json" "$pid" "$mid" "$reasoning" "$agg" <<'PYPATCH'
+import json,sys
+cfg,pid,mid,reasoning,agg=sys.argv[1:6]
+d=json.load(open(cfg))
+ms=d.get('models',{}).get('providers',{}).get(pid,{}).get('models',[])
+entry={'id':mid,'name':mid}
+if reasoning=='true':
+    entry['reasoning']=True
+    if agg=='1':
+        entry['params']={'chat_template_kwargs':{'enable_thinking':False}}
+ms.append(entry)
+print(json.dumps({'models':{'providers':{pid:{'models':ms}}}},ensure_ascii=False))
+PYPATCH
+)
+  echo "$patch" > /tmp/models-add.json
+  if oc_cli config patch --file /tmp/models-add.json --dry-run >/dev/null 2>&1 \
+     && oc_cli config patch --file /tmp/models-add.json >/dev/null 2>&1; then
+    echo "✓ $pid/$mid добавлена (reasoning=$reasoning)"
+  else
+    echo "✗ не удалось добавить — см. ошибку выше" >&2
+    return 1
+  fi
+}
+
+# Что настроено и что доступно
+models_overview() {
+  local state; state=$(oc_state)
+  echo "Провайдеры и модели"
+  echo "────────────────────────────────────────────────────────────────"
+  python3 - "$state/openclaw.json" <<'PY'
+import json,sys
+try:
+    d=json.load(open(sys.argv[1]))
+except Exception:
+    print('  конфиг не читается'); raise SystemExit
+provs=d.get('models',{}).get('providers') or {}
+if not provs:
+    print('  нет настроенных провайдеров'); raise SystemExit
+for pid,p in provs.items():
+    if not isinstance(p,dict): continue
+    ms=[m for m in (p.get('models') or []) if isinstance(m,dict)]
+    r=sum(1 for m in ms if m.get('reasoning'))
+    print(f'  {pid:12} {len(ms):2} моделей ({r} reasoning)  {p.get("baseUrl","")}')
+PY
+  echo
+  catalog_status
+}

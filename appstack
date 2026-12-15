@@ -48,6 +48,8 @@ source "${APPSTACK_ROOT}/lib/tasks.sh"
 source "${APPSTACK_ROOT}/lib/model-probe.sh"
 # shellcheck source=lib/models.sh
 source "${APPSTACK_ROOT}/lib/models.sh"
+# shellcheck source=lib/catalog.sh
+source "${APPSTACK_ROOT}/lib/catalog.sh"
 # shellcheck source=lib/reasoning.sh
 source "${APPSTACK_ROOT}/lib/reasoning.sh"
 # shellcheck source=lib/provider-remove.sh
@@ -110,6 +112,9 @@ appstack — обслуживание личного application-сервера
   memory                            память сервера и по сервисам
   search                            провайдер веб-поиска: состояние
   search tavily|searxng             переключить провайдер поиска
+  models list                       что настроено + каталоги
+  models add <prov>/<model>         добавить модель в конфиг (автопроба)
+  models catalogs                   состояние кэшей каталогов
   models providers                  список провайдеров
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
@@ -165,6 +170,9 @@ case "$cmd" in
     require_root
     sub="${1:-status}"; shift || true
     case "$sub" in
+      list|overview) models_overview ;;
+      add)      models_add_one "$@" ;;
+      catalogs) catalog_status ;;
       refs)     models_refs "$@" ;;
       status)   models_status "$@" ;;
       key)      models_add_key "$@" ;;
@@ -179,7 +187,7 @@ case "$cmd" in
       agent-reset) models_reset_agent "$@" ;;
       reasoning) models_set_reasoning "$@" ;;
       reasoning-status) models_reasoning_status "$@" ;;
-      *) echo "models: refs|status|key|provider|roles|policy|agents|agent|agent-reset" >&2; exit 1 ;;
+      *) echo "models: list|add|catalogs|refs|status|key|provider|roles|policy|agents|agent|remove" >&2; exit 1 ;;
     esac
     exit $?
     ;;

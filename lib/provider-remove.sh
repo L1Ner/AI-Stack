@@ -381,6 +381,68 @@ PY
     esac
   done
 
+  # чистим наш рантайм: providers.yaml (запись провайдера)
+  if [[ -f /etc/appstack/providers.yaml ]]; then
+    python3 - "$pid" <<'PYYAML' && echo "   запись удалена из providers.yaml"
+import re,sys
+pid=sys.argv[1]
+p='/etc/appstack/providers.yaml'
+lines=open(p).read().splitlines()
+out=[];skip=0
+for l in lines:
+    if re.match(r'^\s*-\s*id:\s*'+re.escape(pid)+r'\s*$', l):
+        skip=1; continue
+    if skip:
+        if re.match(r'^\s*-\s*id:', l): skip=0
+        elif re.match(r'^\s+\w+:', l): continue
+        else: skip=0
+    out.append(l)
+open(p,'w').write('\n'.join(out)+'\n')
+PYYAML
+  fi
+
+  # чистим secrets.yaml (LLM_<PID>_KEY и подобные)
+  if [[ -f /etc/appstack/secrets.yaml ]]; then
+    python3 - "$pid" <<'PYSEC' && echo "   ключ удалён из secrets.yaml"
+import re,sys
+pid=sys.argv[1].upper()
+p='/etc/appstack/secrets.yaml'
+lines=[l for l in open(p).read().splitlines() if not re.match(r'^[A-Z0-9_]*'+re.escape(pid)+r'[A-Z0-9_]*:', l)]
+open(p,'w').write('\n'.join(lines)+'\n')
+PYSEC
+  fi
+
+  # чистим кэш каталога моделей этого провайдера
+  if [[ -d /etc/appstack/model-catalogs ]]; then
+    local _rm=0
+    for _f in /etc/appstack/model-catalogs/*.json; do
+      [[ -r "$_f" ]] || continue
+      if python3 -c "
+import json,sys
+try:
+    d=json.load(open('$_f'))
+    base='${pid}'
+    ids=[m.get('id','') for m in d.get('data',[])]
+    sys.exit(0 if not ids else 1)
+except Exception: sys.exit(1)" 2>/dev/null; then
+        rm -f "$_f"; _rm=$((_rm+1))
+      fi
+    done
+    # каталог привязан к endpoint, а не к id — удаляем по совпадению baseUrl
+    local _base
+    _base=$(python3 -c "
+import json
+try:
+    d=json.load(open('$(oc_state)/openclaw.json'))
+    print((d.get('models',{}).get('providers',{}).get('${pid}') or {}).get('baseUrl',''))
+except Exception: print('')" 2>/dev/null)
+    if [[ -n "$_base" ]]; then
+      local _h; _h=$(printf '%s' "$_base" | sha1sum | cut -c1-12)
+      [[ -f /etc/appstack/model-catalogs/$_h.json ]] && { rm -f "/etc/appstack/model-catalogs/$_h.json"; _rm=$((_rm+1)); }
+    fi
+    (( _rm > 0 )) && echo "   удалён кэш каталога: $_rm файл(ов)"
+  fi
+
   echo "→ остатки:"
   provider_refs "$pid" | head -10
   local _left

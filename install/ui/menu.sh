@@ -603,8 +603,13 @@ prov_list() {
     [[ -n "$id" ]] || continue
     nmodels=0
     h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-    if [[ -r "/etc/appstack/model-catalogs/$h.json" ]]; then
-      nmodels=$(python3 -c "import json;print(len(json.load(open('/etc/appstack/model-catalogs/$h.json')).get('data',[])))" 2>/dev/null || echo 0)
+    local _cf="/etc/appstack/model-catalogs/$id.json"
+    [[ -r "$_cf" ]] || _cf="/etc/appstack/model-catalogs/$h.json"
+    if [[ -r "$_cf" ]]; then
+      nmodels=$(python3 -c "
+import json
+d=json.load(open('$_cf'))
+print(len(d.get('models', d.get('data',[]))))" 2>/dev/null || echo 0)
     fi
     has="○"
     [[ -n "$(keys_get "$key" 2>/dev/null)" ]] && has="✓"
@@ -638,7 +643,9 @@ PY
 prov_pick_models() {   # $1=id $2=endpoint -> файл со списком моделей
   local id="$1" ep="$2" h catalog a n sel=() rec=()
   h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-  catalog="/etc/appstack/model-catalogs/$h.json"
+  catalog="/etc/appstack/model-catalogs/$id.json"
+  # совместимость со старым именем по sha1
+  [[ -r "$catalog" ]] || catalog="/etc/appstack/model-catalogs/$h.json"
   if [[ ! -r "$catalog" ]]; then
     printf '%s' "[]" > "/tmp/models-$id.json"; return 0
   fi
@@ -646,7 +653,7 @@ prov_pick_models() {   # $1=id $2=endpoint -> файл со списком мо�
   mapfile -t rec < <(python3 - "$catalog" <<'PY'
 import json,sys,re
 d=json.load(open(sys.argv[1]))
-rows=d.get('data', d if isinstance(d,list) else [])
+rows=d.get('models') or d.get('data') or (d if isinstance(d,list) else [])
 ids=[m.get('id') for m in rows if m.get('id')]
 emb=re.compile(r'(embed|bge|e5|gte|nomic|mxbai)',re.I)
 vis=re.compile(r'(vl|vision|4o|gemini|claude|llava)',re.I)
@@ -827,8 +834,12 @@ menu_providers() {
            code=$(timeout 20 curl -s -o "/tmp/cat-$id.json" -w '%{http_code}' -H "Authorization: Bearer $k" "${ep%/}/models" 2>/dev/null)
            if [[ "$code" == "200" ]]; then
              mkdir -p /etc/appstack/model-catalogs
-             local hh; hh=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-             cp "/tmp/cat-$id.json" "/etc/appstack/model-catalogs/$hh.json"
+             # каталог храним как <provider>.json с обрезанными полями (TTL 24ч)
+             if type catalog_save >/dev/null 2>&1; then
+               catalog_save "$id" "/tmp/cat-$id.json"
+             else
+               cp "/tmp/cat-$id.json" "/etc/appstack/model-catalogs/$id.json"
+             fi
            fi
            if prov_pick_models "$id" "$ep"; then
              if materialize "$id" "$ep" "/tmp/models-$id.json"; then

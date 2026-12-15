@@ -443,7 +443,7 @@ except Exception: pass" 2>/dev/null)
     if command -v sqlite3 >/dev/null 2>&1 && [[ -f "$(oc_state)/state/openclaw.sqlite" ]]; then
       local _cronbad
       _cronbad=$(sqlite3 "$(oc_state)/state/openclaw.sqlite" \
-        "select count(*) from cron_jobs where job_json like '%agentTurn%' and job_json not like '%\\\"thinking\\\":\\\"off\\\"%';" 2>/dev/null || echo 0)
+        "select count(*) from cron_jobs where payload_kind='agentTurn' and json_extract(job_json,'\$.payload.thinking') is not 'off';" 2>/dev/null || echo 0)
       if [[ "${_cronbad:-0}" -gt 0 ]]; then
         rep warn CORE "cron: $_cronbad заданий без thinking=off — размышления могут утекать" \
           "openclaw cron edit <id> --thinking off"

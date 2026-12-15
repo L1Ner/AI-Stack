@@ -202,7 +202,7 @@ PY
   local miss=""
   local r
   for r in $refs; do
-    grep -qx "$r" <<< "$missing" || miss+="$r "
+    grep -qx "$r" <<< "$missing" 2>/dev/null || miss+="$r "
   done
 
   if [[ -n "$miss" ]]; then
@@ -267,11 +267,13 @@ except Exception: pass" 2>/dev/null); do
     if runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$u \
          PATH=/usr/local/bin:/usr/bin:/bin timeout 180 \
          openclaw memory index --agent "$a" >/tmp/_mi.log 2>&1; then
-      local _n; _n=$(grep -oE '[0-9]+ files indexed' /tmp/_mi.log | head -1)
-      echo "✓ ${_n:-готово}"
+      local _n _no; _n=$(grep -oE '[0-9]+ files indexed' /tmp/_mi.log 2>/dev/null | head -1 || true)
+      _no=$(grep -c "No memory files" /tmp/_mi.log 2>/dev/null || true)
+      if [[ "${_no:-0}" -gt 0 ]]; then echo "— нет файлов памяти"; else echo "✓ ${_n:-готово}"; fi
       done_n=$((done_n+1))
     else
-      echo "✗ $(grep -oE 'resolved command secrets|unresolved|ECONNREFUSED' /tmp/_mi.log | head -1)"
+      local _e; _e=$(grep -oE 'unresolved|ECONNREFUSED|No memory files' /tmp/_mi.log 2>/dev/null | head -1 || true)
+      echo "✗ ${_e:-ошибка}"
       fail_n=$((fail_n+1))
     fi
   done

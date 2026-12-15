@@ -435,27 +435,20 @@ except Exception: pass" 2>/dev/null)
     elif [[ "$_td" != "off" ]]; then
       rep warn CORE "thinkingDefault=${_td:-не задан} — модель генерирует размышления" "appstack reasoning quiet"
     else
-      # даже при off агрегаторы могут утекать — нужен chat_template_kwargs
-      local _agg_bad
-      _agg_bad=$(python3 -c "
-import json
-try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
-except Exception: raise SystemExit
-bad=[]
-for pid,p in (d.get('models',{}).get('providers') or {}).items():
-    base=(p or {}).get('baseUrl','') or ''
-    if not any(x in base for x in ('routerai','openrouter')): continue
-    for m in (p.get('models') or []):
-        if m.get('reasoning') and not (m.get('params') or {}).get('chat_template_kwargs',{}).get('enable_thinking') is False:
-            bad.append(m.get('id'))
-print(','.join(bad[:3]))
-" 2>/dev/null)
-      if [[ -n "$_agg_bad" ]]; then
-        rep warn CORE "агрегатор: reasoning-модели без chat_template_kwargs" \
-          "может утекать английский: $_agg_bad → appstack models provider ... (перезаписать)"
+      rep ok CORE "размышления выключены (reasoning+thinking = off)"
+    fi
+
+    # ── cron-задания: у каждого должен быть thinking=off ───────────
+    # глобальный thinkingDefault НЕ наследуется заданиями — проверено
+    if command -v sqlite3 >/dev/null 2>&1 && [[ -f "$(oc_state)/state/openclaw.sqlite" ]]; then
+      local _cronbad
+      _cronbad=$(sqlite3 "$(oc_state)/state/openclaw.sqlite" \
+        "select count(*) from cron_jobs where job_json like '%agentTurn%' and job_json not like '%\\\"thinking\\\":\\\"off\\\"%';" 2>/dev/null || echo 0)
+      if [[ "${_cronbad:-0}" -gt 0 ]]; then
+        rep warn CORE "cron: $_cronbad заданий без thinking=off — размышления могут утекать" \
+          "openclaw cron edit <id> --thinking off"
       else
-        rep ok CORE "размышления выключены (reasoning+thinking = off)"
+        rep ok CORE "cron: все задания с thinking=off"
       fi
     fi
 

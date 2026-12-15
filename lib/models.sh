@@ -41,22 +41,18 @@ yaml_val() {  # yaml_val <файл> <ключ>
   [[ -r "$f" ]] || return 1
   sed -n "s/^[[:space:]]*${k}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'
 }
-# Определяет, требует ли провайдер chat_template_kwargs для отключения thinking.
-# Сначала смотрит явный флаг в реестре providers.d/<id>.json, затем baseUrl.
-mp__needs_ctk() {  # $1 = id провайдера, $2 = baseUrl
-  local pid="${1:-}" base="${2:-}" f
+# Агрегатор ли провайдер (несколько вендоров за одним API).
+# Оставлено для группировки в меню; на отключение thinking НЕ влияет.
+mp__is_aggregator() {
+  local pid="${1:-}" f
   for f in "${APPSTACK_ROOT}/providers.d/${pid}.json" /etc/appstack/providers.d/"${pid}".json; do
     [[ -r "$f" ]] || continue
-    if python3 -c "
+    python3 -c "
 import json,sys
 d=json.load(open('$f'))
-sys.exit(0 if d.get('aggregator') is True else 1)" 2>/dev/null; then
-      return 0
-    fi
+sys.exit(0 if d.get('aggregator') is True else 1)" 2>/dev/null && return 0
     return 1
   done
-  # реестра нет — эвристика по URL
-  case "$base" in *routerai*|*openrouter*) return 0 ;; esac
   return 1
 }
 
@@ -72,24 +68,10 @@ models_add_provider() {
     i=$((i+1))
   done
 
-  # Агрегаторы (RouterAI, OpenRouter) — это OpenAI-совместимые шлюзы,
-  # а не нативные провайдеры. У них thinking отключается ТОЛЬКО через
-  # chat_template_kwargs.enable_thinking=false; верхнеуровневый
-  # enable_thinking они молча игнорируют → английские размышления в ответе.
-  if mp__needs_ctk "$id" "$base"; then
-      models_json=$(python3 - "$models_json" <<'PYAGG'
-import json,sys
-ms=json.loads(sys.argv[1])
-for m in ms:
-    # агрегатор игнорирует верхнеуровневый enable_thinking —
-    # params нужен всем моделям, не только reasoning
-    params=m.setdefault('params',{})
-    params.setdefault('chat_template_kwargs',{})['enable_thinking']=False
-print(json.dumps(ms,ensure_ascii=False))
-PYAGG
-)
-      echo "   агрегатор: reasoning-моделям добавлен chat_template_kwargs.enable_thinking=false"
-  fi
+  # ПРОВЕРЕНО НА ПРОДЕ: params на уровне модели и провайдера
+  # НЕ попадают в тело запроса к API. Единственное, что реально отключает
+  # размышления — thinkingLevel=off на сессии/задании (--thinking off).
+  # Поэтому params здесь не ставим: это создавало иллюзию защиты.
 
   # Автопроба: есть ли у моделей поле reasoning. Без флага reasoning:true
   # OpenClaw склеивает размышления с ответом → английский текст в чате.
@@ -152,31 +134,41 @@ models_set_policy() {
 # статус
 models_status() {
   # "missing env var" — предупреждение о незаполненном секрете, не ошибка.
-  # Отфильтровываем, чтобы не пугать и не ронять вывод.
-  local out
-  out=$(models__oc models status 2>&1)
-  # если остались только предупреждения и пустота — показываем провайдеров из конфига
+  local out rc
+  out=$(models__oc models status 2>&1); rc=$?
   if grep -q "The CLI command failed" <<<"$out"; then
-    echo "Модели (из конфига)"
-    python3 -c "
-import json
-try:
-    d=json.load(open('$(oc_state)/openclaw.json'))
-except Exception:
-    print('  конфиг не читается'); raise SystemExit
-a=d.get('agents',{}).get('defaults',{})
-print('  chat:', (a.get('model') or {}).get('primary'))
-for k in ('utilityModel','imageModel'):
-    v=(a.get(k) or {}).get('primary')
-    if v: print(f'  {k}:', v)
-print()
-for pid,pr in (d.get('models',{}).get('providers') or {}).items():
-    n=len((pr or {}).get('models') or [])
-    print(f'  {pid:14} {n} моделей')
-" 2>/dev/null
+    models_status_from_config
     return 0
   fi
   grep -vE "missing env var|feature using this value" <<<"$out" | tail -20
+}
+
+# Резервный вывод, когда CLI не может показать (незаполненные секреты).
+models_status_from_config() {
+  local state; state=$(oc_state)
+  echo "Модели (из конфига)"
+  STATE="$state" python3 - <<'PYCFG'
+import json, os
+state = os.environ.get('STATE', '/home/openclaw/.openclaw')
+try:
+    d = json.load(open(os.path.join(state, 'openclaw.json')))
+except Exception:
+    print('  конфиг не читается'); raise SystemExit
+a = d.get('agents', {}).get('defaults', {})
+chat = (a.get('model') or {}).get('primary')
+print('  chat:', chat or '—')
+for k, label in (('utilityModel', 'utility'), ('imageModel', 'image')):
+    v = (a.get(k) or {}).get('primary')
+    if v:
+        print(f'  {label}:', v)
+print()
+provs = d.get('models', {}).get('providers') or {}
+if not provs:
+    print('  провайдеров нет')
+for pid, pr in provs.items():
+    n = len((pr or {}).get('models') or [])
+    print(f'  {pid:14} {n} моделей')
+PYCFG
 }
 
 # модель конкретного агента (штатно: config set agents.entries.<id>.model)
@@ -330,9 +322,9 @@ PYPROBE
     fi
   fi
 
-  # агрегатор → chat_template_kwargs
+  # params НЕ ставим: проверено, что они не доходят до API.
+  # Размышления отключаются через --thinking off (cron/сессия).
   local agg=0
-  if type mp__needs_ctk >/dev/null 2>&1 && mp__needs_ctk "$pid" "$base"; then agg=1; fi
 
   # сборка записи и патч
   local patch
@@ -344,10 +336,6 @@ ms=d.get('models',{}).get('providers',{}).get(pid,{}).get('models',[])
 entry={'id':mid,'name':mid}
 if reasoning=='true':
     entry['reasoning']=True
-# агрегатору params нужен ВСЕГДА: даже если reasoning не подтверждён пробой
-# (или проба пропущена), верхнеуровневый enable_thinking он игнорирует
-if agg=='1':
-    entry['params']={'chat_template_kwargs':{'enable_thinking':False}}
 ms.append(entry)
 print(json.dumps({'models':{'providers':{pid:{'models':ms}}}},ensure_ascii=False))
 PYPATCH

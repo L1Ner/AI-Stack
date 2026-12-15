@@ -81,9 +81,10 @@ models_add_provider() {
 import json,sys
 ms=json.loads(sys.argv[1])
 for m in ms:
-    if m.get('reasoning') is True:
-        params=m.setdefault('params',{})
-        params.setdefault('chat_template_kwargs',{})['enable_thinking']=False
+    # агрегатор игнорирует верхнеуровневый enable_thinking —
+    # params нужен всем моделям, не только reasoning
+    params=m.setdefault('params',{})
+    params.setdefault('chat_template_kwargs',{})['enable_thinking']=False
 print(json.dumps(ms,ensure_ascii=False))
 PYAGG
 )
@@ -316,8 +317,10 @@ ms=d.get('models',{}).get('providers',{}).get(pid,{}).get('models',[])
 entry={'id':mid,'name':mid}
 if reasoning=='true':
     entry['reasoning']=True
-    if agg=='1':
-        entry['params']={'chat_template_kwargs':{'enable_thinking':False}}
+# агрегатору params нужен ВСЕГДА: даже если reasoning не подтверждён пробой
+# (или проба пропущена), верхнеуровневый enable_thinking он игнорирует
+if agg=='1':
+    entry['params']={'chat_template_kwargs':{'enable_thinking':False}}
 ms.append(entry)
 print(json.dumps({'models':{'providers':{pid:{'models':ms}}}},ensure_ascii=False))
 PYPATCH

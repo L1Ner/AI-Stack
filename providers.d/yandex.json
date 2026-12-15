@@ -1,0 +1,62 @@
+{
+  "id": "yandex",
+  "name": "Yandex AI Studio",
+  "baseUrl": "https://ai.api.cloud.yandex.net/v1",
+  "docs": "https://yandex.cloud/ru/docs/ai-studio",
+  "tags": ["ru"],
+  "aggregator": false,
+  "builtin": false,
+  "key": {
+    "secretName": "YANDEX_API_KEY",
+    "delivery": "store"
+  },
+  "catalog": {
+    "path": "/models",
+    "requiresKey": true
+  },
+  "api": "openai-completions",
+  "notes": "Yandex AI Studio (бывш. YandexGPT). Модели адресуются как gpt://<folder-id>/<model> — folder-id уникален для аккаунта и влияет на биллинг. Принимает и Api-Key, и Bearer.",
+
+  "requiresFolderId": {
+    "key": "yandex_folder_id",
+    "prompt": "Folder ID (каталог Yandex Cloud)",
+    "why": "Уникален для вашего аккаунта и влияет на биллинг. Найти: console.yandex.cloud → каталог → ID",
+    "modelPrefix": {
+      "chat": "gpt://{folder}/",
+      "embedding": "emb://{folder}/"
+    }
+  },
+
+  "roles": {
+    "chat": { "model": "" },
+    "utility": { "model": "" },
+    "vision": { "model": "" },
+    "embedding": { "model": "" }
+  },
+
+  "recommended": [
+    "yandexgpt-5.1",
+    "yandexgpt-5-pro",
+    "yandexgpt",
+    "aliceai-llm",
+    "aliceai-llm-flash",
+    "deepseek-v4.1-flash",
+    "glm-5.4",
+    "qwen3.6-35b-a3b",
+    "qwen4-35b-a3b"
+  ],
+
+  "embeddingModels": [
+    "text-embeddings-v2-doc",
+    "text-embeddings-v2-query"
+  ],
+
+  "embeddingDims": 256,
+
+  "notesEmbedding": "Yandex embeddings = 256 dims. Несовместимо с bge-m3 (1024): при переключении обязателен переиндекс (appstack memory reindex).",
+
+  "limits": {
+    "batchEmbeddings": false,
+    "note": "Array input must contain exactly one string — только по одному тексту за запрос"
+  }
+}

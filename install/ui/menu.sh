@@ -773,22 +773,33 @@ materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2
     # reasoning:true обязателен (иначе размышления склеиваются с ответом),
     # а агрегаторам (RouterAI/OpenRouter) нужен ещё chat_template_kwargs —
     # верхнеуровневый enable_thinking они игнорируют.
-    models=$(python3 - "$mfile" "$ep" <<'PYMOD'
+    # Yandex AI Studio: id модели = gpt://<folder>/<model>
+    local _fld=""
+    if [[ -r "$ROOT/providers.d/$id.json" ]] && grep -q '"requiresFolderId"' "$ROOT/providers.d/$id.json" 2>/dev/null; then
+      _fld=$(yaml_val /etc/appstack/profile.yaml yandex_folder_id 2>/dev/null || true)
+    fi
+    models=$(python3 - "$mfile" "$ep" "$_fld" <<'PYMOD'
 import json,sys
 try:
     ids=json.load(open(sys.argv[1]))
 except Exception:
     ids=[]
+folder = sys.argv[3] if len(sys.argv) > 3 else ""
+def full(i):
+    if not folder: return i
+    if i.startswith(('gpt://','emb://')): return i
+    emb = any(x in i.lower() for x in ('embed','bge','rerank'))
+    return ('emb://' if emb else 'gpt://') + folder + '/' + i
 base=sys.argv[2]
-agg=any(x in base for x in ('routerai','openrouter'))  # реестр проверяется ниже
 out=[]
 for i in ids:
-    m={'id':i,'name':i}
-    # эмбеддинги/реранк не reasoning-модели
+    mid=full(i)
+    m={'id':mid,'name':mid}
+    # reasoning:true нужен, иначе размышления склеиваются с ответом.
+    # params НЕ ставим: проверено, что они не доходят до API.
+    # Размышления отключаются через --thinking off (cron) / /think off.
     if not any(x in i.lower() for x in ('embed','bge','rerank')):
         m['reasoning']=True
-        if agg:
-            m['params']={'chat_template_kwargs':{'enable_thinking':False}}
     out.append(m)
 print(json.dumps(out,ensure_ascii=False))
 PYMOD
@@ -826,6 +837,34 @@ menu_providers() {
       a|A) printf '\n   id провайдера (латиницей, напр. tw): '; IFS= read -r id
            [[ -z "$id" ]] && continue
            printf '   endpoint (https://…/v1): '; IFS= read -r ep
+           # провайдеры, которым нужен folder id (Yandex AI Studio):
+           # модели адресуются gpt://<folder>/<model>, folder влияет на биллинг
+           local _pf="$ROOT/providers.d/$id.json" _folder=""
+           if [[ -r "$_pf" ]] && grep -q '"requiresFolderId"' "$_pf" 2>/dev/null; then
+             local _pk _pp _pw
+             _pk=$(python3 -c "import json;print(json.load(open('$_pf'))['requiresFolderId']['key'])" 2>/dev/null)
+             _pp=$(python3 -c "import json;print(json.load(open('$_pf'))['requiresFolderId']['prompt'])" 2>/dev/null)
+             _pw=$(python3 -c "import json;print(json.load(open('$_pf'))['requiresFolderId'].get('why',''))" 2>/dev/null)
+             _clr; box "Folder ID" "  ${_pw}" ""
+             printf '   %s: ' "${_pp:-Folder ID}"
+             IFS= read -r _folder
+             if [[ -z "$_folder" ]]; then
+               echo "   ${WARN}без folder id провайдер работать не будет${R}"; continue
+             fi
+             # сохраняем в профиль
+             if [[ -f /etc/appstack/profile.yaml ]]; then
+               if grep -q "^  ${_pk}:" /etc/appstack/profile.yaml 2>/dev/null; then
+                 sed -i.bak "s|^  ${_pk}:.*|  ${_pk}: ${_folder}|" /etc/appstack/profile.yaml
+                 rm -f /etc/appstack/profile.yaml.bak
+               else
+                 printf '  %s: %s\n' "$_pk" "$_folder" >> /etc/appstack/profile.yaml
+               fi
+             else
+               mkdir -p /etc/appstack
+               printf 'server:\n  user_tz: Europe/Moscow\n  %s: %s\n' "$_pk" "$_folder" > /etc/appstack/profile.yaml
+             fi
+             echo "   ${OK}✓ folder id сохранён${R}"
+           fi
            printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
            if [[ -z "$k" ]]; then echo "   ${WARN}без ключа провайдер останется черновиком${R}"; continue; fi
            keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1

@@ -674,6 +674,26 @@ doctor_openclaw_memory() {
     rep skip MEMORY "dims не заданы (провайдер определяет сам)"
   fi
 
+  # модель индекса vs конфиг: при смене эмбеддингов нужен переиндекс,
+  # иначе поиск молча не работает (индекс построен другой моделью/размерностью)
+  local _memmodel _idxmodel
+  _memmodel=$(jq -r '.memory.search.model // empty' "$cfg" 2>/dev/null || true)
+  if [[ -n "$_memmodel" ]] && have sqlite3; then
+    local _adb
+    for _adb in "$(oc_state)"/agents/*/agent/openclaw-agent.sqlite; do
+      [[ -r "$_adb" ]] || continue
+      _idxmodel=$(sqlite3 "file:${_adb}?mode=ro" \
+        "select distinct model from memory_index_chunks where model is not null limit 1;" 2>/dev/null || true)
+      [[ -n "$_idxmodel" ]] && break
+    done
+    if [[ -n "$_idxmodel" && "$_idxmodel" != "$_memmodel" ]]; then
+      rep warn MEMORY "индекс построен '$_idxmodel', а конфиг требует '$_memmodel'" \
+        "appstack memory reindex — иначе поиск не работает"
+    elif [[ -n "$_idxmodel" ]]; then
+      rep ok MEMORY "индекс и конфиг совпадают: $_memmodel"
+    fi
+  fi
+
   # индекс
   local db="$(oc_state)/state/openclaw.sqlite"
   if [[ -f "$db" ]]; then

@@ -112,6 +112,7 @@ appstack — обслуживание личного application-сервера
   services start <id>               запустить
   services autostart <id> on|off    автозапуск при загрузке
   memory                            память сервера и по сервисам
+  memory reindex                    пересобрать индексы памяти всех агентов
   search                            провайдер веб-поиска: состояние
   search tavily|searxng             переключить провайдер поиска
   stt                               распознавание речи: состояние
@@ -210,7 +211,13 @@ case "$cmd" in
     ;;
   stop)   require_root; svc_stop   "$@"; exit $? ;;
   start)  require_root; svc_start  "$@" ; exit $? ;;
-  memory) require_root; svc_memory_report; exit $? ;;
+  memory)
+    require_root
+    case "${1:-}" in
+      reindex) svc_memory_reindex ;;
+      *)       svc_memory_report ;;
+    esac
+    exit $? ;;
   stt)
     require_root
     sub="${1:-status}"; shift || true

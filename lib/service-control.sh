@@ -163,3 +163,40 @@ svc_memory_report() {
     printf '  %-12s %s\n' "$id" "$(_svc_mem "$id")"
   done
 }
+
+# Пересобрать индексы памяти у всех агентов (после смены модели эмбеддингов).
+svc_memory_reindex() {
+  local state; state=$(oc_state 2>/dev/null || echo /home/openclaw/.openclaw)
+  local memmodel
+  memmodel=$(python3 -c "
+import json
+try: print(json.load(open('$state/openclaw.json')).get('memory',{}).get('search',{}).get('model','') or '')
+except Exception: print('')" 2>/dev/null)
+  echo "Переиндексация памяти"
+  echo "────────────────────────────────────────────"
+  echo "  модель в конфиге: ${memmodel:-не задана}"
+  echo
+  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
+  local a done_n=0 fail_n=0
+  for a in $(python3 -c "
+import json
+try:
+    d=json.load(open('$state/openclaw.json'))
+    print(' '.join((d.get('agents',{}).get('entries') or {}).keys()))
+except Exception: pass" 2>/dev/null); do
+    printf '  %-12s ' "$a"
+    if runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$u \
+         PATH=/usr/local/bin:/usr/bin:/bin openclaw memory index --agent "$a" >/tmp/_mi.log 2>&1; then
+      echo "✓ $(grep -oE '[0-9]+ files indexed' /tmp/_mi.log | head -1)"
+      done_n=$((done_n+1))
+    else
+      echo "✗ (gateway должен быть остановлен)"
+      fail_n=$((fail_n+1))
+    fi
+  done
+  rm -f /tmp/_mi.log
+  echo
+  echo "  переиндексировано: $done_n, ошибок: $fail_n"
+  (( fail_n > 0 )) && echo "  ⓘ memory index — offline-операция: appstack services stop openclaw → переиндекс → start"
+  return 0
+}

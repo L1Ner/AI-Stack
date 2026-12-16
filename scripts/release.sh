@@ -51,6 +51,7 @@ mkdir -p "$STAGE"
     --exclude='.DS_Store' \
     --exclude='./dist' \
     --exclude='./releases' \
+    --exclude='./docs' \
     --exclude='./MANIFEST.sha256' \
     --exclude='*.minisig' \
     . 2>/dev/null ) | ( cd "$STAGE" && tar -xf - 2>/dev/null )

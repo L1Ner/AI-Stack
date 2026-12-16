@@ -180,21 +180,6 @@ Debian 13, 4 vCPU, 8 ГБ RAM, 60 ГБ SSD:
 
 ---
 
-## Документация
-
-| Документ | О чём |
-|---|---|
-| [docs/spec/README.md](docs/spec/README.md) | **свод: решения и открытые вопросы** |
-| [docs/menu-tree.md](docs/menu-tree.md) | дерево меню и все экраны |
-| [docs/concept.md](docs/concept.md) | концепция продукта |
-| [docs/architecture.md](docs/architecture.md) | архитектура и реестр сервисов |
-| [docs/services-registry.md](docs/services-registry.md) | формат `services.d/*.yaml` |
-| [docs/models-slots.md](docs/models-slots.md) | слоты моделей, сверено с OpenClaw |
-| [docs/providers-auth.md](docs/providers-auth.md) | провайдеры: ключи, OAuth, кастомные |
-| [docs/web-routing.md](docs/web-routing.md) | домены: любой FQDN на сервис |
-| [docs/roadmap.md](docs/roadmap.md) | план работ |
-
----
 
 ## Что не входит в первую версию
 

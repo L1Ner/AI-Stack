@@ -100,12 +100,14 @@ if bash tools/check-tasks.sh >/dev/null 2>&1; then ok "реестр ↔ TASKS с
 else no "реестр и TASKS расходятся"; fi
 
 # ── X. Документация рядом с решением ──────────────────────────────
+# В публичном репозитории docs/ нет (личные заметки). Проверяем README:
+# он должен описывать установку и что делает проект.
 echo
 echo "X. Документация рядом с решением"
-if [[ -d docs/spec ]] && [[ -n "$(ls -A docs/spec 2>/dev/null)" ]]; then
-  ok "docs/spec: $(ls docs/spec/*.md 2>/dev/null | wc -l | tr -d ' ') документов"
+if [[ -s README.md ]] && grep -q "## Установка" README.md 2>/dev/null; then
+  ok "README.md: $(wc -l < README.md | tr -d ' ') строк, есть раздел «Установка»"
 else
-  no "docs/spec пуст или отсутствует"
+  no "README.md отсутствует или без раздела «Установка»"
 fi
 
 echo

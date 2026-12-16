@@ -1617,7 +1617,11 @@ menu_open() {
   else
     lines+=("  web.yaml не найден — домены не настроены")
   fi
-  lines+=("" "  GhostDesk MCP   http://127.0.0.1:3000/mcp" "  Ollama          http://127.0.0.1:11434")
+  lines+=("" "  Служебные (только с сервера):")
+  docker ps --format '{{.Names}}' 2>/dev/null | grep -qx ghostdesk && lines+=("  GhostDesk MCP   http://127.0.0.1:3000/mcp")
+  docker ps --format '{{.Names}}' 2>/dev/null | grep -qx n8n && lines+=("  N8N             http://127.0.0.1:5678")
+  systemctl is-active --quiet ollama 2>/dev/null && lines+=("  Ollama          http://127.0.0.1:11434")
+  docker ps --format '{{.Names}}' 2>/dev/null | grep -qx searxng && lines+=("  SearXNG         http://127.0.0.1:8888")
   _clr
   box "Ссылки" "${lines[@]}"
   pause

@@ -107,7 +107,46 @@ sys.exit(1 if bad else 0)
 PYAUDIT
 (( $? != 0 )) && bad=$((bad+1))
 
-echo "=== 7. Файлы данных ==="
+echo "=== 7. Дубликаты веток case ==="
+# в одном case не должно быть двух одинаковых веток: bash берёт первую
+python3 - <<'PYDUP'
+import re, sys, glob
+
+bad = 0
+for f in sorted(glob.glob('install/ui/*.sh') + glob.glob('lib/*.sh')):
+    lines = open(f).read().splitlines()
+    i = 0
+    while i < len(lines):
+        # однострочный case ... esac пропускаем — в нём не бывает дублей веток
+        if re.match(r'^\s*case ', lines[i]) and 'esac' not in lines[i]:
+            depth = 1
+            seen = {}
+            j = i + 1
+            while j < len(lines) and depth > 0:
+                l = lines[j]
+                if re.match(r'^\s*case ', l): depth += 1
+                if re.match(r'^\s*esac', l):
+                    depth -= 1
+                    if depth == 0: break
+                if depth == 1:
+                    mm = re.match(r'^\s+([0-9]+)\s*\)', l)
+                    if mm:
+                        k = mm.group(1)
+                        if k in seen:
+                            print(f'  ✗ {f}: ветка {k}) повторяется (строки {seen[k]+1} и {j+1})')
+                            bad += 1
+                        else:
+                            seen[k] = j
+                j += 1
+            i = j
+        i += 1
+if bad == 0:
+    print('  ✓ дубликатов веток нет')
+sys.exit(1 if bad else 0)
+PYDUP
+(( $? != 0 )) && bad=$((bad+1))
+
+echo "=== 8. Файлы данных ==="
 for f in /etc/appstack/profile.yaml /etc/appstack/providers.yaml /etc/appstack/web.yaml; do
   [[ -f "$f" ]] && ok "$(basename "$f")" || printf '  ○ %s (нет)\n' "$(basename "$f")"
 done

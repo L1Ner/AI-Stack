@@ -1847,8 +1847,13 @@ menu_card() {
     local lines=()
     [[ -n "$vn" ]] && lines+=("  реализация: $vn")
     if _miss=$(req_missing "$id"); then lines+=("  ⓘ чтобы заработал, заполните: $_miss"); fi
+    # нумерация без дыр: 7-й пункт виден всегда, но недоступен без variant_of
     lines+=("" "  1) Настройки            ($qs вопросов)" "  2) Установить / Обновить" "  3) Статус и логи" "  4) Бэкап и восстановление" "  5) Связанные сервисы" "  6) Домен")
-    [[ -n "$vo" ]] && lines+=("  7) Сменить реализацию")
+    if [[ -n "$vo" ]]; then
+      lines+=("  7) Сменить реализацию")
+    else
+      lines+=("  7) Сменить реализацию    ${DIM}(нет альтернатив)${R}")
+    fi
     lines+=("  8) Удалить сервис" "" "  0) Назад")
     _clr
     box "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "${lines[@]}"
@@ -1906,6 +1911,13 @@ PY
            _vn2=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/${REG_IDS[$_i2]}.yaml" 2>/dev/null | head -1 | tr -d '"')
            [[ "$_vn2" == "$vo" ]] && alts+=("${REG_IDS[$_i2]}")
          done
+         if (( ${#alts[@]} == 0 )); then
+           _clr; box "Сменить реализацию" \
+             "  У этого сервиса нет альтернативных реализаций." \
+             "" "  Альтернативы появляются, когда в реестре есть сервис" \
+             "  с полем variant_of, указывающим на этот." "" "  0) Назад"
+           pause; continue
+         fi
          local vl=() _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); vl+=("  $_k) ${NAME_OF[$_i2]:-$_i2}"); done
          _clr; box "Реализация" "${vl[@]}"; ask_num "Выбор: " || continue
          (( REPLY>=1 && REPLY<=${#alts[@]} )) && id="${alts[$((REPLY-1))]}" ;;
@@ -2068,21 +2080,6 @@ while :; do
          tail -n 14 "$ST/engine.log" 2>/dev/null | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      4|e|E) : ;;
-      4) clear; printf '%sПроверка и диагностика%s\n\n' "$B" "$R"
-         printf "verify\n" > "$ST/selected"
-         bash "$HERE/engine.sh" >/dev/null 2>&1
-         _clr; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         row "Проверка и диагностика" "$B"; hr
-         grep -aE "✓|⚠|✗" "$ST/engine.log" 2>/dev/null | tail -14 | colored_log
-         hr; row "порты: $(ss -ltn 2>/dev/null | grep -c LISTEN) слушают" "$DIM"
-         row "диск: $(df -h / | awk "NR==2{print \$5}") · RAM: $(free -m | awk "/Mem:/{print \$3"/"\$2" MB"}")" "$DIM"
-         printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-         read -r _ ;;
-      4) clear; printf '%sПроверка…%s\n' "$DIM" "$R"
-         printf "verify\n" > "$ST/selected"
-         bash "$HERE/engine.sh" >/dev/null 2>&1
-         menu_service ;;
       4) menu_open ;;
       6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
@@ -2091,13 +2088,6 @@ while :; do
          grep -a '✗\|⚠\|rror' "$ST/engine.log" 2>/dev/null | tail -10 | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      4) clear; printf '%sПроверка…%s\n' "$DIM" "$R"
-         printf "verify\n" > "$ST/selected"
-         bash "$HERE/engine.sh" >/dev/null 2>&1
-         menu_service ;;
-      4) menu_open ;;
-      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
-         tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       0|q|Q) clear; exit 0 ;;
       l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
            echo "   язык: $APPSTACK_LANG"; sleep 1 ;;

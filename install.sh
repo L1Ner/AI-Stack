@@ -11,7 +11,8 @@ set -Eeuo pipefail
 
 AISTACK_PREFIX="${AISTACK_PREFIX:-/opt/aistack}"
 AISTACK_TRUST_DIR="${AISTACK_TRUST_DIR:-/etc/aistack/trust}"
-AISTACK_UPDATE_URL="${AISTACK_UPDATE_URL:-}"
+# по умолчанию — последний релиз на GitHub
+AISTACK_UPDATE_URL="${AISTACK_UPDATE_URL:-https://github.com/L1Ner/AI-Stack/releases/latest/download}"
 ALLOW_UNSIGNED="${AISTACK_ALLOW_UNSIGNED:-0}"
 ASSUME_YES=0
 
@@ -41,7 +42,7 @@ command -v tar  >/dev/null 2>&1 || { echo "нужен tar" >&2; exit 1; }
 
 if [[ -z "$AISTACK_UPDATE_URL" ]]; then
   echo "не задан адрес релиза." >&2
-  echo "  bash install.sh --url https://github.com/OWNER/aistack/releases/latest/download" >&2
+  echo "  bash install.sh --url https://github.com/L1Ner/AI-Stack/releases/latest/download" >&2
   exit 1
 fi
 

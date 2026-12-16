@@ -18,7 +18,7 @@ ASSUME_YES=0
 # Публичный ключ minisign. Заполняется при релизе:
 #   minisign -G -p aistack.pub -s aistack.key
 #   затем вставь содержимое aistack.pub сюда.
-MINISIGN_PUBKEY=''
+MINISIGN_PUBKEY='RWTpzYGO9Ixh2CY2/DP6iF5HP5ksPjbOsbi2uxq+R7Cftft2mqONWIAV'
 
 usage() {
   sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
@@ -77,7 +77,14 @@ echo "== проверка подписи =="
 SIGNED=0
 if [[ -n "$MINISIGN_PUBKEY" ]]; then
   mkdir -p "$AISTACK_TRUST_DIR"
-  printf '%s\n' "$MINISIGN_PUBKEY" > "${AISTACK_TRUST_DIR}/minisign.pub"
+  # minisign требует файл ключа с untrusted comment в первой строке,
+  # одной base64-строки недостаточно
+  if [[ "$MINISIGN_PUBKEY" == untrusted\ comment:* ]]; then
+    printf '%s\n' "$MINISIGN_PUBKEY" > "${AISTACK_TRUST_DIR}/minisign.pub"
+  else
+    printf 'untrusted comment: AI-Stack release key\n%s\n' "$MINISIGN_PUBKEY" \
+      > "${AISTACK_TRUST_DIR}/minisign.pub"
+  fi
   chmod 0644 "${AISTACK_TRUST_DIR}/minisign.pub"
 fi
 

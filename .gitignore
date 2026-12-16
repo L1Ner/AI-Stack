@@ -5,3 +5,8 @@
 /run/
 node_modules/
 dist/
+
+# ключи подписи — НИКОГДА в git
+.minisign/
+*.key
+*.minisig

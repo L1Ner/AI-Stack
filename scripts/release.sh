@@ -103,7 +103,8 @@ echo "сумма:   $(cut -d' ' -f1 "${DIST}/SHA256SUMS")"
 if [[ -n "$KEY" ]]; then
   command -v minisign >/dev/null 2>&1 || { echo "minisign не установлен" >&2; exit 1; }
   [[ -f "$KEY" ]] || { echo "ключ не найден: $KEY" >&2; exit 1; }
-  minisign -Sm "${DIST}/SHA256SUMS" -s "$KEY"
+  # -l: legacy-формат Ed25519 — его понимает minisign 0.12 (Debian/Ubuntu)
+  minisign -S -l -m "${DIST}/SHA256SUMS" -s "$KEY"
   echo "подписано: ${DIST}/SHA256SUMS.minisig"
 else
   echo "подпись не создана (--key не указан)"

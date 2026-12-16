@@ -1227,7 +1227,9 @@ menu_setup() {
       line="${qs[$((a-1))]}"
       id="${line%%|*}"; rest="${line#*|}"
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
-      if [[ "$key" == "search_provider" ]]; then
+      if [[ "$key" == "browser_mode" ]]; then
+        browser_setup; continue
+      elif [[ "$key" == "search_provider" ]]; then
         search_setup; continue
       elif [[ "$key" == "tts_setup" ]]; then
         tts_setup; continue
@@ -2206,6 +2208,51 @@ except Exception: sys.exit(1)" 2>/dev/null; then
     printf '   %sномер + Enter · пустой Enter — обновить%s\n' "$DIM" "$R"
   fi
   printf '   %s> %s' "$C2" "$R"
+}
+
+# Выбор рабочего окружения агента (взаимоисключающий).
+browser_setup() {
+  local a
+  while :; do
+    _clr
+    local allow ghost obscura steel
+    allow=$(python3 -c "
+import json
+try:
+    d=json.load(open('$(oc_state)/openclaw.json'))
+    a=(d.get('plugins',{}) or {}).get('allow') or []
+    print('включён' if 'browser' in a else 'выключен')
+except Exception: print('?')" 2>/dev/null)
+    ghost=$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null || echo 'нет')
+    obscura=$(pgrep -f 'obscura mcp' >/dev/null 2>&1 && echo 'работает' || echo 'нет')
+    steel=$(docker inspect steel --format '{{.State.Status}}' 2>/dev/null || echo 'нет')
+    box "Браузер агента" \
+      "  Где агент работает с вебом и программами" \
+      "" \
+      "  1) Встроенный браузер    $allow" \
+      "     Chromium внутри OpenClaw. Ничего не ставить." \
+      "" \
+      "  2) GhostDesk             $ghost" \
+      "     Полный рабочий стол: клик, окна, приложения, буфер." \
+      "" \
+      "  3) Obscura               $obscura" \
+      "     Лёгкий браузер на Rust, MCP. 32 МБ, без Chromium." \
+      "" \
+      "  4) Steel Browser         $steel" \
+      "     Браузер через REST. 722 МБ." \
+      "" \
+      "  ⓘ встроенный и GhostDesk взаимоисключающие" \
+      "" "  0) Назад"
+    ask_num "Выбор [0-4]: " || continue
+    a="$REPLY"
+    case "$a" in
+      0) return 0 ;;
+      1) bm_set builtin; sleep 2 ;;
+      2) bm_set ghostdesk; sleep 2 ;;
+      3) bm_set obscura; sleep 2 ;;
+      4) bm_set steel; sleep 2 ;;
+    esac
+  done
 }
 
 # ── Первый запуск: выбор сервисов прямо на главном экране ────────────────

@@ -52,6 +52,8 @@ source "${APPSTACK_ROOT}/lib/models.sh"
 source "${APPSTACK_ROOT}/lib/catalog.sh"
 # shellcheck source=lib/stt.sh
 source "${APPSTACK_ROOT}/lib/stt.sh"
+# shellcheck source=lib/browser-mode.sh
+source "${APPSTACK_ROOT}/lib/browser-mode.sh"
 # shellcheck source=lib/reasoning.sh
 source "${APPSTACK_ROOT}/lib/reasoning.sh"
 # shellcheck source=lib/provider-remove.sh
@@ -117,6 +119,8 @@ appstack — обслуживание личного application-сервера
   search tavily|searxng             переключить провайдер поиска
   stt                               распознавание речи: состояние
   stt groq|routerai [резерв]        сменить провайдера распознавания
+  browser                           рабочее окружение агента: состояние
+  browser builtin|ghostdesk|obscura|steel   выбрать браузер агента
   models list                       что настроено + каталоги
   models add <prov>/<model>         добавить модель в конфиг (автопроба)
   models catalogs                   состояние кэшей каталогов
@@ -218,6 +222,16 @@ case "$cmd" in
       *)       svc_memory_report ;;
     esac
     exit $? ;;
+  browser)
+    require_root
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      status|"") bm_state ;;
+      builtin|browser|ghostdesk|obscura|steel) bm_set "$sub" ;;
+      *) bm_state ;;
+    esac
+    exit $?
+    ;;
   stt)
     require_root
     sub="${1:-status}"; shift || true

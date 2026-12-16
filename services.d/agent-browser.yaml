@@ -1,0 +1,18 @@
+id: agent-browser
+kind: config
+parent: openclaw
+name: Браузер агента
+group: ai
+critical: false
+deps: [openclaw]
+order: 88
+minutes: 3
+check: "oc config get plugins >/dev/null 2>&1"
+install: "выбор рабочего окружения агента: встроенный браузер / GhostDesk / Obscura"
+why: "Агент должен где-то работать: видеть страницы, кликать, запускать программы"
+questions:
+  - key: browser_mode
+    prompt: "Браузер агента"
+    why: "Встроенный — DOM без установки. GhostDesk — полный рабочий стол. Obscura — лёгкий браузер через MCP"
+    type: action
+    store: none

@@ -506,6 +506,17 @@ except Exception: print('0')" 2>/dev/null)
           docker exec hermes hermes config set model.provider openrouter >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set model.base_url https://routerai.ru/api/v1 >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set model.default qwen/qwen3.8-flash >>"$LOG" 2>&1 || true
+          docker exec hermes hermes config set dashboard.public_url "${HERMES_PUBLIC_URL:-https://hermes.example.com}" >>"$LOG" 2>&1 || true
+          # пароль веб-интерфейса (для публичного домена обязателен)
+          local _hpw
+          _hpw=$(yaml_val /etc/appstack/secrets.yaml HERMES_WEB_PASSWORD 2>/dev/null)
+          if [[ -z "$_hpw" ]]; then
+            _hpw=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)
+            printf 'HERMES_WEB_PASSWORD: %s\n' "$_hpw" >> /etc/appstack/secrets.yaml
+            chmod 600 /etc/appstack/secrets.yaml
+            log "сгенерирован пароль Hermes dashboard"
+          fi
+          printf '%s\n' "$_hpw" | docker exec -i hermes hermes webapp password --username admin --password-stdin >>"$LOG" 2>&1 || true
           log "✓ Hermes Agent запущен (образ $_hed, данные: $_hdata)"
           # desktop: поднять Xvnc для computer-use
           if [[ "$_hed" == "stable-desktop" ]]; then
@@ -513,6 +524,15 @@ except Exception: print('0')" 2>/dev/null)
             sleep 3
             docker exec -e DISPLAY=:1 hermes hermes computer-use install >>"$LOG" 2>&1 || true
             log "✓ Hermes desktop: Xvnc :1 + cua-driver"
+          fi
+          # веб-интерфейс: только hermes dashboard, не serve (serve = headless)
+          docker exec hermes pkill -9 -f "hermes serve" >>"$LOG" 2>&1 || true
+          docker exec -d hermes sh -c 'hermes dashboard --host 127.0.0.1 --port 9119 --no-open > /tmp/dash.log 2>&1' >>"$LOG" 2>&1 || true
+          sleep 8
+          if curl -s -o /dev/null --max-time 5 http://127.0.0.1:9119/api/health 2>/dev/null; then
+            log "✓ Hermes dashboard на 127.0.0.1:9119"
+          else
+            log "⚠ dashboard не ответил — проверьте docker exec hermes tail /tmp/dash.log"
           fi
         else
           log "⚠ Hermes не запустился — docker logs hermes"

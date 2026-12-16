@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Мастер на whiptail: весь интерфейс AppStack в виде диалогов.
+# Мастер на whiptail: весь интерфейс AI-Stack в виде диалогов.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-LANG_CODE="${APPSTACK_LANG:-ru}"
+LANG_CODE="${AISTACK_LANG:-ru}"
 I18N="$ROOT/i18n/$LANG_CODE.yaml"
 
 for lib in registry.sh providers.sh profile_save.sh keys.sh; do
@@ -55,16 +55,16 @@ choose_provider() {
 
 run_install() {
   local sel="$1" minutes="$2"
-  mkdir -p /tmp/appstack-engine
-  printf '%s\n' $sel > /tmp/appstack-engine/selected
-  rm -f /tmp/appstack-engine/status /tmp/appstack-engine/progress
+  mkdir -p /tmp/aistack-engine
+  printf '%s\n' $sel > /tmp/aistack-engine/selected
+  rm -f /tmp/aistack-engine/status /tmp/aistack-engine/progress
   SELECTED="$sel" PROVIDER_NAME="${PROVIDER_NAME:-}" profile_save >/dev/null 2>&1 || true
-  setsid bash "$HERE/engine.sh" >/tmp/appstack-engine/engine.log 2>&1 </dev/null &
+  setsid bash "$HERE/engine.sh" >/tmp/aistack-engine/engine.log 2>&1 </dev/null &
   local pid=$!
   ( while kill -0 "$pid" 2>/dev/null; do
       local p st pct
-      p=$(cat /tmp/appstack-engine/progress 2>/dev/null || echo "0/1")
-      st=$(tail -n1 /tmp/appstack-engine/status 2>/dev/null || true)
+      p=$(cat /tmp/aistack-engine/progress 2>/dev/null || echo "0/1")
+      st=$(tail -n1 /tmp/aistack-engine/status 2>/dev/null || true)
       pct=$(( ${p%%/*} * 100 / ${p##*/} ))
       (( pct > 100 )) && pct=100
       echo "XXX"; echo "$pct"; echo "${st:-$(t started)}"
@@ -72,7 +72,7 @@ run_install() {
     done; echo "XXX"; echo 100; echo "$(t done)" ) \
     | "${WT[@]}" --gauge "$(t started)" 10 78 0
   wait "$pid" 2>/dev/null
-  local final; final=$(tail -n1 /tmp/appstack-engine/status 2>/dev/null)
+  local final; final=$(tail -n1 /tmp/aistack-engine/status 2>/dev/null)
   msg "${final:-$(t done)}" 12 78
 }
 
@@ -115,11 +115,11 @@ main() {
         run_install "$sel" "$mins" ;;
       settings) settings_menu ;;
       verify)
-        mkdir -p /tmp/appstack-engine
-        printf 'verify\n' > /tmp/appstack-engine/selected
+        mkdir -p /tmp/aistack-engine
+        printf 'verify\n' > /tmp/aistack-engine/selected
         bash "$HERE/engine.sh" >/dev/null 2>&1
-        "${WT[@]}" --textbox /tmp/appstack-engine/engine.log 22 78 ;;
-      log) "${WT[@]}" --textbox /tmp/appstack-engine/engine.log 22 78 2>/dev/null || msg "лога нет" ;;
+        "${WT[@]}" --textbox /tmp/aistack-engine/engine.log 22 78 ;;
+      log) "${WT[@]}" --textbox /tmp/aistack-engine/engine.log 22 78 2>/dev/null || msg "лога нет" ;;
       exit) exit 0 ;;
     esac
   done

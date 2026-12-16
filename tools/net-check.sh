@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Проверка сетевой доступности того, что нужно appstack.
+# Проверка сетевой доступности того, что нужно aistack.
 set -uo pipefail
 check() {
   local name="$1" url="$2" code

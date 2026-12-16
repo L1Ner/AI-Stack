@@ -34,8 +34,8 @@ except Exception: sys.exit(1)" 2>/dev/null && tav=1
   if (( sea )); then echo "  ✓ searxng — контейнер работает (локальный резерв)"; else echo "  ○ searxng — контейнер не запущен"; fi
   echo
   echo "  ⓘ OpenClaw использует один провайдер за раз — переключение вручную:"
-  echo "    appstack search tavily    (основной)"
-  echo "    appstack search searxng   (если Tavily недоступен)"
+  echo "    aistack search tavily    (основной)"
+  echo "    aistack search searxng   (если Tavily недоступен)"
 }
 
 search_switch() {
@@ -65,7 +65,7 @@ except Exception: sys.exit(1)" 2>/dev/null && ok=1
     (( ok )) || { echo "✗ Tavily: ключ не настроен (OpenClaw → Настройки → Веб-поиск)" >&2; return 1; }
   else
     [[ "$(docker inspect searxng --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] \
-      || { echo "✗ SearXNG не запущен: appstack services start searxng" >&2; return 1; }
+      || { echo "✗ SearXNG не запущен: aistack services start searxng" >&2; return 1; }
   fi
 
   echo "→ переключаю поиск на $to"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Движок задач: выбор из дерева, зависимости, параллельность, ошибки.
 set -Eeuo pipefail
-mkdir -p /tmp/appstack-engine 2>/dev/null || true
+mkdir -p /tmp/aistack-engine 2>/dev/null || true
 
 # значение из простого YAML: всё после первого ": " (не режет URL по "://")
 yaml_val() {  # yaml_val <файл> <ключ>
@@ -30,12 +30,12 @@ oc() {
 }
 
 load_secrets() {
-  if [[ ! -r /etc/appstack/secrets.yaml ]]; then
-    echo "$(date -Is) ⚠ нет /etc/appstack/secrets.yaml — секреты не загружены" >> /tmp/appstack-engine/engine.log 2>/dev/null || true
+  if [[ ! -r /etc/aistack/secrets.yaml ]]; then
+    echo "$(date -Is) ⚠ нет /etc/aistack/secrets.yaml — секреты не загружены" >> /tmp/aistack-engine/engine.log 2>/dev/null || true
     # на чистом сервере секретов ещё нет — это нормально, не трогаем status
     return 0
   fi
-  local f=/etc/appstack/secrets.yaml
+  local f=/etc/aistack/secrets.yaml
   [[ -r "$f" ]] || return 0
   local k v
   while IFS=':' read -r k v; do
@@ -45,22 +45,22 @@ load_secrets() {
   done < "$f"
 }
 # если интерфейс оставил список в профиле — берём его
-if [[ ! -s /tmp/appstack-engine/selected && -r /etc/appstack/profile.yaml ]]; then
+if [[ ! -s /tmp/aistack-engine/selected && -r /etc/aistack/profile.yaml ]]; then
   awk '/^services:/{f=1;next} /^[a-zA-Z]/{f=0} f && /^[[:space:]]*- /{gsub(/^[[:space:]]*- /,"");print}' \
-    /etc/appstack/profile.yaml | tr '\n' ' ' > /tmp/appstack-engine/selected 2>/dev/null || true
+    /etc/aistack/profile.yaml | tr '\n' ' ' > /tmp/aistack-engine/selected 2>/dev/null || true
 fi
 
 
-if [[ ! -s /tmp/appstack-engine/selected ]]; then
-  echo "$(date -Is) ⚠ список задач пуст — нечего устанавливать" >> /tmp/appstack-engine/engine.log 2>/dev/null || true
-  printf '⚠ Нечего устанавливать: выберите сервисы в интерфейсе\n' > /tmp/appstack-engine/status 2>/dev/null || true
+if [[ ! -s /tmp/aistack-engine/selected ]]; then
+  echo "$(date -Is) ⚠ список задач пуст — нечего устанавливать" >> /tmp/aistack-engine/engine.log 2>/dev/null || true
+  printf '⚠ Нечего устанавливать: выберите сервисы в интерфейсе\n' > /tmp/aistack-engine/status 2>/dev/null || true
   exit 0
 fi
 load_secrets
 DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
-STATE="${STATE:-/tmp/appstack-engine}"; mkdir -p "$STATE"
+STATE="${STATE:-/tmp/aistack-engine}"; mkdir -p "$STATE"
 # один движок на сервер
-exec 9>/run/appstack-engine.lock
+exec 9>/run/aistack-engine.lock
 if ! flock -n 9; then
   echo "Установка уже идёт (держится другим процессом)." >&2
   exit 0
@@ -180,13 +180,13 @@ task_cmd() {
 
       # ── apt pinning: вендорские репозитории важнее дистрибутива ─────
       local _pref=""
-      for _pref in "$(dirname "${BASH_SOURCE[0]}")/../system/apt-preferences-appstack" \
-                   /opt/appstack/install/system/apt-preferences-appstack \
-                   /root/ui/system/apt-preferences-appstack; do
+      for _pref in "$(dirname "${BASH_SOURCE[0]}")/../system/apt-preferences-aistack" \
+                   /opt/aistack/install/system/apt-preferences-aistack \
+                   /root/ui/system/apt-preferences-aistack; do
         [[ -r "$_pref" ]] && break; _pref=""
       done
       if [[ -n "$_pref" ]]; then
-        install -m0644 "$_pref" /etc/apt/preferences.d/appstack \
+        install -m0644 "$_pref" /etc/apt/preferences.d/aistack \
           && log "✓ apt pinning применён (caddy, docker-ce, nodejs)" \
           || log "⚠ apt pinning не применён"
       else
@@ -202,8 +202,8 @@ task_cmd() {
       if (( keys_ok == 1 )); then
         local sshd_dir=/etc/ssh/sshd_config.d
         mkdir -p "$sshd_dir"
-        printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > "$sshd_dir/00-appstack.conf"
-        rm -f "$sshd_dir/99-appstack.conf"
+        printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > "$sshd_dir/00-aistack.conf"
+        rm -f "$sshd_dir/99-aistack.conf"
         if sshd -t 2>/dev/null; then
           systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
           if sshd -T 2>/dev/null | grep -qi '^passwordauthentication no'; then
@@ -212,7 +212,7 @@ task_cmd() {
             log "⚠ пароль всё ещё включён — конфликт с cloud-init, нужен ручной разбор"
           fi
         else
-          rm -f "$sshd_dir/00-appstack.conf"
+          rm -f "$sshd_dir/00-aistack.conf"
           log "⚠ конфиг sshd не прошёл проверку — пароль оставлен"
         fi
       else
@@ -233,7 +233,7 @@ task_cmd() {
            && mkswap /swapfile >>"$LOG" 2>&1 \
            && swapon /swapfile >>"$LOG" 2>&1; then
           grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
-          echo 'vm.swappiness=10' > /etc/sysctl.d/99-appstack.conf
+          echo 'vm.swappiness=10' > /etc/sysctl.d/99-aistack.conf
           sysctl -q vm.swappiness=10 2>/dev/null || true
           log "✓ swap ${sz_mb} МБ создан (swappiness=10)"
         else
@@ -279,11 +279,11 @@ task_cmd() {
       fi
       log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)"
       # синхронизируем Caddyfile с web.yaml (если он есть)
-      if [[ -r /etc/appstack/web.yaml ]]; then
-        local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile tmp svc host port n=0 _em
+      if [[ -r /etc/aistack/web.yaml ]]; then
+        local wy=/etc/aistack/web.yaml cf=/etc/caddy/Caddyfile tmp svc host port n=0 _em
         # временный файл должен иметь расширение .caddyfile, иначе Caddy парсит его как JSON
         tmp=$(mktemp --suffix=.caddyfile)
-        _em=$(awk -F': *' '/acme_email/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')
+        _em=$(awk -F': *' '/acme_email/{print $2;exit}' /etc/aistack/profile.yaml 2>/dev/null | tr -d '\"')
         { echo "{"; [[ -n "$_em" ]] && echo "email $_em"; echo "}"; echo
           while IFS=':' read -r svc host; do
             svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
@@ -301,7 +301,7 @@ task_cmd() {
             echo "encode zstd gzip"
             # GhostDesk отдаёт noVNC по HTTPS с самоподписанным сертификатом
             if [[ "$svc" == "ghostdesk" ]]; then
-              local _gp; _gp=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_VNC_PASSWORD)
+              local _gp; _gp=$(yaml_val /etc/aistack/secrets.yaml GHOSTDESK_VNC_PASSWORD)
               if [[ -n "$_gp" ]]; then
                 echo "basic_auth {"
                 echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
@@ -404,8 +404,8 @@ task_cmd() {
       if [[ ! -s /tmp/wpp.sh ]]; then log "✗ не удалось скачать installer"; return 1; fi
       # домен берём из профиля (вопрос vpn_domain), иначе из WPP_DOMAIN
       local _vd _ae
-      _vd="${WPP_DOMAIN:-$(awk -F': *' '/vpn_domain/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')}"
-      _ae="${ACME_EMAIL:-$(awk -F': *' '/acme_email/{print $2;exit}' /etc/appstack/profile.yaml 2>/dev/null | tr -d '\"')}"
+      _vd="${WPP_DOMAIN:-$(awk -F': *' '/vpn_domain/{print $2;exit}' /etc/aistack/profile.yaml 2>/dev/null | tr -d '\"')}"
+      _ae="${ACME_EMAIL:-$(awk -F': *' '/acme_email/{print $2;exit}' /etc/aistack/profile.yaml 2>/dev/null | tr -d '\"')}"
       _vd="${_vd:-panel.example.com}"
       _ae="${_ae:-admin@example.com}"
       log "WPP: домен=$_vd, email=$_ae"
@@ -488,7 +488,7 @@ except Exception: print('0')" 2>/dev/null)
       fi
       # образ: обычный или с рабочим столом (выбор в меню)
       local _hed=stable _hdisp=""
-      _hed=$(grep -m1 '^HERMES_EDITION=' /etc/appstack/hermes.env 2>/dev/null | cut -d= -f2)
+      _hed=$(grep -m1 '^HERMES_EDITION=' /etc/aistack/hermes.env 2>/dev/null | cut -d= -f2)
       _hed=${_hed:-stable}
       [[ "$_hed" == "stable-desktop" ]] && _hdisp="-e DISPLAY=:1"
       log "загрузка образа nousresearch/hermes-agent:$_hed…"
@@ -514,11 +514,11 @@ except Exception: print('0')" 2>/dev/null)
           docker exec hermes hermes config set webapp.public_url "${HERMES_PUBLIC_URL:-https://hermes.example.com}" >>"$LOG" 2>&1 || true
           # пароль веб-интерфейса (для публичного домена обязателен)
           local _hpw
-          _hpw=$(yaml_val /etc/appstack/secrets.yaml HERMES_WEB_PASSWORD 2>/dev/null)
+          _hpw=$(yaml_val /etc/aistack/secrets.yaml HERMES_WEB_PASSWORD 2>/dev/null)
           if [[ -z "$_hpw" ]]; then
             _hpw=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)
-            printf 'HERMES_WEB_PASSWORD: %s\n' "$_hpw" >> /etc/appstack/secrets.yaml
-            chmod 600 /etc/appstack/secrets.yaml
+            printf 'HERMES_WEB_PASSWORD: %s\n' "$_hpw" >> /etc/aistack/secrets.yaml
+            chmod 600 /etc/aistack/secrets.yaml
             log "сгенерирован пароль Hermes dashboard"
           fi
           printf '%s\n' "$_hpw" | docker exec -i hermes hermes webapp password --username admin --password-stdin >>"$LOG" 2>&1 || true
@@ -598,7 +598,7 @@ JSON
       command -v restic >/dev/null || apt-get install -y -qq restic >>"$APTLOG" 2>&1
       command -v sqlite3 >/dev/null || apt-get install -y -qq sqlite3 >>"$APTLOG" 2>&1
       # креды берём из secrets.yaml, если не заданы в окружении
-      _secret() { yaml_val /etc/appstack/secrets.yaml "$1"; }
+      _secret() { yaml_val /etc/aistack/secrets.yaml "$1"; }
       local rp="${RESTIC_REPOSITORY:-$(_secret RESTIC_REPOSITORY)}"
       # если заданы только bucket+endpoint — собираем адрес сами
       if [[ -z "$rp" ]]; then
@@ -606,21 +606,21 @@ JSON
         _b=$(_secret S3_BUCKET); _e=$(_secret S3_ENDPOINT)
         if [[ -n "$_b" && -n "$_e" ]]; then
           _e="${_e#https://}"; _e="${_e#http://}"; _e="${_e%/}"
-          rp="s3:https://${_e}/${_b}/appstack/restic-${HOSTNAME}"
+          rp="s3:https://${_e}/${_b}/aistack/restic-${HOSTNAME}"
         fi
       fi
       if [[ -z "$rp" ]]; then log "⚠ RESTIC_REPOSITORY не задан — только установка restic"; return 0; fi
       export RESTIC_REPOSITORY="$rp"
       export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-$(_secret S3_ACCESS_KEY)}"
       export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-$(_secret S3_SECRET_KEY)}"
-      export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/appstack/restic-password.txt}"
+      export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/aistack/restic-password.txt}"
       if [[ ! -s "$RESTIC_PASSWORD_FILE" ]]; then log "✗ нет файла пароля restic"; return 1; fi
       if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
         log "✗ нет S3-ключей (S3_ACCESS_KEY / S3_SECRET_KEY)"; return 1
       fi
 
       # ── Docker-тома: дамп с краткой остановкой (консистентно) ────────
-      local voldir=/var/backups/appstack
+      local voldir=/var/backups/aistack
       mkdir -p "$voldir"
       _dump_volume() {   # $1=volume $2=container(опц.)
         local vol="$1" cont="$2" stopped=0
@@ -656,7 +656,7 @@ JSON
       local db="/home/openclaw/.openclaw/agents/main/agent/openclaw-agent.sqlite"
       # имя БЕЗ PID: restic группирует снимки по путям, и меняющийся путь
       # ломает retention (каждый запуск = новая группа)
-      local snap="/tmp/appstack-main.sqlite"
+      local snap="/tmp/aistack-main.sqlite"
       if [[ -f "$db" ]]; then
         sqlite3 "$db" ".backup '$snap'" >>"$LOG" 2>&1 \
           && log "снимок БД готов: $(du -h "$snap" | cut -f1)" || log "⚠ снимок БД не удался"
@@ -669,7 +669,7 @@ JSON
       fi
 
       # 2b. инвентарь пакетов — чтобы кэши можно было не бэкапить
-      mkdir -p /etc/appstack/manifests
+      mkdir -p /etc/aistack/manifests
       {
         echo "# создано $(date -Is)"
         echo "## uv tools"; runuser -u openclaw -- env HOME=/home/openclaw PATH=/home/openclaw/.local/bin:/usr/local/bin:/usr/bin:/bin uv tool list 2>/dev/null || true
@@ -683,12 +683,12 @@ JSON
         echo "# ~/.openclaw/backups   (бэкапы OpenClaw)"
         echo "# ~/.openclaw/state/*.pre-*  остатки обновлений"
         echo "# *.sqlite-wal, *.sqlite-shm  журналы SQLite"
-      } > /etc/appstack/manifests/packages.txt 2>/dev/null
-      log "инвентарь пакетов: /etc/appstack/manifests/packages.txt"
+      } > /etc/aistack/manifests/packages.txt 2>/dev/null
+      log "инвентарь пакетов: /etc/aistack/manifests/packages.txt"
 
       # 3. снимок
-      cat > /etc/appstack/backup-exclude.txt <<'EXC'
-/etc/appstack/restic-password.txt
+      cat > /etc/aistack/backup-exclude.txt <<'EXC'
+/etc/aistack/restic-password.txt
 /var/cache
 /var/lib/docker/overlay2
 /home/openclaw/.openclaw/backups
@@ -699,14 +699,14 @@ JSON
 /home/openclaw/.openclaw/state/*.pre-*
 *.sqlite-wal
 *.sqlite-shm
-/var/lib/appstack/restore
+/var/lib/aistack/restore
 EXC
-      local targets=(/etc/appstack /opt/appstack /home/openclaw/.openclaw /var/lib/tproxy-panel /var/backups/appstack)
+      local targets=(/etc/aistack /opt/aistack /home/openclaw/.openclaw /var/lib/tproxy-panel /var/backups/aistack)
       [[ -f "$snap" ]] && targets+=("$snap")
       # ID снимка берём ИЗ ВЫВОДА backup, а не из snapshots --latest
       # (--latest возвращал не тот снимок → история врала)
       local bout; bout=$(mktemp)
-      if ! restic backup "${targets[@]}" --exclude-file=/etc/appstack/backup-exclude.txt --tag appstack 2>&1 | tee "$bout" >>"$LOG"; then
+      if ! restic backup "${targets[@]}" --exclude-file=/etc/aistack/backup-exclude.txt --tag aistack 2>&1 | tee "$bout" >>"$LOG"; then
         log "✗ снимок не создан"; rm -f "$snap" "$bout"; return 1
       fi
       local sid
@@ -748,13 +748,13 @@ else: print('')" 2>/dev/null)
         && log "проверка целостности: ok" || log "⚠ restic check вернул предупреждения"
 
       # 5. запись результата
-      mkdir -p /var/lib/appstack
-      echo "$(date -Is) ok $sid" >> /var/lib/appstack/backup-history.log
+      mkdir -p /var/lib/aistack
+      echo "$(date -Is) ok $sid" >> /var/lib/aistack/backup-history.log
       log "бэкап завершён: $sid"
 
       # 6. политика и уборка
       # ВАЖНО: без --group-by restic группирует по ПУТЯМ. Путь снимка БД
-      # содержит PID (/tmp/appstack-snap-<pid>.db) → каждый снимок попадает
+      # содержит PID (/tmp/aistack-snap-<pid>.db) → каждый снимок попадает
       # в свою группу и retention удаляет почти всё. Группируем по host,tags.
       restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 \
         --group-by host,tags --prune >>"$LOG" 2>&1 \
@@ -763,13 +763,13 @@ else: print('')" 2>/dev/null)
       rm -f "$snap" ;;
     restore)
       command -v restic >/dev/null || { log "✗ restic не установлен"; return 1; }
-      _secret() { yaml_val /etc/appstack/secrets.yaml "$1"; }
+      _secret() { yaml_val /etc/aistack/secrets.yaml "$1"; }
       local rp="${RESTIC_REPOSITORY:-$(_secret RESTIC_REPOSITORY)}"
       if [[ -z "$rp" ]]; then
         local _b _e; _b=$(_secret S3_BUCKET); _e=$(_secret S3_ENDPOINT)
         if [[ -n "$_b" && -n "$_e" ]]; then
           _e="${_e#https://}"; _e="${_e#http://}"; _e="${_e%/}"
-          rp="s3:https://${_e}/${_b}/appstack/restic-${HOSTNAME}"
+          rp="s3:https://${_e}/${_b}/aistack/restic-${HOSTNAME}"
         fi
       fi
       [[ -n "$rp" ]] || { log "✗ RESTIC_REPOSITORY не задан"; return 1; }
@@ -777,7 +777,7 @@ else: print('')" 2>/dev/null)
       export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-$(_secret S3_ACCESS_KEY)}"
       export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-$(_secret S3_SECRET_KEY)}"
       [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]] || { log "✗ нет S3-ключей"; return 1; }
-      export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/appstack/restic-password.txt}"
+      export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/aistack/restic-password.txt}"
       local dst="${RESTORE_TARGET:-/var/restore/$(date +%Y%m%d-%H%M%S)}"
       mkdir -p "$dst"
       restic restore latest --target "$dst" >>"$LOG" 2>&1 \
@@ -796,7 +796,7 @@ else: print('')" 2>/dev/null)
       log "восстановлено: $nf файлов, $nd"
       # найденные docker-тома
       local v
-      for v in "$dst"/var/backups/appstack/*.tar.gz; do
+      for v in "$dst"/var/backups/aistack/*.tar.gz; do
         [[ -f "$v" ]] && log "  том: $(basename "$v" .tar.gz) ($(du -h "$v" | cut -f1))"
       done
       # ⚠ конфиг OpenClaw содержит lastTouchedVersion. Если он новее
@@ -835,7 +835,7 @@ except Exception: print('')" 2>/dev/null)
         return 1
       fi
       local om
-      om=$(yaml_val /etc/appstack/profile.yaml embed_local)
+      om=$(yaml_val /etc/aistack/profile.yaml embed_local)
       om=${om:-nomic-embed-text}
       ollama pull "$om" >>"$LOG" 2>&1 && log "✓ Ollama + модель $om" ;;
     mcp-ghostdesk)
@@ -843,7 +843,7 @@ except Exception: print('')" 2>/dev/null)
       # токен живёт в env-файле контейнера (GHOSTDESK_AUTH__TOKEN),
       # в secrets.yaml его может не быть — читаем оттуда, где он есть
       mt=$(sed -n 's/^GHOSTDESK_AUTH__TOKEN=//p' /opt/ghostdesk/ghostdesk.env 2>/dev/null | head -1)
-      [[ -z "$mt" ]] && mt=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_TOKEN)
+      [[ -z "$mt" ]] && mt=$(yaml_val /etc/aistack/secrets.yaml GHOSTDESK_TOKEN)
       if [[ -z "$mt" ]]; then
         log "⚠ нет токена GhostDesk — сначала установите GhostDesk"
       else
@@ -909,10 +909,10 @@ except Exception: print('')" 2>/dev/null)
       fi
       # VNC-пароль нужен caddy_sync для basic_auth → дублируем в secrets.yaml
       local _gv; _gv=$(sed -n 's/^GHOSTDESK_VNC_PASSWORD=//p' "$genv" | head -1)
-      if [[ -n "$_gv" ]] && ! yaml_val /etc/appstack/secrets.yaml GHOSTDESK_VNC_PASSWORD >/dev/null 2>&1; then
-        if ! grep -q '^GHOSTDESK_VNC_PASSWORD:' /etc/appstack/secrets.yaml 2>/dev/null; then
-          printf 'GHOSTDESK_VNC_PASSWORD: %s\n' "$_gv" >> /etc/appstack/secrets.yaml
-          chmod 600 /etc/appstack/secrets.yaml
+      if [[ -n "$_gv" ]] && ! yaml_val /etc/aistack/secrets.yaml GHOSTDESK_VNC_PASSWORD >/dev/null 2>&1; then
+        if ! grep -q '^GHOSTDESK_VNC_PASSWORD:' /etc/aistack/secrets.yaml 2>/dev/null; then
+          printf 'GHOSTDESK_VNC_PASSWORD: %s\n' "$_gv" >> /etc/aistack/secrets.yaml
+          chmod 600 /etc/aistack/secrets.yaml
           log "GHOSTDESK_VNC_PASSWORD добавлен в secrets.yaml (для basic_auth)"
         fi
       fi
@@ -971,12 +971,12 @@ PYENV
       fi ;;
     searxng)
       docker rm -f searxng >>"$LOG" 2>&1 || true
-      mkdir -p /etc/appstack/searxng
-      if [[ ! -f /etc/appstack/searxng/settings.yml ]]; then
-        cat > /etc/appstack/searxng/settings.yml <<'YML'
+      mkdir -p /etc/aistack/searxng
+      if [[ ! -f /etc/aistack/searxng/settings.yml ]]; then
+        cat > /etc/aistack/searxng/settings.yml <<'YML'
 use_default_settings: true
 server:
-  secret_key: "appstack-local"
+  secret_key: "aistack-local"
   limiter: false
   image_proxy: false
 search:
@@ -987,7 +987,7 @@ YML
       fi
       if docker run -d --name searxng --restart unless-stopped \
            -p 127.0.0.1:8888:8080 \
-           -v /etc/appstack/searxng:/etc/searxng \
+           -v /etc/aistack/searxng:/etc/searxng \
            docker.io/searxng/searxng:latest >>"$LOG" 2>&1; then
         local i=0
         while (( i < 20 )); do
@@ -1007,7 +1007,7 @@ YML
       # tools.media.audio: Groq whisper основной, RouterAI резерв.
       # ВАЖНО: params модели до API не доходят — отключение размышлений
       # делается через --thinking off (cron) или /think off (сессия).
-      local _stt_json=/tmp/appstack-stt.json
+      local _stt_json=/tmp/aistack-stt.json
       cat > "$_stt_json" <<'JSON'
 {"tools":{"media":{
   "audio":{"enabled":true,"timeoutSeconds":180,"language":"ru"},
@@ -1025,11 +1025,11 @@ JSON
       rm -f "$_stt_json" ;;
     tts)
       local tp tv tm tk tmod
-      tp=$(yaml_val /etc/appstack/profile.yaml tts_provider)
-      tv=$(yaml_val /etc/appstack/profile.yaml tts_voice)
-      tm=$(yaml_val /etc/appstack/profile.yaml tts_mode)
-      tmod=$(yaml_val /etc/appstack/profile.yaml tts_model)
-      tk=$(yaml_val /etc/appstack/secrets.yaml TTS_API_KEY)
+      tp=$(yaml_val /etc/aistack/profile.yaml tts_provider)
+      tv=$(yaml_val /etc/aistack/profile.yaml tts_voice)
+      tm=$(yaml_val /etc/aistack/profile.yaml tts_mode)
+      tmod=$(yaml_val /etc/aistack/profile.yaml tts_model)
+      tk=$(yaml_val /etc/aistack/secrets.yaml TTS_API_KEY)
       case "$tp" in
         "локальный CLI"|espeak|tts-local-cli)
           command -v espeak-ng >/dev/null 2>&1 || apt-get install -y -qq espeak-ng >>"$APTLOG" 2>&1 || true
@@ -1074,8 +1074,8 @@ JSON
       fi ;;
     web-search)
       local sp sk
-      sp=$(yaml_val /etc/appstack/profile.yaml search_provider)
-      sk=$(yaml_val /etc/appstack/secrets.yaml SEARCH_API_KEY)
+      sp=$(yaml_val /etc/aistack/profile.yaml search_provider)
+      sk=$(yaml_val /etc/aistack/secrets.yaml SEARCH_API_KEY)
       if [[ -z "$sp" ]]; then
         log "⏸ Веб-поиск — не настроен (провайдер не выбран)"
       elif [[ "$sp" == "searxng" ]]; then
@@ -1165,7 +1165,7 @@ JSON
 }
 
 # --- схема OpenClaw: читаем по факту, а не по памяти ------------------------
-SCHEMA_DIR="/etc/appstack/schema"
+SCHEMA_DIR="/etc/aistack/schema"
 schema_snapshot() {
   mkdir -p "$SCHEMA_DIR"
   local ver out
@@ -1262,7 +1262,7 @@ svc_dir() {
   local d base
   base=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   for d in "$base/services.d" "$base/../services.d" "$base/../../services.d" \
-           /opt/appstack/services.d /root/ui/services.d /etc/appstack/services.d; do
+           /opt/aistack/services.d /root/ui/services.d /etc/aistack/services.d; do
     [[ -d "$d" ]] && { printf '%s' "$d"; return 0; }
   done
 }
@@ -1274,7 +1274,7 @@ req_ok() {
   req=$(sed -n 's/^requires:[[:space:]]*//p' "$dir/$id.yaml" | head -1 | sed 's/#.*//' | tr -d '" ')
   [[ -z "$req" ]] && return 0
   key="${req##*.}"
-  val=$(yaml_val /etc/appstack/profile.yaml "$key")
+  val=$(yaml_val /etc/aistack/profile.yaml "$key")
   [[ -n "$val" ]]
 }
 

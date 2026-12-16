@@ -3,8 +3,8 @@
 # Реальная установка не выполняется (кроме безопасных проверок).
 set -Eeuo pipefail
 
-PROFILE="${PROFILE:-/tmp/appstack-prototype.yaml}"
-STATE="/tmp/appstack-ui-state"
+PROFILE="${PROFILE:-/tmp/aistack-prototype.yaml}"
+STATE="/tmp/aistack-ui-state"
 LOG="$STATE/install.log"; PROGRESS="$STATE/progress"
 mkdir -p "$STATE"
 
@@ -228,7 +228,7 @@ fake_install() {
 
 stage_install() {
   : > "$PROGRESS"; : > "$LOG"
-  tmux new-session -d -s appstack-ui "bash -c '$(declare -f fake_install); fake_install'" 2>/dev/null || fake_install &
+  tmux new-session -d -s aistack-ui "bash -c '$(declare -f fake_install); fake_install'" 2>/dev/null || fake_install &
   tput smcup 2>/dev/null || true
   trap 'tput rmcup 2>/dev/null || true' EXIT
   local pct name cur total
@@ -249,7 +249,7 @@ stage_install() {
     [[ "$pct" -ge 100 ]] && break
     sleep 1
   done
-  tmux kill-session -t appstack-ui 2>/dev/null || true
+  tmux kill-session -t aistack-ui 2>/dev/null || true
   tput rmcup 2>/dev/null || true; trap - EXIT
   if have_gum; then
     gum style --border rounded --padding "1 3" --foreground 82 "Готово" "" "Профиль: $PROFILE"

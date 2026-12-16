@@ -31,46 +31,46 @@ ua_require() {
 
 # Профили облаков: какие сервисы ставить и с какими значениями по умолчанию.
 ua_apply_preset() {
-  local p="${APPSTACK_PRESET:-}"
+  local p="${AISTACK_PRESET:-}"
   case "$p" in
     minimal)
-      : "${APPSTACK_SERVICES:=edge}"
+      : "${AISTACK_SERVICES:=edge}"
       : "${AI_KEY:?AI_KEY обязателен для профиля minimal}"
       ;;
     ai)
-      : "${APPSTACK_SERVICES:=packages edge harden docker openclaw memory search models stt tts ghostdesk}"
+      : "${AISTACK_SERVICES:=packages edge harden docker openclaw memory search models stt tts ghostdesk}"
       ;;
     full)
-      : "${APPSTACK_SERVICES:=packages edge harden docker openclaw memory search models stt tts ghostdesk n8n searxng ollama hermes backup}"
+      : "${AISTACK_SERVICES:=packages edge harden docker openclaw memory search models stt tts ghostdesk n8n searxng ollama hermes backup}"
       ;;
     ""|custom)
       # custom: берём ровно то, что передал пользователь; дефолт только если пусто
-      : "${APPSTACK_SERVICES:=packages edge harden docker openclaw}"
+      : "${AISTACK_SERVICES:=packages edge harden docker openclaw}"
       ;;
     *)
-      ua_die "неизвестный профиль APPSTACK_PRESET=$p (minimal|ai|full|custom)"
+      ua_die "неизвестный профиль AISTACK_PRESET=$p (minimal|ai|full|custom)"
       ;;
   esac
-  export APPSTACK_SERVICES
+  export AISTACK_SERVICES
 }
 
 # Записывает профиль (домен, email) из переменных.
 ua_write_profile() {
-  local f=/etc/appstack/profile.yaml
-  mkdir -p /etc/appstack
+  local f=/etc/aistack/profile.yaml
+  mkdir -p /etc/aistack
   {
     echo "profile:"
     echo "  server:"
-    echo "    domain: ${APPSTACK_DOMAIN:-}"
-    echo "    email: ${APPSTACK_EMAIL:-}"
+    echo "    domain: ${AISTACK_DOMAIN:-}"
+    echo "    email: ${AISTACK_EMAIL:-}"
   } > "$f"
   chmod 600 "$f"
 }
 
 # Записывает секреты из переменных <NAME>_KEY / <NAME>_TOKEN.
 ua_write_secrets() {
-  local f=/etc/appstack/secrets.yaml
-  mkdir -p /etc/appstack
+  local f=/etc/aistack/secrets.yaml
+  mkdir -p /etc/aistack
   : > "$f"
   chmod 600 "$f"
   local v name
@@ -85,25 +85,25 @@ ua_write_secrets() {
 
 # Точка входа: unattended-установка.
 ua_run() {
-  ua_log "AppStack: неинтерактивная установка"
-  mkdir -p /tmp/appstack-engine
-  ua_load_answers "${APPSTACK_ANSWERS:-}"
+  ua_log "AI-Stack: неинтерактивная установка"
+  mkdir -p /tmp/aistack-engine
+  ua_load_answers "${AISTACK_ANSWERS:-}"
   ua_apply_preset
   ua_write_profile
   ua_write_secrets
-  ua_log "профиль: ${APPSTACK_PRESET:-custom}"
-  ua_log "сервисы: ${APPSTACK_SERVICES}"
-  [[ -n "${APPSTACK_DOMAIN:-}" ]] && ua_log "домен: ${APPSTACK_DOMAIN}"
+  ua_log "профиль: ${AISTACK_PRESET:-custom}"
+  ua_log "сервисы: ${AISTACK_SERVICES}"
+  [[ -n "${AISTACK_DOMAIN:-}" ]] && ua_log "домен: ${AISTACK_DOMAIN}"
   # передаём выбор движку (каталог должен существовать ДО записи selected)
-  mkdir -p /tmp/appstack-engine
-  printf '%s\n' ${APPSTACK_SERVICES} > /tmp/appstack-engine/selected
-  rm -f /tmp/appstack-engine/status /tmp/appstack-engine/done /tmp/appstack-engine/errors /tmp/appstack-engine/stopped
+  mkdir -p /tmp/aistack-engine
+  printf '%s\n' ${AISTACK_SERVICES} > /tmp/aistack-engine/selected
+  rm -f /tmp/aistack-engine/status /tmp/aistack-engine/done /tmp/aistack-engine/errors /tmp/aistack-engine/stopped
   local rc=0
-  bash "${APPSTACK_ROOT}/install/ui/engine.sh" || rc=$?
-  if [[ -s /tmp/appstack-engine/errors ]]; then
-    ua_log "ошибки: $(tr '\n' ' ' < /tmp/appstack-engine/errors)"
+  bash "${AISTACK_ROOT}/install/ui/engine.sh" || rc=$?
+  if [[ -s /tmp/aistack-engine/errors ]]; then
+    ua_log "ошибки: $(tr '\n' ' ' < /tmp/aistack-engine/errors)"
     return 1
   fi
-  ua_log "готово: $(tr '\n' ' ' < /tmp/appstack-engine/done 2>/dev/null)"
+  ua_log "готово: $(tr '\n' ' ' < /tmp/aistack-engine/done 2>/dev/null)"
   return "$rc"
 }

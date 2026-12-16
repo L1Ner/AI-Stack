@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Аудит: каждая функция загружается, не падает при вызове без аргументов где это возможно
 set -uo pipefail
-# корень определяем от своего расположения (может быть /opt/appstack/current)
-ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-APPSTACK_BIN="$ROOT/appstack"
-export APPSTACK_NO_MAIN=1 TERM=xterm-256color
+# корень определяем от своего расположения (может быть /opt/aistack/current)
+ROOT="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+AISTACK_BIN="$ROOT/aistack"
+export AISTACK_NO_MAIN=1 TERM=xterm-256color
 cd "$ROOT/install/ui" || exit 1
 # shellcheck disable=SC1091
 source ./menu.sh >/dev/null 2>&1

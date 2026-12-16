@@ -2,8 +2,8 @@
 # core.sh — базовые примитивы: вывод, статусы, утилиты.
 # Загружается первым. Не выполняет действий при импорте.
 
-[[ -n "${APPSTACK_CORE_LOADED:-}" ]] && return 0
-APPSTACK_CORE_LOADED=1
+[[ -n "${AISTACK_CORE_LOADED:-}" ]] && return 0
+AISTACK_CORE_LOADED=1
 
 # ---------- цвета ----------
 if [[ -t 1 ]] && [[ "${NO_COLOR:-}" == "" ]]; then

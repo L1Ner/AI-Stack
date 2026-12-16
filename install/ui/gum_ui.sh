@@ -20,7 +20,7 @@ need_gum() {
 main() {
   need_gum
   gum style --border double --padding "1 2" --margin "1" \
-    "AppStack" "Личный AI-сервер: установка и настройка"
+    "AI-Stack" "Личный AI-сервер: установка и настройка"
 
   # 1. сервисы
   local items=() i
@@ -61,20 +61,20 @@ main() {
 
   # 5. профиль и запуск
   SELECTED="$selected" PROVIDER_NAME="$prov" profile_save >/dev/null 2>&1 || true
-  mkdir -p /tmp/appstack-engine
-  printf '%s\n' $selected > /tmp/appstack-engine/selected
-  rm -f /tmp/appstack-engine/status
-  echo "Запуск установки, прогресс: tail -f /tmp/appstack-engine/engine.log"
-  setsid bash "$HERE/engine.sh" >/tmp/appstack-engine/engine.log 2>&1 < /dev/null &
+  mkdir -p /tmp/aistack-engine
+  printf '%s\n' $selected > /tmp/aistack-engine/selected
+  rm -f /tmp/aistack-engine/status
+  echo "Запуск установки, прогресс: tail -f /tmp/aistack-engine/engine.log"
+  setsid bash "$HERE/engine.sh" >/tmp/aistack-engine/engine.log 2>&1 < /dev/null &
   local pid=$!
   while kill -0 "$pid" 2>/dev/null; do
-    local st; st=$(tail -n1 /tmp/appstack-engine/status 2>/dev/null || true)
+    local st; st=$(tail -n1 /tmp/aistack-engine/status 2>/dev/null || true)
     printf '\r\033[K%s' "${st:-…}"
     sleep 1
   done
   echo
-  gum style --border rounded --padding "0 2" "Готово" "$(tail -n1 /tmp/appstack-engine/status 2>/dev/null)"
-  echo "Полный лог: /tmp/appstack-engine/engine.log"
+  gum style --border rounded --padding "0 2" "Готово" "$(tail -n1 /tmp/aistack-engine/status 2>/dev/null)"
+  echo "Полный лог: /tmp/aistack-engine/engine.log"
 }
 
 main "$@"

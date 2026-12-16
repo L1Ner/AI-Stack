@@ -53,7 +53,7 @@
 
   "embeddingDims": 256,
 
-  "notesEmbedding": "Yandex embeddings = 256 dims. Несовместимо с bge-m3 (1024): при переключении обязателен переиндекс (appstack memory reindex).",
+  "notesEmbedding": "Yandex embeddings = 256 dims. Несовместимо с bge-m3 (1024): при переключении обязателен переиндекс (aistack memory reindex).",
 
   "limits": {
     "batchEmbeddings": false,

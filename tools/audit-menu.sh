@@ -2,24 +2,24 @@
 # Детерминированный аудит меню. Каждая группа проверок — в своём bash -c,
 # чтобы set -u из menu.sh не влиял на аудит.
 set -uo pipefail
-# корень определяем от своего расположения (может быть /opt/appstack/current)
-ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-APPSTACK_BIN="$ROOT/appstack"
+# корень определяем от своего расположения (может быть /opt/aistack/current)
+ROOT="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+AISTACK_BIN="$ROOT/aistack"
 bad=0
 ok(){ printf '  \033[32m✓\033[0m %s\n' "$1"; }
 no(){ printf '  \033[31m✗\033[0m %s\n' "$1"; bad=$((bad+1)); }
 # source в подоболочке с set +u: иначе menu.sh с set -u ломает массивы
-run(){ local cmd="$1"; bash -c "cd $(printf %q "$ROOT/install/ui") || exit 1; set +u; export APPSTACK_NO_MAIN=1 TERM=xterm; source ./menu.sh >/dev/null 2>&1; $cmd" 2>/dev/null; }
+run(){ local cmd="$1"; bash -c "cd $(printf %q "$ROOT/install/ui") || exit 1; set +u; export AISTACK_NO_MAIN=1 TERM=xterm; source ./menu.sh >/dev/null 2>&1; $cmd" 2>/dev/null; }
 
-echo "=== 1. Команды appstack ==="
+echo "=== 1. Команды aistack ==="
 for c in "version" "help"; do
-  $APPSTACK_BIN $c >/dev/null 2>&1 && ok "appstack $c" || no "appstack $c"
+  $AISTACK_BIN $c >/dev/null 2>&1 && ok "aistack $c" || no "aistack $c"
 done
-dc=$($APPSTACK_BIN doctor --group HOST >/dev/null 2>&1; echo $?)
+dc=$($AISTACK_BIN doctor --group HOST >/dev/null 2>&1; echo $?)
 # rc=0 — чисто, rc=2 — есть предупреждения (это норма), rc=1 — ошибки
-[[ "$dc" == "0" || "$dc" == "2" ]] && ok "appstack doctor --group HOST (rc=$dc)" || no "doctor --group (rc=$dc)"
-sm=$($APPSTACK_BIN self manifest /tmp/mtest >/dev/null 2>&1; echo $?)
-[[ "$sm" == "0" ]] && ok "appstack self manifest" || no "self manifest (rc=$sm)"
+[[ "$dc" == "0" || "$dc" == "2" ]] && ok "aistack doctor --group HOST (rc=$dc)" || no "doctor --group (rc=$dc)"
+sm=$($AISTACK_BIN self manifest /tmp/mtest >/dev/null 2>&1; echo $?)
+[[ "$sm" == "0" ]] && ok "aistack self manifest" || no "self manifest (rc=$sm)"
 
 echo "=== 2. Функции экранов ==="
 miss=$(run 'for f in draw_main menu_services_list menu_card menu_setup menu_slots menu_providers provider_setup menu_baza menu_open embed_mode_menu tts_setup prov_add prov_del prov_pick_models caddy_sync s3_probe tts_probe; do type "$f" >/dev/null 2>&1 || echo "$f"; done')
@@ -147,7 +147,7 @@ PYDUP
 (( $? != 0 )) && bad=$((bad+1))
 
 echo "=== 8. Файлы данных ==="
-for f in /etc/appstack/profile.yaml /etc/appstack/providers.yaml /etc/appstack/web.yaml; do
+for f in /etc/aistack/profile.yaml /etc/aistack/providers.yaml /etc/aistack/web.yaml; do
   [[ -f "$f" ]] && ok "$(basename "$f")" || printf '  ○ %s (нет)\n' "$(basename "$f")"
 done
 

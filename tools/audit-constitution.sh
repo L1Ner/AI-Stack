@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Проверка кодовой базы по конституции AppStack (10 принципов).
+# Проверка кодовой базы по конституции AI-Stack (10 принципов).
 # Запуск: bash tools/audit-constitution.sh
 set -uo pipefail
 
-ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+ROOT="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 bad=0
 warn=0
 
@@ -14,7 +14,7 @@ wn()   { printf '  ⚠ %s\n' "$1"; warn=$((warn+1)); }
 cd "$ROOT" || exit 1
 
 echo "════════════════════════════════════════════════════════════"
-echo " Аудит конституции AppStack"
+echo " Аудит конституции AI-Stack"
 echo "════════════════════════════════════════════════════════════"
 
 # ── I. Личный сервер, не платформа ────────────────────────────────

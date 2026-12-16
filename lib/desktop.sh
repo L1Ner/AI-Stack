@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Рабочее окружение агента: единый экран выбора.
 # Варианты: встроенный браузер · Obscura · GhostDesk · Hermes desktop.
-# Выбор хранится в /etc/appstack/browser.env (DESKTOP_MODE=...).
+# Выбор хранится в /etc/aistack/browser.env (DESKTOP_MODE=...).
 
-dk_env=/etc/appstack/browser.env
+dk_env=/etc/aistack/browser.env
 
 dk_current() {
   local m=""
@@ -29,7 +29,7 @@ except Exception: print('0')" 2>/dev/null)
 }
 
 dk_save() {
-  mkdir -p /etc/appstack
+  mkdir -p /etc/aistack
   if grep -q '^DESKTOP_MODE=' "$dk_env" 2>/dev/null; then
     sed -i.bak "s|^DESKTOP_MODE=.*|DESKTOP_MODE=$1|" "$dk_env"; rm -f "$dk_env.bak"
   else
@@ -83,7 +83,7 @@ except Exception: print('?')" 2>/dev/null)
   printf '  %-12s %-10s %-8s %s\n' "hermes" "$he" "512 МБ" "стол Hermes, нужна vision"
   echo
   echo "  ⓘ встроенный и GhostDesk взаимоисключающие"
-  echo "  переключить: appstack desktop builtin|obscura|ghostdesk|hermes"
+  echo "  переключить: aistack desktop builtin|obscura|ghostdesk|hermes"
 }
 
 dk_check_vision() {
@@ -91,7 +91,7 @@ dk_check_vision() {
   case "$mode" in ghostdesk|hermes) ;; *) return 0 ;; esac
   if ! dk_vision_ok; then
     echo "  ⚠ основная модель без vision — $mode не сможет «видеть» экран"
-    echo "    смените модель: appstack models roles <vision-модель> …"
+    echo "    смените модель: aistack models roles <vision-модель> …"
     echo "    или выберите obscura/builtin (они работают без vision)"
     return 1
   fi
@@ -102,7 +102,7 @@ dk_set() {
   local mode="${1:-}"
   case "$mode" in
     builtin|browser)
-      source "${APPSTACK_ROOT}/lib/browser-mode.sh"
+      source "${AISTACK_ROOT}/lib/browser-mode.sh"
       bm_builtin_on
       dk_save builtin
       echo "✓ встроенный браузер включён"
@@ -110,15 +110,15 @@ dk_set() {
     obscura)
       dk_save obscura
       echo "✓ Obscura выбрана как браузер агента"
-      pgrep -f 'obscura mcp' >/dev/null 2>&1 || echo "  ⚠ запустите: appstack services start obscura"
+      pgrep -f 'obscura mcp' >/dev/null 2>&1 || echo "  ⚠ запустите: aistack services start obscura"
       ;;
     ghostdesk)
-      source "${APPSTACK_ROOT}/lib/browser-mode.sh"
+      source "${AISTACK_ROOT}/lib/browser-mode.sh"
       bm_builtin_off
       dk_save ghostdesk
       echo "✓ встроенный браузер выключен — агент идёт в GhostDesk"
       [[ "$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] \
-        || echo "  ⚠ запустите: appstack services start ghostdesk"
+        || echo "  ⚠ запустите: aistack services start ghostdesk"
       dk_check_vision ghostdesk || true ;;
     hermes)
       dk_save hermes
@@ -126,7 +126,7 @@ dk_set() {
       echo "  ⓘ работает только внутри Hermes (computer_use), другие агенты его не видят"
       dk_check_vision hermes || true ;;
     *)
-      echo "использование: appstack desktop [builtin|obscura|ghostdesk|hermes]" >&2
+      echo "использование: aistack desktop [builtin|obscura|ghostdesk|hermes]" >&2
       return 1 ;;
   esac
 }

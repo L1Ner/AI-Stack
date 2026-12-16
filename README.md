@@ -1,4 +1,4 @@
-# appstack
+# aistack
 
 **ПО для личного сервера.** Быстрый подъём и обслуживание собственного
 application-сервера: VPN, AI-агент, автоматизация, бэкапы, диагностика —
@@ -27,10 +27,10 @@ application-сервера: VPN, AI-агент, автоматизация, бэ
 ## Установка
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/L1Ner/AppStack/main/install.sh | bash
-appstack            # открыть интерфейс
-appstack menu       # то же самое явной командой
-appstack doctor     # диагностика без интерфейса
+curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh | bash
+aistack            # открыть интерфейс
+aistack menu       # то же самое явной командой
+aistack doctor     # диагностика без интерфейса
 ```
 
 Требования к серверу:
@@ -51,7 +51,7 @@ appstack doctor     # диагностика без интерфейса
 
 ```text
 ╔══════════════════════════════════════════════════════════╗
-║ AppStack · srv-test                                     ║
+║ AI-Stack · srv-test                                     ║
 ║ AMD EPYC 7763 · x4 · kvm   RAM 2613/7947 · SWAP 4095M · диск 26%
 ║ :443 занят · caddy: активен · туннели: нет · время: Etc/UTC
 ║ ○ Не запускалось [░░░░░░░░░░░░░░░░░░░░] 0%

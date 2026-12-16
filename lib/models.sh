@@ -66,7 +66,7 @@ models_add_provider() {
     local key="$probekey"; [[ -z "$key" ]] && key=$(mp__key "$keyref")
     if [[ -n "$key" ]]; then
       echo "→ проба моделей (reasoning)…"
-      models_json=$(python3 "${APPSTACK_ROOT}/lib/probe_mark.py" "$base" "$key" "$models_json") \
+      models_json=$(python3 "${AISTACK_ROOT}/lib/probe_mark.py" "$base" "$key" "$models_json") \
         || { echo "   ⚠ проба не удалась — оставляю как есть"; }
     else
       echo "   ⚠ ключ $keyref не найден — проба пропущена"
@@ -241,7 +241,7 @@ PY
 }
 
 # Добавить модель в конфиг OpenClaw (с автопробой reasoning).
-# appstack models add <provider>/<model> [--no-probe]
+# aistack models add <provider>/<model> [--no-probe]
 models_add_one() {
   local ref="${1:?провайдер/модель}" probe=1
   [[ "${2:-}" == "--no-probe" ]] && probe=0

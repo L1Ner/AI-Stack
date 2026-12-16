@@ -1,0 +1,11 @@
+{
+  "name": "aistack",
+  "version": "0.12.0",
+  "description": "ПО для полной настройки личного сервера: AI-агент, рабочий стол, сервисы, бэкапы",
+  "keywords": ["ai", "openclaw", "server", "self-hosted", "vps", "devops"],
+  "license": "AGPL-3.0-or-later",
+  "author": "AI-Stack contributors",
+  "bin": { "aistack": "bin/aistack.js" },
+  "files": ["bin/", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" }
+}

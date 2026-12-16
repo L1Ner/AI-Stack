@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Штатные задачи appstack: бэкап, замена моделей.
+# Штатные задачи aistack: бэкап, замена моделей.
 # Запускают задачи движка напрямую (тот же код, что и меню).
 
 # ── backup ────────────────────────────────────────────────────────────────
 tasks_backup() {
-  local ui; ui=$(appstack_ui_dir) || { echo "не найден install/ui" >&2; return 1; }
-  local st=/tmp/appstack-engine
+  local ui; ui=$(aistack_ui_dir) || { echo "не найден install/ui" >&2; return 1; }
+  local st=/tmp/aistack-engine
   mkdir -p "$st"
   echo "backup" > "$st/selected"
   rm -f "$st"/{status,done,errors,stopped,skipped}

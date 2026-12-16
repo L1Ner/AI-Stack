@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Тест режимов памяти: вызывает embed_mode_menu с подставленным вводом.
 set -uo pipefail
-export APPSTACK_NO_MAIN=1
+export AISTACK_NO_MAIN=1
 export TERM=xterm-256color
-ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+ROOT="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$ROOT/install/ui" || exit 1
 # shellcheck disable=SC1091
 source ./menu.sh >/dev/null 2>&1 || true

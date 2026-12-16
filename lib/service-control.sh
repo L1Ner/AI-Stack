@@ -18,7 +18,7 @@ _svc_data() {  # где данные (для честного сообщения
     ollama)    echo "/usr/share/ollama" ;;
     n8n)       echo "docker volume n8n_data" ;;
     hermes)    echo "/root/.hermes" ;;
-    searxng)   echo "/etc/appstack/searxng" ;;
+    searxng)   echo "/etc/aistack/searxng" ;;
     *)         echo "—" ;;
   esac
 }
@@ -74,7 +74,7 @@ svc_list() {
   done
   echo
   echo "Остановка не удаляет данные: они на диске."
-  echo "Автозапуск: appstack <сервис> autostart on|off"
+  echo "Автозапуск: aistack <сервис> autostart on|off"
 }
 
 svc_stop() {
@@ -136,13 +136,13 @@ svc_autostart_set() {
       else systemctl disable "$id" >/dev/null 2>&1; fi ;;
   esac
   # запомнить в профиле
-  if [[ -f /etc/appstack/profile.yaml ]]; then
-    if grep -q "^  ${id}_autostart:" /etc/appstack/profile.yaml 2>/dev/null; then
-      sed -i.bak "s|^  ${id}_autostart:.*|  ${id}_autostart: $mode|" /etc/appstack/profile.yaml
+  if [[ -f /etc/aistack/profile.yaml ]]; then
+    if grep -q "^  ${id}_autostart:" /etc/aistack/profile.yaml 2>/dev/null; then
+      sed -i.bak "s|^  ${id}_autostart:.*|  ${id}_autostart: $mode|" /etc/aistack/profile.yaml
     else
-      printf '  %s_autostart: %s\n' "$id" "$mode" >> /etc/appstack/profile.yaml
+      printf '  %s_autostart: %s\n' "$id" "$mode" >> /etc/aistack/profile.yaml
     fi
-    rm -f /etc/appstack/profile.yaml.bak
+    rm -f /etc/aistack/profile.yaml.bak
   fi
   echo "✓ автозапуск $id: $mode (сейчас: $(_svc_autostart "$id"))"
 }
@@ -211,7 +211,7 @@ PY
     echo "  ⚠ нет в store: $miss"
     echo "  ⓘ memory index резолвит ВСЕ секреты конфига — с отсутствующими упадёт."
     echo "    Временно отключаю ссылки, после переиндексации верну как было."
-    cp "$cfg" /tmp/appstack-memreindex.bak 2>/dev/null
+    cp "$cfg" /tmp/aistack-memreindex.bak 2>/dev/null
     python3 - "$cfg" $miss <<'PY'
 import json,sys
 cfg=sys.argv[1]; missing=set(sys.argv[2:])
@@ -282,9 +282,9 @@ except Exception: pass" 2>/dev/null); do
 
   # 4. вернуть конфиг и поднять gateway
   if (( restored )); then
-    cp /tmp/appstack-memreindex.bak "$cfg" 2>/dev/null
+    cp /tmp/aistack-memreindex.bak "$cfg" 2>/dev/null
     chown openclaw:openclaw "$cfg" 2>/dev/null || true
-    rm -f /tmp/appstack-memreindex.bak
+    rm -f /tmp/aistack-memreindex.bak
     echo
     echo "  ✓ конфиг восстановлен"
   fi

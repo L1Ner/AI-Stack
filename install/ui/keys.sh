@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Запись секретов интерфейса в /etc/appstack/secrets.yaml (идемпотентно, 0600).
-SECRETS_FILE="${SECRETS_FILE:-/etc/appstack/secrets.yaml}"
+# Запись секретов интерфейса в /etc/aistack/secrets.yaml (идемпотентно, 0600).
+SECRETS_FILE="${SECRETS_FILE:-/etc/aistack/secrets.yaml}"
 
 keys_set() {
   local name="$1" value="$2" f="$SECRETS_FILE" tmp

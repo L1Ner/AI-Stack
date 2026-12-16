@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Самопроверка appstack на живом сервере: что реально работает.
+# Самопроверка aistack на живом сервере: что реально работает.
 set -uo pipefail
-# корень определяем от своего расположения (может быть /opt/appstack/current)
-ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-APPSTACK_BIN="$ROOT/appstack"
+# корень определяем от своего расположения (может быть /opt/aistack/current)
+ROOT="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+AISTACK_BIN="$ROOT/aistack"
 PASS=0; FAIL=0; SKIP=0
 ok(){ printf '  \033[32m✓\033[0m %s\n' "$1"; PASS=$((PASS+1)); }
 no(){ printf '  \033[31m✗\033[0m %s\n' "$1"; FAIL=$((FAIL+1)); }
@@ -11,16 +11,16 @@ sk(){ printf '  \033[33m○\033[0m %s\n' "$1"; SKIP=$((SKIP+1)); }
 has(){ command -v "$1" >/dev/null 2>&1; }
 
 echo "=== 1. Точка входа ==="
-has appstack || [[ -x $APPSTACK_BIN ]] && ok "appstack найден" || no "appstack не найден"
-$APPSTACK_BIN version >/dev/null 2>&1 && ok "appstack version работает" || no "version не работает"
-$APPSTACK_BIN help >/dev/null 2>&1 && ok "appstack help работает" || no "help не работает"
+has aistack || [[ -x $AISTACK_BIN ]] && ok "aistack найден" || no "aistack не найден"
+$AISTACK_BIN version >/dev/null 2>&1 && ok "aistack version работает" || no "version не работает"
+$AISTACK_BIN help >/dev/null 2>&1 && ok "aistack help работает" || no "help не работает"
 
 echo "=== 2. База ==="
 systemctl is-active --quiet caddy && ok "Caddy активен" || no "Caddy не активен"
 systemctl is-active --quiet docker && ok "Docker активен" || no "Docker не активен"
 systemctl is-active --quiet chrony && ok "chrony активен" || sk "chrony не установлен"
 timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes && ok "время синхронизировано" || no "время не синхронизировано"
-[[ -f /etc/apt/preferences.d/appstack ]] && ok "apt pinning применён" || no "apt pinning отсутствует"
+[[ -f /etc/apt/preferences.d/aistack ]] && ok "apt pinning применён" || no "apt pinning отсутствует"
 swapon --show 2>/dev/null | grep -q . && ok "swap есть" || sk "swap отсутствует"
 
 echo "=== 3. OpenClaw ==="
@@ -85,7 +85,7 @@ curl -sf --max-time 5 "http://127.0.0.1:8888/search?q=t&format=json" >/dev/null 
 curl -sf --max-time 3 http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && ok "Ollama API" || sk "Ollama API недоступен"
 
 echo "=== 5. HTTPS ==="
-if [[ -r /etc/appstack/web.yaml ]]; then
+if [[ -r /etc/aistack/web.yaml ]]; then
   while IFS=':' read -r svc host; do
     svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
     [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue
@@ -97,7 +97,7 @@ if [[ -r /etc/appstack/web.yaml ]]; then
       code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 12 "https://$host" 2>/dev/null)
       [[ "$code" =~ ^(200|301|302|401|403)$ ]] && ok "$svc: https://$host → $code" || no "$svc: https://$host → $code"
     fi
-  done < /etc/appstack/web.yaml
+  done < /etc/aistack/web.yaml
 else
   sk "web.yaml отсутствует"
 fi

@@ -39,9 +39,9 @@ jobs:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
         run: |
           if [ -n "${MINISIGN_SECRET_KEY:-}" ]; then
-            printf '%s' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/appstack.key"
-            chmod 600 "$RUNNER_TEMP/appstack.key"
-            echo "path=$RUNNER_TEMP/appstack.key" >> "$GITHUB_OUTPUT"
+            printf '%s' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/aistack.key"
+            chmod 600 "$RUNNER_TEMP/aistack.key"
+            echo "path=$RUNNER_TEMP/aistack.key" >> "$GITHUB_OUTPUT"
             echo "signed=1" >> "$GITHUB_OUTPUT"
           else
             echo "signed=0" >> "$GITHUB_OUTPUT"
@@ -60,9 +60,9 @@ jobs:
 
       - name: Smoke-тест собранного
         run: |
-          mkdir -p /tmp/x && tar -xzf dist/appstack.tar.gz -C /tmp/x
-          bash -n /tmp/x/appstack/appstack
-          /tmp/x/appstack/appstack version
+          mkdir -p /tmp/x && tar -xzf dist/aistack.tar.gz -C /tmp/x
+          bash -n /tmp/x/aistack/aistack
+          /tmp/x/aistack/aistack version
 
       - name: Публикация релиза
         uses: softprops/action-gh-release@v2
@@ -71,12 +71,12 @@ jobs:
           draft: false
           prerelease: ${{ contains(steps.ver.outputs.version, '-') }}
           files: |
-            dist/appstack.tar.gz
+            dist/aistack.tar.gz
             dist/SHA256SUMS
             dist/SHA256SUMS.minisig
           fail_on_unmatched_files: false
           body: |
-            ## appstack ${{ steps.ver.outputs.version }}
+            ## aistack ${{ steps.ver.outputs.version }}
 
             Установка:
 

@@ -8,7 +8,7 @@ critical: false
 deps: [packages, docker]
 order: 90
 check: "command -v restic"
-install: "docker-тома (stop→tar→start) + /etc/appstack + ~/.openclaw + restic backup + check + forget"
+install: "docker-тома (stop→tar→start) + /etc/aistack + ~/.openclaw + restic backup + check + forget"
 questions:
   - key: s3_bucket
     prompt: "S3 bucket"

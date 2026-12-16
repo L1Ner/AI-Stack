@@ -12,5 +12,5 @@ install: |
   curl -fsSL https://ollama.com/install.sh | sh
   systemctl enable --now ollama
   # модель берём ту же, что выбрана у облачного провайдера
-  MODEL=$(grep -A1 'embed_local' /etc/appstack/profile.yaml | tail -1 | awk '{print $2}')
+  MODEL=$(grep -A1 'embed_local' /etc/aistack/profile.yaml | tail -1 | awk '{print $2}')
   [ -n "$MODEL" ] && ollama pull "$MODEL" || ollama pull nomic-embed-text

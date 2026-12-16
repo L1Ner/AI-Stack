@@ -64,7 +64,7 @@ except Exception: pass" 2>/dev/null | while read -r ag; do
       reasoning__oc config set "agents.entries.$ag.reasoningDefault" "$mode" "${args[@]}" 2>&1 | tail -1
     done
   fi
-  (( dry )) || echo "→ применить: перезапустить gateway (appstack doctor покажет статус)"
+  (( dry )) || echo "→ применить: перезапустить gateway (aistack doctor покажет статус)"
 }
 
 # выключить размышления и служебные сообщения разом

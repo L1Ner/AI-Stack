@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AppStack — текстовое меню: диагностика, сервисы, настройки, установка, проверка.
+# AI-Stack — текстовое меню: диагностика, сервисы, настройки, установка, проверка.
 set -uo pipefail
 
 # значение из простого YAML: всё после первого ": " (не режет URL по "://")
@@ -11,7 +11,7 @@ yaml_val() {  # yaml_val <файл> <ключ>
 # BASH_SOURCE работает и при запуске, и при source (иначе ломаются libs)
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=""
-for _c in "$HERE" "$HERE/../.." /opt/appstack /root/ui; do
+for _c in "$HERE" "$HERE/../.." /opt/aistack /root/ui; do
   [[ -d "$_c/services.d" ]] && { ROOT=$(cd "$_c" && pwd); break; }
 done
 ROOT="${ROOT:-$HERE}"
@@ -22,7 +22,7 @@ prov_load 2>/dev/null || true
 B=$'\e[1m'; D=$'\e[2m'; R=$'\e[0m'
 C1=$'\e[38;5;45m'; C2=$'\e[38;5;141m'; OK=$'\e[38;5;78m'
 NO=$'\e[38;5;203m'; WARN=$'\e[38;5;214m'; DIM=$'\e[38;5;244m'
-ST=/tmp/appstack-engine
+ST=/tmp/aistack-engine
 W=74
 
 preflight() {
@@ -218,7 +218,7 @@ profile_set() {  # profile_set путь значение
   python3 - "$1" "$2" <<'PY' 2>/dev/null
 import sys,os
 path,val=sys.argv[1],sys.argv[2]
-f="/etc/appstack/profile.yaml"
+f="/etc/aistack/profile.yaml"
 d={}
 if os.path.exists(f):
     stack=[]
@@ -275,9 +275,9 @@ ask_question() {
   [[ -z "$a" ]] && return 0
   # пароль restic — сразу в файл 0600 (нужен при восстановлении)
   if [[ "$key" == "restic_password" ]]; then
-    printf '%s' "$a" > /etc/appstack/restic-password.txt
-    chmod 600 /etc/appstack/restic-password.txt
-    printf '   %s✓ пароль сохранён в /etc/appstack/restic-password.txt%s\n' "$OK" "$R"
+    printf '%s' "$a" > /etc/aistack/restic-password.txt
+    chmod 600 /etc/aistack/restic-password.txt
+    printf '   %s✓ пароль сохранён в /etc/aistack/restic-password.txt%s\n' "$OK" "$R"
   fi
   # S3 endpoint — проверяем, что хранилище достижимо
   if [[ "$key" == "s3_endpoint" ]]; then
@@ -320,7 +320,7 @@ VIS_RE='(vl|vision|4o|gemini|claude|llava|pixtral|qwen-vl)'
 
 
 # ── провайдеры ──────────────────────────────────────────────────────
-PROVYAML=/etc/appstack/providers.yaml
+PROVYAML=/etc/aistack/providers.yaml
 prov_used_slots() {   # $1 = provider id -> строки вида "слот: model"
   local pid="$1" slot val
   for slot in model fallbacks utilityModel decisionModel imageModel voiceModel pdfModel embedModel; do
@@ -354,8 +354,8 @@ prov_list() {
     [[ -n "$id" ]] || continue
     nmodels=0
     h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-    local _cf="/etc/appstack/model-catalogs/$id.json"
-    [[ -r "$_cf" ]] || _cf="/etc/appstack/model-catalogs/$h.json"
+    local _cf="/etc/aistack/model-catalogs/$id.json"
+    [[ -r "$_cf" ]] || _cf="/etc/aistack/model-catalogs/$h.json"
     if [[ -r "$_cf" ]]; then
       nmodels=$(python3 -c "
 import json
@@ -368,7 +368,7 @@ print(len(d.get('models', d.get('data',[]))))" 2>/dev/null || echo 0)
   done < "$tmp"
   rm -f "$tmp"
 }
-prov_add() { local id="$1" ep="$2" key="$3"; mkdir -p /etc/appstack; touch "$PROVYAML"
+prov_add() { local id="$1" ep="$2" key="$3"; mkdir -p /etc/aistack; touch "$PROVYAML"
   if grep -q "^  - id: $id$" "$PROVYAML"; then
     python3 - "$PROVYAML" "$id" "$ep" <<'PY'
 import sys,re
@@ -394,9 +394,9 @@ PY
 prov_pick_models() {   # $1=id $2=endpoint -> файл со списком моделей
   local id="$1" ep="$2" h catalog a n sel=() rec=()
   h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-  catalog="/etc/appstack/model-catalogs/$id.json"
+  catalog="/etc/aistack/model-catalogs/$id.json"
   # совместимость со старым именем по sha1
-  [[ -r "$catalog" ]] || catalog="/etc/appstack/model-catalogs/$h.json"
+  [[ -r "$catalog" ]] || catalog="/etc/aistack/model-catalogs/$h.json"
   if [[ ! -r "$catalog" ]]; then
     printf '%s' "[]" > "/tmp/models-$id.json"; return 0
   fi
@@ -527,7 +527,7 @@ materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2
     # Yandex AI Studio: id модели = gpt://<folder>/<model>
     local _fld=""
     if [[ -r "$ROOT/providers.d/$id.json" ]] && grep -q '"requiresFolderId"' "$ROOT/providers.d/$id.json" 2>/dev/null; then
-      _fld=$(yaml_val /etc/appstack/profile.yaml yandex_folder_id 2>/dev/null || true)
+      _fld=$(yaml_val /etc/aistack/profile.yaml yandex_folder_id 2>/dev/null || true)
     fi
     models=$(python3 - "$mfile" "$ep" "$_fld" <<'PYMOD'
 import json,sys
@@ -603,16 +603,16 @@ menu_providers() {
                echo "   ${WARN}без folder id провайдер работать не будет${R}"; continue
              fi
              # сохраняем в профиль
-             if [[ -f /etc/appstack/profile.yaml ]]; then
-               if grep -q "^  ${_pk}:" /etc/appstack/profile.yaml 2>/dev/null; then
-                 sed -i.bak "s|^  ${_pk}:.*|  ${_pk}: ${_folder}|" /etc/appstack/profile.yaml
-                 rm -f /etc/appstack/profile.yaml.bak
+             if [[ -f /etc/aistack/profile.yaml ]]; then
+               if grep -q "^  ${_pk}:" /etc/aistack/profile.yaml 2>/dev/null; then
+                 sed -i.bak "s|^  ${_pk}:.*|  ${_pk}: ${_folder}|" /etc/aistack/profile.yaml
+                 rm -f /etc/aistack/profile.yaml.bak
                else
-                 printf '  %s: %s\n' "$_pk" "$_folder" >> /etc/appstack/profile.yaml
+                 printf '  %s: %s\n' "$_pk" "$_folder" >> /etc/aistack/profile.yaml
                fi
              else
-               mkdir -p /etc/appstack
-               printf 'server:\n  user_tz: Europe/Moscow\n  %s: %s\n' "$_pk" "$_folder" > /etc/appstack/profile.yaml
+               mkdir -p /etc/aistack
+               printf 'server:\n  user_tz: Europe/Moscow\n  %s: %s\n' "$_pk" "$_folder" > /etc/aistack/profile.yaml
              fi
              echo "   ${OK}✓ folder id сохранён${R}"
            fi
@@ -623,12 +623,12 @@ menu_providers() {
            # скачиваем каталог моделей
            code=$(timeout 20 curl -s -o "/tmp/cat-$id.json" -w '%{http_code}' -H "Authorization: Bearer $k" "${ep%/}/models" 2>/dev/null)
            if [[ "$code" == "200" ]]; then
-             mkdir -p /etc/appstack/model-catalogs
+             mkdir -p /etc/aistack/model-catalogs
              # каталог храним как <provider>.json с обрезанными полями (TTL 24ч)
              if type catalog_save >/dev/null 2>&1; then
                catalog_save "$id" "/tmp/cat-$id.json"
              else
-               cp "/tmp/cat-$id.json" "/etc/appstack/model-catalogs/$id.json"
+               cp "/tmp/cat-$id.json" "/etc/aistack/model-catalogs/$id.json"
              fi
            fi
            if prov_pick_models "$id" "$ep"; then
@@ -719,7 +719,7 @@ all_models() {
   while IFS='|' read -r pid ep _k _has _nm; do
     [[ -n "$pid" && -n "$ep" ]] || continue
     h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-    f="/etc/appstack/model-catalogs/$h.json"
+    f="/etc/aistack/model-catalogs/$h.json"
     [[ -r "$f" ]] || continue
     python3 - "$f" "$pid" <<'PY' 2>/dev/null
 import json,sys
@@ -766,10 +766,10 @@ prov_of_model() {   # $1=tw/model -> id провайдера
   printf '%s' "${1%%/*}"
 }
 prov_endpoint() {   # $1=id -> endpoint
-  awk -v p="$1" '$0 ~ "- id: "p"$"{f=1} f&&/endpoint:/{print $2;exit}' /etc/appstack/providers.yaml 2>/dev/null
+  awk -v p="$1" '$0 ~ "- id: "p"$"{f=1} f&&/endpoint:/{print $2;exit}' /etc/aistack/providers.yaml 2>/dev/null
 }
 prov_keyname() {    # $1=id -> имя секрета
-  awk -v p="$1" '$0 ~ "- id: "p"$"{f=1} f&&/key:/{print $2;exit}' /etc/appstack/providers.yaml 2>/dev/null
+  awk -v p="$1" '$0 ~ "- id: "p"$"{f=1} f&&/key:/{print $2;exit}' /etc/aistack/providers.yaml 2>/dev/null
 }
 
 
@@ -1057,9 +1057,9 @@ provider_setup() {
   code=$(timeout 15 curl -s -o /tmp/oc-models.json -w '%{http_code}' \
            -H "Authorization: Bearer $key" "$ep/models" 2>/dev/null)
   if [[ "$code" == "200" ]]; then
-    mkdir -p /etc/appstack/model-catalogs
+    mkdir -p /etc/aistack/model-catalogs
     local h; h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-    cp /tmp/oc-models.json "/etc/appstack/model-catalogs/$h.json"
+    cp /tmp/oc-models.json "/etc/aistack/model-catalogs/$h.json"
     mapfile -t ids < <(python3 -c "
 import json;d=json.load(open('/tmp/oc-models.json'));rows=d.get('data',d if isinstance(d,list) else [])
 print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
@@ -1494,26 +1494,26 @@ menu_service() {
     _clr
     box "Диагностика" \
       "  1) Обновить систему (apt upgrade)" \
-      "  2) Обновления безопасности: $([ -f /etc/cron.d/appstack-auto ] && echo вкл || echo выкл)" \
+      "  2) Обновления безопасности: $([ -f /etc/cron.d/aistack-auto ] && echo вкл || echo выкл)" \
       "  3) Версии компонентов" \
       "  4) Лог (с фильтром)" \
       "  5) Повторить упавшую задачу" \
       "  6) Домены сервисов" \
-      "  7) Язык: ${APPSTACK_LANG:-ru}" \
+      "  7) Язык: ${AISTACK_LANG:-ru}" \
       "  8) О программе" \
-      "  9) Полная проверка (appstack doctor)" \
-      "  10) Обновить AppStack" \
-      "  11) Бэкап по расписанию: $(systemctl is-active appstack-backup.timer 2>/dev/null || echo нет)" \
+      "  9) Полная проверка (aistack doctor)" \
+      "  10) Обновить AI-Stack" \
+      "  11) Бэкап по расписанию: $(systemctl is-active aistack-backup.timer 2>/dev/null || echo нет)" \
       "" "  0) Назад"
     ask_num "Выбор [0-11]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
       11) _clr
-          local bst; bst=$(systemctl is-active appstack-backup.timer 2>/dev/null || echo "нет")
+          local bst; bst=$(systemctl is-active aistack-backup.timer 2>/dev/null || echo "нет")
           box "Бэкап по расписанию" \
             "  сейчас: $bst" \
-            "  расписание: $(grep '^OnCalendar=' /etc/systemd/system/appstack-backup.timer 2>/dev/null | cut -d= -f2- || echo '—')" \
+            "  расписание: $(grep '^OnCalendar=' /etc/systemd/system/aistack-backup.timer 2>/dev/null | cut -d= -f2- || echo '—')" \
             "" \
             "  1) Включить (ежедневно 03:30)" \
             "  2) Выключить" \
@@ -1528,9 +1528,9 @@ menu_service() {
       1) clear; box "Обновление системы" "  запускаю apt upgrade…"
          printf "upgrade\n" > "$ST/selected"; run_action bash "$HERE/engine.sh" >/dev/null 2>&1
          _clr; box "Обновление системы" "$(grep -aE '✓|⚠' "$ST/engine.log" | tail -3)"; pause ;;
-      2) if [[ -f /etc/cron.d/appstack-auto ]]; then rm -f /etc/cron.d/appstack-auto
-         else printf '0 4 * * * root cd /root/ui && bash engine.sh >> /var/log/appstack-auto.log 2>&1\n' > /etc/cron.d/appstack-auto
-              chmod 644 /etc/cron.d/appstack-auto; fi; sleep 1 ;;
+      2) if [[ -f /etc/cron.d/aistack-auto ]]; then rm -f /etc/cron.d/aistack-auto
+         else printf '0 4 * * * root cd /root/ui && bash engine.sh >> /var/log/aistack-auto.log 2>&1\n' > /etc/cron.d/aistack-auto
+              chmod 644 /etc/cron.d/aistack-auto; fi; sleep 1 ;;
       3) clear; box "Версии компонентов" \
            "  ОС:       $(. /etc/os-release; echo "$PRETTY_NAME")" \
            "  ядро:     $(uname -r)" \
@@ -1577,30 +1577,30 @@ menu_service() {
            4) printf '   слово: '; IFS= read -r a; grep -a -- "$a" "$ST/engine.log" | colored_log | less -R ;;
          esac ;;
       6) local kl=()
-         if [[ -r /etc/appstack/web.yaml ]]; then
+         if [[ -r /etc/aistack/web.yaml ]]; then
            while IFS=':' read -r svc host; do
              svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
              [[ -z "$svc" || "$svc" == "hosts" || "$svc" == "web" ]] && continue
              if [[ -z "$host" ]]; then kl+=("  $(printf '%-12s' "$svc") только localhost")
              else kl+=("  $(printf '%-12s' "$svc") https://$host"); fi
-           done < /etc/appstack/web.yaml
+           done < /etc/aistack/web.yaml
          else kl+=("  web.yaml не найден"); fi
          _clr; box "Домены сервисов" "${kl[@]}"; pause ;;
       7) clear; box "Язык" "  1) Русский" "  2) English" "" "  0) Назад"
          ask_num "Выбор: " || continue
-         [[ "$REPLY" == "1" ]] && APPSTACK_LANG=ru
-         [[ "$REPLY" == "2" ]] && APPSTACK_LANG=en ;;
-      10) local ab2; ab2=$(appstack_bin)
-         if [[ -z "$ab2" ]]; then clear; box "Обновление AppStack" "  appstack не найден"; pause; continue; fi
-         _clr; box "Обновление AppStack" "  текущая: $("$ab2" version | awk '{print $2}')" "" "  запускаю self update…"
+         [[ "$REPLY" == "1" ]] && AISTACK_LANG=ru
+         [[ "$REPLY" == "2" ]] && AISTACK_LANG=en ;;
+      10) local ab2; ab2=$(aistack_bin)
+         if [[ -z "$ab2" ]]; then clear; box "Обновление AI-Stack" "  aistack не найден"; pause; continue; fi
+         _clr; box "Обновление AI-Stack" "  текущая: $("$ab2" version | awk '{print $2}')" "" "  запускаю self update…"
          "$ab2" self update 2>&1 | tail -20
          pause ;;
-      9) local ab; ab=$(appstack_bin)
-         if [[ -z "$ab" ]]; then clear; box "Полная проверка" "  appstack не найден"; pause; continue; fi
-         _clr; box "Полная проверка" "  запускаю appstack doctor…"
+      9) local ab; ab=$(aistack_bin)
+         if [[ -z "$ab" ]]; then clear; box "Полная проверка" "  aistack не найден"; pause; continue; fi
+         _clr; box "Полная проверка" "  запускаю aistack doctor…"
          "$ab" doctor 2>&1 | tail -40
          pause ;;
-      8) clear; box "О программе" "  AppStack — управление личным сервером" "  версия 0.3 · личное использование" "  документация: docs.openclaw.ai"; pause ;;
+      8) clear; box "О программе" "  AI-Stack — управление личным сервером" "  версия 0.3 · личное использование" "  документация: docs.openclaw.ai"; pause ;;
     esac
   done
 }
@@ -1610,7 +1610,7 @@ menu_service() {
 
 
 menu_open() {
-  local f=/etc/appstack/web.yaml svc host lines=()
+  local f=/etc/aistack/web.yaml svc host lines=()
   if [[ -r "$f" ]]; then
     while IFS=':' read -r svc host; do
       svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
@@ -1785,7 +1785,7 @@ menu_services_list() {
 
 caddy_sync() {
   # синхронизирует Caddyfile с web.yaml: openclaw→18789, n8n→5678, wpp→8080
-  local wy=/etc/appstack/web.yaml cf=/etc/caddy/Caddyfile svc host port
+  local wy=/etc/aistack/web.yaml cf=/etc/caddy/Caddyfile svc host port
   [[ -r "$wy" ]] || return 0
   local tmp _em; tmp=$(mktemp --suffix=.caddyfile)
   _em=$(profile_get server.acme_email 2>/dev/null)
@@ -1809,7 +1809,7 @@ caddy_sync() {
       echo "$host {"
       echo "encode zstd gzip"
       if [[ "$svc" == "ghostdesk" ]]; then
-        local _gp; _gp=$(yaml_val /etc/appstack/secrets.yaml GHOSTDESK_VNC_PASSWORD)
+        local _gp; _gp=$(yaml_val /etc/aistack/secrets.yaml GHOSTDESK_VNC_PASSWORD)
         if [[ -n "$_gp" ]]; then
           echo "basic_auth {"
           echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
@@ -1890,7 +1890,7 @@ menu_card() {
       5) rel=$(sed -n '/^relations:/,/^[a-z]/p' "$ROOT/services.d/$id.yaml" 2>/dev/null | grep -oE 'service: [a-z0-9-]+' | awk '{print $2}')
          local rl=(); if [[ -z "$rel" ]]; then rl+=("  нет связей"); else for r in $rel; do rl+=("  • ${NAME_OF[$r]:-$r} ($(svc_status "$r"))"); done; fi
          _clr; box "Связанные сервисы" "${rl[@]}"; pause ;;
-      6) local cur; cur=$(awk -v k="$id" '$1==k":"{print $2}' /etc/appstack/web.yaml 2>/dev/null | tr -d '"')
+      6) local cur; cur=$(awk -v k="$id" '$1==k":"{print $2}' /etc/aistack/web.yaml 2>/dev/null | tr -d '"')
          _clr; box "Домен" "  сейчас: ${cur:-не задан}" "" \
            "  введите домен (например n8n.example.com)" \
            "  Enter — оставить как есть · - — убрать публикацию"
@@ -1905,7 +1905,7 @@ menu_card() {
            python3 - "$id" "$a" <<'PY' 2>/dev/null
 import sys,re,os
 sid,host=sys.argv[1],sys.argv[2]
-f='/etc/appstack/web.yaml'
+f='/etc/aistack/web.yaml'
 lines=open(f).read().splitlines() if os.path.exists(f) else ['web:','  hosts:']
 out=[];done=False
 for l in lines:
@@ -1958,7 +1958,7 @@ PY
            docker volume rm "${id}_data" >/dev/null 2>&1 || true
            python3 - "$id" <<'PY' 2>/dev/null
 import sys,re,os
-sid=sys.argv[1]; f='/etc/appstack/web.yaml'
+sid=sys.argv[1]; f='/etc/aistack/web.yaml'
 if os.path.exists(f):
     lines=[l for l in open(f).read().splitlines() if not re.match(r'\s+'+re.escape(sid)+r':', l)]
     open(f,'w').write('\n'.join(lines)+'\n')
@@ -1979,9 +1979,9 @@ PY
 
 
 # ── мини-библиотека UI (рефакторинг) ────────────────────────────────
-appstack_bin() {
+aistack_bin() {
   local c
-  for c in "${ROOT}/appstack" /root/appstack /opt/appstack/appstack "$(command -v appstack 2>/dev/null)"; do
+  for c in "${ROOT}/aistack" /root/aistack /opt/aistack/aistack "$(command -v aistack 2>/dev/null)"; do
     [[ -n "$c" && -x "$c" ]] && { printf '%s' "$c"; return 0; }
   done
   return 1
@@ -2106,7 +2106,7 @@ draw_main() {
   else
     overall="0 из $_t · не настроен"
   fi
-  local hdr="AppStack · $(hostname -s)"
+  local hdr="AI-Stack · $(hostname -s)"
   # правая колонка со статусом
   local pad=$(( W - ${#hdr} - ${#overall} ))
   (( pad < 1 )) && pad=1
@@ -2216,7 +2216,7 @@ except Exception: sys.exit(1)" 2>/dev/null; then
 # Hermes Agent: выбор образа — обычный или с рабочим столом.
 hermes_setup() {
   local a cur
-  cur=$(grep -m1 '^HERMES_EDITION=' /etc/appstack/hermes.env 2>/dev/null | cut -d= -f2)
+  cur=$(grep -m1 '^HERMES_EDITION=' /etc/aistack/hermes.env 2>/dev/null | cut -d= -f2)
   cur=${cur:-stable}
   while :; do
     _clr
@@ -2239,14 +2239,14 @@ hermes_setup() {
       1|2)
         local img=stable
         [[ "$a" == "2" ]] && img=stable-desktop
-        mkdir -p /etc/appstack
-        if grep -q '^HERMES_EDITION=' /etc/appstack/hermes.env 2>/dev/null; then
-          sed -i.bak "s|^HERMES_EDITION=.*|HERMES_EDITION=$img|" /etc/appstack/hermes.env
-          rm -f /etc/appstack/hermes.env.bak
+        mkdir -p /etc/aistack
+        if grep -q '^HERMES_EDITION=' /etc/aistack/hermes.env 2>/dev/null; then
+          sed -i.bak "s|^HERMES_EDITION=.*|HERMES_EDITION=$img|" /etc/aistack/hermes.env
+          rm -f /etc/aistack/hermes.env.bak
         else
-          printf 'HERMES_EDITION=%s\n' "$img" > /etc/appstack/hermes.env
+          printf 'HERMES_EDITION=%s\n' "$img" > /etc/aistack/hermes.env
         fi
-        chmod 600 /etc/appstack/hermes.env
+        chmod 600 /etc/aistack/hermes.env
         _clr
         echo "   образ: nousresearch/hermes-agent:$img"
         echo "   пересоздаю контейнер…"
@@ -2309,7 +2309,7 @@ except Exception: print('?')" 2>/dev/null)
 draw_first_run() {
   _clr
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  local hdr="AppStack · $(hostname -s)" ov="○ первый запуск"
+  local hdr="AI-Stack · $(hostname -s)" ov="○ первый запуск"
   local pad=$(( W - ${#hdr} - ${#ov} ))
   (( pad < 1 )) && pad=1
   printf '%s║ %s%s%*s%s%s ║%s\n' "$C1" "$B" "$hdr" "$pad" "" "$DIM" "$ov" "$R"
@@ -2381,8 +2381,8 @@ first_run_mode() {
 }
 
 
-# Если APPSTACK_NO_MAIN=1 — только загружаем функции (для тестов/автоматизации)
-if [[ -z "${APPSTACK_NO_MAIN:-}" ]]; then
+# Если AISTACK_NO_MAIN=1 — только загружаем функции (для тестов/автоматизации)
+if [[ -z "${AISTACK_NO_MAIN:-}" ]]; then
 preflight
 mkdir -p "$ST"
 if ! job_running; then rm -f "$ST/status" "$ST/progress"; echo "0/0" > "$ST/progress"; fi
@@ -2435,8 +2435,8 @@ while :; do
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
       0|q|Q) clear; exit 0 ;;
-      l|L) [[ "${APPSTACK_LANG:-ru}" == "ru" ]] && APPSTACK_LANG=en || APPSTACK_LANG=ru
-           echo "   язык: $APPSTACK_LANG"; sleep 1 ;;
+      l|L) [[ "${AISTACK_LANG:-ru}" == "ru" ]] && AISTACK_LANG=en || AISTACK_LANG=ru
+           echo "   язык: $AISTACK_LANG"; sleep 1 ;;
       "") : ;;
     esac
   fi

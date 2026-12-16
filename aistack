@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# appstack — точка входа.
+# aistack — точка входа.
 set -Eeuo pipefail
 
-APPSTACK_VERSION="0.12.0"
+AISTACK_VERSION="0.12.0"
 
-# Разрешаем симлинк: /usr/local/bin/appstack → /opt/appstack/appstack.
-# Без этого APPSTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
-appstack_resolve_self() {
+# Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
+# Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
+aistack_resolve_self() {
   local src="${BASH_SOURCE[0]}" dir
   while [[ -L "$src" ]]; do
     dir=$(cd -P "$(dirname "$src")" && pwd)
@@ -15,16 +15,16 @@ appstack_resolve_self() {
   done
   cd -P "$(dirname "$src")" && pwd
 }
-APPSTACK_ROOT="$(appstack_resolve_self)"
-if [[ -f "${APPSTACK_ROOT}/VERSION" ]]; then
-  APPSTACK_VERSION=$(head -n1 "${APPSTACK_ROOT}/VERSION" 2>/dev/null || true)
-  [[ -n "$APPSTACK_VERSION" ]] || APPSTACK_VERSION="0.0.0-unknown"
+AISTACK_ROOT="$(aistack_resolve_self)"
+if [[ -f "${AISTACK_ROOT}/VERSION" ]]; then
+  AISTACK_VERSION=$(head -n1 "${AISTACK_ROOT}/VERSION" 2>/dev/null || true)
+  [[ -n "$AISTACK_VERSION" ]] || AISTACK_VERSION="0.0.0-unknown"
 fi
 
 # Каталог текстового интерфейса (TUI).
-appstack_ui_dir() {
+aistack_ui_dir() {
   local d
-  for d in "${APPSTACK_ROOT}/install/ui" /root/ui /opt/appstack/install/ui; do
+  for d in "${AISTACK_ROOT}/install/ui" /root/ui /opt/aistack/install/ui; do
     [[ -f "${d}/menu.sh" ]] && { printf '%s' "$d"; return 0; }
   done
   return 1
@@ -35,50 +35,50 @@ GROUP_FILTER=""
 DOCTOR_NOTIFY=0
 
 # shellcheck source=lib/oc.sh
-source "${APPSTACK_ROOT}/lib/oc.sh"
+source "${AISTACK_ROOT}/lib/oc.sh"
 # shellcheck source=lib/core.sh
-source "${APPSTACK_ROOT}/lib/core.sh"
+source "${AISTACK_ROOT}/lib/core.sh"
 # shellcheck source=lib/doctor.sh
-source "${APPSTACK_ROOT}/lib/doctor.sh"
+source "${AISTACK_ROOT}/lib/doctor.sh"
 # shellcheck source=lib/self.sh
-source "${APPSTACK_ROOT}/lib/self.sh"
+source "${AISTACK_ROOT}/lib/self.sh"
 # shellcheck source=lib/tasks.sh
-source "${APPSTACK_ROOT}/lib/tasks.sh"
+source "${AISTACK_ROOT}/lib/tasks.sh"
 # shellcheck source=lib/model-probe.sh
-source "${APPSTACK_ROOT}/lib/model-probe.sh"
+source "${AISTACK_ROOT}/lib/model-probe.sh"
 # shellcheck source=lib/models.sh
-source "${APPSTACK_ROOT}/lib/models.sh"
+source "${AISTACK_ROOT}/lib/models.sh"
 # shellcheck source=lib/catalog.sh
-source "${APPSTACK_ROOT}/lib/catalog.sh"
+source "${AISTACK_ROOT}/lib/catalog.sh"
 # shellcheck source=lib/stt.sh
-source "${APPSTACK_ROOT}/lib/stt.sh"
+source "${AISTACK_ROOT}/lib/stt.sh"
 # shellcheck source=lib/browser-mode.sh
-source "${APPSTACK_ROOT}/lib/browser-mode.sh"
+source "${AISTACK_ROOT}/lib/browser-mode.sh"
 # shellcheck source=lib/desktop.sh
-source "${APPSTACK_ROOT}/lib/desktop.sh"
+source "${AISTACK_ROOT}/lib/desktop.sh"
 # shellcheck source=lib/unattended.sh
-source "${APPSTACK_ROOT}/lib/unattended.sh"
+source "${AISTACK_ROOT}/lib/unattended.sh"
 # shellcheck source=lib/reasoning.sh
-source "${APPSTACK_ROOT}/lib/reasoning.sh"
+source "${AISTACK_ROOT}/lib/reasoning.sh"
 # shellcheck source=lib/provider-remove.sh
-source "${APPSTACK_ROOT}/lib/provider-remove.sh"
+source "${AISTACK_ROOT}/lib/provider-remove.sh"
 # shellcheck source=lib/context.sh
-source "${APPSTACK_ROOT}/lib/context.sh"
+source "${AISTACK_ROOT}/lib/context.sh"
 # shellcheck source=lib/ghostdesk.sh
-source "${APPSTACK_ROOT}/lib/ghostdesk.sh"
+source "${AISTACK_ROOT}/lib/ghostdesk.sh"
 # shellcheck source=lib/service-control.sh
-source "${APPSTACK_ROOT}/lib/service-control.sh"
+source "${AISTACK_ROOT}/lib/service-control.sh"
 # shellcheck source=lib/search.sh
-source "${APPSTACK_ROOT}/lib/search.sh"
+source "${AISTACK_ROOT}/lib/search.sh"
 # shellcheck source=lib/backup-timer.sh
-source "${APPSTACK_ROOT}/lib/backup-timer.sh"
+source "${AISTACK_ROOT}/lib/backup-timer.sh"
 
 usage() {
   cat <<'USAGE'
-appstack — обслуживание личного application-сервера
+aistack — обслуживание личного application-сервера
 
 Использование:
-  appstack <команда> [опции]
+  aistack <команда> [опции]
 
 Команды:
   menu                   текстовый интерфейс управления (TUI)
@@ -124,8 +124,8 @@ appstack — обслуживание личного application-сервера
   stt                               распознавание речи: состояние
   stt groq|routerai [резерв]        сменить провайдера распознавания
   unattended                        установка без вопросов (облака, CI)
-                                      переменные: APPSTACK_PRESET, APPSTACK_SERVICES,
-                                      APPSTACK_DOMAIN, APPSTACK_EMAIL, AI_KEY, APPSTACK_ANSWERS
+                                      переменные: AISTACK_PRESET, AISTACK_SERVICES,
+                                      AISTACK_DOMAIN, AISTACK_EMAIL, AI_KEY, AISTACK_ANSWERS
   desktop                           рабочее окружение агента: выбор
   desktop builtin|obscura|ghostdesk|hermes   выбрать стол агента
   browser                           то же (старое имя)
@@ -158,7 +158,7 @@ shift || true
 
 case "$cmd" in
   menu|tui|ui)
-    UI_DIR=$(appstack_ui_dir) || { echo "не найден install/ui/menu.sh" >&2; exit 1; }
+    UI_DIR=$(aistack_ui_dir) || { echo "не найден install/ui/menu.sh" >&2; exit 1; }
     exec bash "${UI_DIR}/menu.sh" "$@"
     ;;
   doctor)
@@ -308,7 +308,7 @@ case "$cmd" in
     exit $?
     ;;
   version|--version|-V)
-    echo "appstack ${APPSTACK_VERSION}"
+    echo "aistack ${AISTACK_VERSION}"
     exit 0
     ;;
   help|--help|-h)
@@ -318,7 +318,7 @@ case "$cmd" in
   "")
     # Без аргументов: если это терминал — открываем TUI, иначе справка.
     if [[ -t 0 && -t 1 ]]; then
-      UI_DIR=$(appstack_ui_dir) || { usage; exit 0; }
+      UI_DIR=$(aistack_ui_dir) || { usage; exit 0; }
       exec bash "${UI_DIR}/menu.sh"
     fi
     usage
@@ -326,7 +326,7 @@ case "$cmd" in
     ;;
   *)
     echo "Неизвестная команда: ${cmd}" >&2
-    echo "Справка: appstack help" >&2
+    echo "Справка: aistack help" >&2
     exit 1
     ;;
 esac

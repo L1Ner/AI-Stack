@@ -3,8 +3,8 @@
 # Запускать НА СЕРВЕРЕ в фоне: он пишет снимки состояния в журнал.
 #   watch-openclaw-update.sh start|stop|status|report
 set -uo pipefail
-ROOT="${APPSTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-WSTATE=/var/lib/appstack/oc-watch
+ROOT="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+WSTATE=/var/lib/aistack/oc-watch
 WLOG="$WSTATE/watch.log"
 WINTERVAL="${WINTERVAL:-10}"
 

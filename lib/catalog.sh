@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Кэш каталога моделей провайдера.
-# Файл: /etc/appstack/model-catalogs/<provider>.json (не sha1 — понятное имя)
+# Файл: /etc/aistack/model-catalogs/<provider>.json (не sha1 — понятное имя)
 # Живёт 24 часа; старше — считается устаревшим и перезапрашивается.
 
-CATALOG_DIR=/etc/appstack/model-catalogs
+CATALOG_DIR=/etc/aistack/model-catalogs
 CATALOG_TTL=$((24 * 3600))
 
 catalog_path() { printf '%s/%s.json' "$CATALOG_DIR" "${1:?provider}"; }

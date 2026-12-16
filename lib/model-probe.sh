@@ -9,8 +9,8 @@ mp__key() {
   [[ -n "$ref" ]] || return 1
   # 1) уже в окружении
   if [[ -n "${!ref:-}" ]]; then printf '%s' "${!ref}"; return 0; fi
-  # 2) /etc/appstack/secrets.yaml
-  local f=/etc/appstack/secrets.yaml v=""
+  # 2) /etc/aistack/secrets.yaml
+  local f=/etc/aistack/secrets.yaml v=""
   if [[ -r "$f" ]]; then
     v=$(sed -n "s/^[[:space:]]*${ref}:[[:space:]]*//p" "$f" 2>/dev/null | head -1 | sed 's/^"//; s/"$//')
   fi
@@ -71,7 +71,7 @@ mp_probe_list() {
   local base="${1:?baseUrl}" ref="${2:?secretRef}"; shift 2
   local key; key=$(mp__key "$ref")
   if [[ -z "$key" ]]; then
-    echo "✗ не найден ключ $ref в /etc/appstack/secrets.yaml" >&2
+    echo "✗ не найден ключ $ref в /etc/aistack/secrets.yaml" >&2
     return 1
   fi
   local m

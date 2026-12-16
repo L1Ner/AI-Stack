@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Сохранение настроек интерфейса в /etc/appstack/profile.yaml (атомарно).
-PROFILE_FILE="${PROFILE_FILE:-/etc/appstack/profile.yaml}"
+# Сохранение настроек интерфейса в /etc/aistack/profile.yaml (атомарно).
+PROFILE_FILE="${PROFILE_FILE:-/etc/aistack/profile.yaml}"
 
 profile_save() {
   local f="$PROFILE_FILE" tmp
@@ -31,7 +31,7 @@ profile_save() {
 
 # Прочитать значение: profile_get <ключ в точечной нотации>
 profile_get() {
-  local key="$1" f="${PROFILE_FILE:-/etc/appstack/profile.yaml}"
+  local key="$1" f="${PROFILE_FILE:-/etc/aistack/profile.yaml}"
   [[ -r "$f" ]] || return 1
   python3 - "$f" "$key" <<'PY' 2>/dev/null
 import sys, re

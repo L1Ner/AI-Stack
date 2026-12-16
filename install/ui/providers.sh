@@ -5,7 +5,7 @@ PROV_DIR="${PROV_DIR:-}"
 
 prov_locate() {
   local d; d=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-  for c in "$d/providers.d" "$d/../../providers.d" /etc/appstack/providers.d /root/ui/providers.d; do
+  for c in "$d/providers.d" "$d/../../providers.d" /etc/aistack/providers.d /root/ui/providers.d; do
     [[ -d "$c" ]] && { PROV_DIR="$c"; return 0; }
   done
   PROV_DIR="$d/providers.d"; return 1

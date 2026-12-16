@@ -1,7 +1,7 @@
 # install/system
 
-Системные файлы, которые appstack ставит на сервер.
+Системные файлы, которые aistack ставит на сервер.
 
 | Файл | Куда ставится | Назначение |
 |---|---|---|
-| `apt-preferences-appstack` | `/etc/apt/preferences.d/appstack` | приоритет вендорских репозиториев (Caddy, Docker, Node) |
+| `apt-preferences-aistack` | `/etc/apt/preferences.d/aistack` | приоритет вендорских репозиториев (Caddy, Docker, Node) |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Профиль appstack: чтение и запись /etc/appstack/profile.yaml
-PROFILE="${PROFILE:-/etc/appstack/profile.yaml}"
+# Профиль aistack: чтение и запись /etc/aistack/profile.yaml
+PROFILE="${PROFILE:-/etc/aistack/profile.yaml}"
 
 profile_write() {
   local services="$1" panel="$2" vpn="$3" email="$4" desktop="$5" provider="$6" embed="$7" edge="$8"

@@ -53,7 +53,7 @@ except Exception: print('нет')" 2>/dev/null)
   printf '  %-12s %-10s MCP: %-4s %s\n' "obscura"    "$obscura" "$mcp_ob" "лёгкий браузер"
   echo
   echo "  ⓘ встроенный и GhostDesk взаимоисключающие"
-  echo "    переключить: appstack browser builtin|ghostdesk|obscura"
+  echo "    переключить: aistack browser builtin|ghostdesk|obscura"
 }
 
 bm_set() {
@@ -67,13 +67,13 @@ bm_set() {
       bm_builtin_off
       echo "✓ встроенный браузер выключен — агент идёт в GhostDesk"
       [[ "$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] \
-        || echo "  ⚠ GhostDesk не запущен: appstack services start ghostdesk" ;;
+        || echo "  ⚠ GhostDesk не запущен: aistack services start ghostdesk" ;;
     obscura)
       echo "✓ Obscura как браузер агента (остальные остаются доступны)"
       pgrep -f 'obscura mcp' >/dev/null 2>&1 \
-        || echo "  ⚠ Obscura не запущена: appstack services start obscura" ;;
+        || echo "  ⚠ Obscura не запущена: aistack services start obscura" ;;
     *)
-      echo "использование: appstack browser builtin|ghostdesk|obscura" >&2
+      echo "использование: aistack browser builtin|ghostdesk|obscura" >&2
       return 1 ;;
   esac
 }

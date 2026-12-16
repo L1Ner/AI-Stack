@@ -382,11 +382,11 @@ PY
   done
 
   # чистим наш рантайм: providers.yaml (запись провайдера)
-  if [[ -f /etc/appstack/providers.yaml ]]; then
+  if [[ -f /etc/aistack/providers.yaml ]]; then
     python3 - "$pid" <<'PYYAML' && echo "   запись удалена из providers.yaml"
 import re,sys
 pid=sys.argv[1]
-p='/etc/appstack/providers.yaml'
+p='/etc/aistack/providers.yaml'
 lines=open(p).read().splitlines()
 out=[];skip=0
 for l in lines:
@@ -402,20 +402,20 @@ PYYAML
   fi
 
   # чистим secrets.yaml (LLM_<PID>_KEY и подобные)
-  if [[ -f /etc/appstack/secrets.yaml ]]; then
+  if [[ -f /etc/aistack/secrets.yaml ]]; then
     python3 - "$pid" <<'PYSEC' && echo "   ключ удалён из secrets.yaml"
 import re,sys
 pid=sys.argv[1].upper()
-p='/etc/appstack/secrets.yaml'
+p='/etc/aistack/secrets.yaml'
 lines=[l for l in open(p).read().splitlines() if not re.match(r'^[A-Z0-9_]*'+re.escape(pid)+r'[A-Z0-9_]*:', l)]
 open(p,'w').write('\n'.join(lines)+'\n')
 PYSEC
   fi
 
   # чистим кэш каталога моделей этого провайдера
-  if [[ -d /etc/appstack/model-catalogs ]]; then
+  if [[ -d /etc/aistack/model-catalogs ]]; then
     local _rm=0
-    for _f in /etc/appstack/model-catalogs/*.json; do
+    for _f in /etc/aistack/model-catalogs/*.json; do
       [[ -r "$_f" ]] || continue
       # файл принадлежит провайдеру, если в нём записан его id
       if python3 -c "
@@ -438,13 +438,13 @@ except Exception: print('')" 2>/dev/null)
     if [[ -n "$_base" ]]; then
       local _h; _h=$(printf '%s' "$_base" | sha1sum | cut -c1-12)
       # старый формат: имя = sha1(endpoint); удаляем только если провайдер не записан
-      if [[ -f /etc/appstack/model-catalogs/$_h.json ]] && \
+      if [[ -f /etc/aistack/model-catalogs/$_h.json ]] && \
          ! python3 -c "
 import json,sys
-try: d=json.load(open('/etc/appstack/model-catalogs/$_h.json'))
+try: d=json.load(open('/etc/aistack/model-catalogs/$_h.json'))
 except Exception: sys.exit(1)
 sys.exit(0 if d.get('provider') else 1)" 2>/dev/null; then
-        rm -f "/etc/appstack/model-catalogs/$_h.json"; _rm=$((_rm+1))
+        rm -f "/etc/aistack/model-catalogs/$_h.json"; _rm=$((_rm+1))
       fi
     fi
     (( _rm > 0 )) && echo "   удалён кэш каталога: $_rm файл(ов)"

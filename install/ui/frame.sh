@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Каркас: цветной полноэкранный интерфейс, дерево выбора, статус, живые логи.
 set -Euo pipefail
-LOG=/tmp/appstack-engine/engine.log
+LOG=/tmp/aistack-engine/engine.log
 # BASH_SOURCE: при source $0 = «bash»
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 for _lib in providers.sh registry.sh profile_save.sh keys.sh; do
@@ -63,7 +63,7 @@ pad() { printf '%-*s' "$1" "$2"; }
 
 # --- восстановление выбора из профиля ---------------------------------------
 load_profile() {
-  local p="${PROFILE_FILE:-/etc/appstack/profile.yaml}"
+  local p="${PROFILE_FILE:-/etc/aistack/profile.yaml}"
   [[ -r "$p" ]] || return 0
   local wpp oc n8n tgp bk i k l d key _
   wpp=$(awk '/^  vpn:/{f=1} f&&/enabled:/{print $2; exit}' "$p")
@@ -121,7 +121,7 @@ collect_state() {
   inst=""
   [[ -d /opt/openclaw ]] && inst+="openclaw "
   [[ -d /opt/tproxy-panel ]] && inst+="wpp "
-  [[ -d /opt/appstack ]] && inst+="appstack "
+  [[ -d /opt/aistack ]] && inst+="aistack "
   [[ -f /etc/caddy/Caddyfile ]] && inst+="caddy "
   local insttxt; [[ -z "$inst" ]] && insttxt="${C_GRN}чистый${C_R}" || insttxt="${C_YEL}есть: ${inst}${C_R}"
   # Архитектура
@@ -149,7 +149,7 @@ clear_content() {
 PROVIDERS=()
 load_providers() {
   PROVIDERS=()
-  local d="${PROVIDERS_DIR:-${APPSTACK_ROOT}/providers.d}"
+  local d="${PROVIDERS_DIR:-${AISTACK_ROOT}/providers.d}"
   [[ -d "$d" ]] || d="$(dirname "${BASH_SOURCE[0]}")/../..//providers.d"
   local f
   for f in "$d"/*.json; do
@@ -161,12 +161,12 @@ load_providers() {
 }
 
 reset_stale_state() {
-  mkdir -p /tmp/appstack-engine 2>/dev/null || true
+  mkdir -p /tmp/aistack-engine 2>/dev/null || true
   if pgrep -f "/root/ui/engine.sh" >/dev/null 2>&1; then return 0; fi
-  rm -f /tmp/appstack-engine/status /tmp/appstack-engine/errors \
-        /tmp/appstack-engine/skipped /tmp/appstack-engine/stopped \
-        /tmp/appstack-engine/running /tmp/appstack-engine/queue 2>/dev/null
-  echo "0/14" > /tmp/appstack-engine/progress 2>/dev/null || true
+  rm -f /tmp/aistack-engine/status /tmp/aistack-engine/errors \
+        /tmp/aistack-engine/skipped /tmp/aistack-engine/stopped \
+        /tmp/aistack-engine/running /tmp/aistack-engine/queue 2>/dev/null
+  echo "0/14" > /tmp/aistack-engine/progress 2>/dev/null || true
 }
 
 build_selected() {
@@ -343,7 +343,7 @@ draw_tree() {
         local mark="${C_D}[ ]${C_R}"; (( ${sel[$i]} )) && mark="${C_GRN}[x]${C_R}"
         local ptr="${indent}  "; (( i == cur )) && ptr="${C_CYN}${indent}> ${C_R}"
         local st="○"
-        local est=/tmp/appstack-engine
+        local est=/tmp/aistack-engine
         if [[ -s "$est/done" ]] && grep -qx "$key" "$est/done" 2>/dev/null; then st="✓"
         elif [[ -s "$est/errors" ]] && grep -qx "$key" "$est/errors" 2>/dev/null; then st="✗"
         elif [[ -s "$est/running" ]] && grep -qx "$key" "$est/running" 2>/dev/null; then st="${C_YEL}${SPIN[$((SPIN_IDX % 10))]}${C_R}"; fi
@@ -362,7 +362,7 @@ draw_tree() {
 draw_status() {
   local r=$((rows-LOG_H))
   local prog pct=0 done=0 total=0 bar=""
-  prog=$(cat /tmp/appstack-engine/progress 2>/dev/null || echo "0/0")
+  prog=$(cat /tmp/aistack-engine/progress 2>/dev/null || echo "0/0")
   done=${prog%%/*}; total=${prog##*/}
   if (( total > 0 )); then
     pct=$(( done * 100 / total ))
@@ -379,10 +379,10 @@ draw_status() {
 draw_logs() {
   local top=$((rows-LOG_H)) r i=0 line
   local pct=0 prog done total
-  prog=$(cat /tmp/appstack-engine/progress 2>/dev/null || echo "0/0")
+  prog=$(cat /tmp/aistack-engine/progress 2>/dev/null || echo "0/0")
   done=${prog%%/*}; total=${prog##*/}
   if (( ${total:-0} > 0 )); then pct=$(( ${done:-0} * 100 / total )); fi
-  local stage; stage=$(grep -v '^[[:space:]]*$' /tmp/appstack-engine/status 2>/dev/null | tail -n 1 | cut -c1-40)
+  local stage; stage=$(grep -v '^[[:space:]]*$' /tmp/aistack-engine/status 2>/dev/null | tail -n 1 | cut -c1-40)
   local stxt="${stage:-Готов к установке}"
   local left="┌─ ${stxt:0:34} "
   local barw=16 fill pctxt=" ${pct}% "
@@ -406,10 +406,10 @@ draw() { draw_state; draw_tree; draw_status; draw_logs; }
 sim_install() {
   SELECTED=$(build_selected)
   if declare -F profile_save >/dev/null; then profile_save >>"$LOG" 2>&1 || true; fi
-  local est=/tmp/appstack-engine
+  local est=/tmp/aistack-engine
   rm -rf "$est"; mkdir -p "$est"; echo "0/13" > "$est/progress"
   : > "$est/engine.log"
-  local est2=/tmp/appstack-engine
+  local est2=/tmp/aistack-engine
   : > "$est2/selected"
   local i k l d key _
   for ((i=0;i<${#tree[@]};i++)); do
@@ -439,7 +439,7 @@ sim_install() {
       "${ACME_EMAIL:-admin@example.com}" "browser" "timeweb" "remote" "caddy" ) 2>/dev/null || true
   local eng; eng="$(dirname "${BASH_SOURCE[0]}")/engine.sh"
   if command -v tmux >/dev/null 2>&1; then
-    tmux new-session -d -s appstack-engine "bash '$eng'" 2>/dev/null || bash "$eng" &
+    tmux new-session -d -s aistack-engine "bash '$eng'" 2>/dev/null || bash "$eng" &
   else
     bash "$eng" &
   fi
@@ -452,12 +452,12 @@ sim_install() {
     if ! pgrep -f "engine.sh" >/dev/null 2>&1 && [[ -s "$est/status" ]]; then break; fi
     sleep 1
   done
-  tmux kill-session -t appstack-engine 2>/dev/null || true
+  tmux kill-session -t aistack-engine 2>/dev/null || true
   STATUS=" ✓ Установка завершена · лог: $est/engine.log"
   draw_logs || true
 }
 
-rm -f /tmp/appstack-engine/progress
+rm -f /tmp/aistack-engine/progress
 collect_state
 load_providers
 reset_stale_state
@@ -554,7 +554,7 @@ stty sane 2>/dev/null || true
                   done
                 fi
                 clear_content
-                echo "provider: ${PROVIDERS[$PROVIDER_IDX]}" >> /etc/appstack/profile.tmp 2>/dev/null || true ;;
+                echo "provider: ${PROVIDERS[$PROVIDER_IDX]}" >> /etc/aistack/profile.tmp 2>/dev/null || true ;;
            esac
            continue
          fi

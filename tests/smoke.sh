@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Минимальный smoke-тест: appstack не падает и отдаёт корректный JSON.
+# Минимальный smoke-тест: aistack не падает и отдаёт корректный JSON.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -26,13 +26,13 @@ check_ok_or_warn() {
 }
 
 echo "smoke:"
-check "version"        "$ROOT/appstack" version
-check "help"           "$ROOT/appstack" help
-check "doctor --json"  bash -c "$ROOT/appstack doctor --json | python3 -m json.tool >/dev/null"
-check_ok_or_warn "doctor --group HOST" "$ROOT/appstack" doctor --group HOST
+check "version"        "$ROOT/aistack" version
+check "help"           "$ROOT/aistack" help
+check "doctor --json"  bash -c "$ROOT/aistack doctor --json | python3 -m json.tool >/dev/null"
+check_ok_or_warn "doctor --group HOST" "$ROOT/aistack" doctor --group HOST
 
 # doctor возвращает 1 при ошибках — это нормально, проверяем что JSON валиден
-json=$("$ROOT/appstack" doctor --json || true)
+json=$("$ROOT/aistack" doctor --json || true)
 if printf '%s' "$json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert set(d)>={"ok","warn","fail","skip","items"}'; then
   printf '  ✓ структура JSON\n'
 else

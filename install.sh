@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# install.sh — установка appstack из подписанного релиза.
+# install.sh — установка aistack из подписанного релиза.
 #
 #   bash install.sh
 #   bash install.sh --url https://.../releases/latest/download
-#   bash install.sh --prefix /opt/appstack
+#   bash install.sh --prefix /opt/aistack
 #   bash install.sh --allow-unsigned      # только для отладки
 #
 # Проверяет подпись SHA256SUMS (minisign), затем контрольную сумму tarball.
 set -Eeuo pipefail
 
-APPSTACK_PREFIX="${APPSTACK_PREFIX:-/opt/appstack}"
-APPSTACK_TRUST_DIR="${APPSTACK_TRUST_DIR:-/etc/appstack/trust}"
-APPSTACK_UPDATE_URL="${APPSTACK_UPDATE_URL:-}"
-ALLOW_UNSIGNED="${APPSTACK_ALLOW_UNSIGNED:-0}"
+AISTACK_PREFIX="${AISTACK_PREFIX:-/opt/aistack}"
+AISTACK_TRUST_DIR="${AISTACK_TRUST_DIR:-/etc/aistack/trust}"
+AISTACK_UPDATE_URL="${AISTACK_UPDATE_URL:-}"
+ALLOW_UNSIGNED="${AISTACK_ALLOW_UNSIGNED:-0}"
 ASSUME_YES=0
 
 # Публичный ключ minisign. Заполняется при релизе:
-#   minisign -G -p appstack.pub -s appstack.key
-#   затем вставь содержимое appstack.pub сюда.
+#   minisign -G -p aistack.pub -s aistack.key
+#   затем вставь содержимое aistack.pub сюда.
 MINISIGN_PUBKEY=''
 
 usage() {
@@ -26,8 +26,8 @@ usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --url)            APPSTACK_UPDATE_URL="${2:?--url требует адрес}"; shift 2 ;;
-    --prefix)         APPSTACK_PREFIX="${2:?--prefix требует путь}"; shift 2 ;;
+    --url)            AISTACK_UPDATE_URL="${2:?--url требует адрес}"; shift 2 ;;
+    --prefix)         AISTACK_PREFIX="${2:?--prefix требует путь}"; shift 2 ;;
     --allow-unsigned) ALLOW_UNSIGNED=1; shift ;;
     --yes|-y)         ASSUME_YES=1; shift ;;
     -h|--help)        usage; exit 0 ;;
@@ -39,21 +39,21 @@ done
 command -v curl >/dev/null 2>&1 || { echo "нужен curl" >&2; exit 1; }
 command -v tar  >/dev/null 2>&1 || { echo "нужен tar" >&2; exit 1; }
 
-if [[ -z "$APPSTACK_UPDATE_URL" ]]; then
+if [[ -z "$AISTACK_UPDATE_URL" ]]; then
   echo "не задан адрес релиза." >&2
-  echo "  bash install.sh --url https://github.com/OWNER/appstack/releases/latest/download" >&2
+  echo "  bash install.sh --url https://github.com/OWNER/aistack/releases/latest/download" >&2
   exit 1
 fi
 
-echo "== appstack installer =="
-echo "источник: ${APPSTACK_UPDATE_URL}"
-echo "префикс:  ${APPSTACK_PREFIX}"
+echo "== aistack installer =="
+echo "источник: ${AISTACK_UPDATE_URL}"
+echo "префикс:  ${AISTACK_PREFIX}"
 
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/appstack-install.XXXXXX")
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/aistack-install.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
-BASE="${APPSTACK_UPDATE_URL%/}"
-for f in SHA256SUMS appstack.tar.gz; do
+BASE="${AISTACK_UPDATE_URL%/}"
+for f in SHA256SUMS aistack.tar.gz; do
   printf '  загрузка %s... ' "$f"
   if curl -fsSL --max-time 180 -o "${TMP}/${f}" "${BASE}/${f}"; then
     echo "ok"
@@ -76,14 +76,14 @@ fi
 echo "== проверка подписи =="
 SIGNED=0
 if [[ -n "$MINISIGN_PUBKEY" ]]; then
-  mkdir -p "$APPSTACK_TRUST_DIR"
-  printf '%s\n' "$MINISIGN_PUBKEY" > "${APPSTACK_TRUST_DIR}/minisign.pub"
-  chmod 0644 "${APPSTACK_TRUST_DIR}/minisign.pub"
+  mkdir -p "$AISTACK_TRUST_DIR"
+  printf '%s\n' "$MINISIGN_PUBKEY" > "${AISTACK_TRUST_DIR}/minisign.pub"
+  chmod 0644 "${AISTACK_TRUST_DIR}/minisign.pub"
 fi
 
-if [[ -f "${APPSTACK_TRUST_DIR}/minisign.pub" ]]; then
+if [[ -f "${AISTACK_TRUST_DIR}/minisign.pub" ]]; then
   if command -v minisign >/dev/null 2>&1; then
-    if minisign -Vm "${TMP}/SHA256SUMS" -p "${APPSTACK_TRUST_DIR}/minisign.pub" >/dev/null 2>&1; then
+    if minisign -Vm "${TMP}/SHA256SUMS" -p "${AISTACK_TRUST_DIR}/minisign.pub" >/dev/null 2>&1; then
       echo "  ✓ подпись верна"
       SIGNED=1
     else
@@ -99,12 +99,12 @@ fi
 if [[ "$SIGNED" != "1" ]]; then
   if [[ "$ALLOW_UNSIGNED" == "1" ]]; then
     echo "  ⚠ подпись не проверена (--allow-unsigned)"
-  elif [[ -z "$MINISIGN_PUBKEY" ]] && [[ ! -f "${APPSTACK_TRUST_DIR}/minisign.pub" ]]; then
+  elif [[ -z "$MINISIGN_PUBKEY" ]] && [[ ! -f "${AISTACK_TRUST_DIR}/minisign.pub" ]]; then
     # в репозитории пока нет релизного ключа — не блокируем первого пользователя,
     # но честно предупреждаем. Контрольная сумма SHA256 всё равно проверяется.
     echo "  ⚠ релизный ключ не задан — проверяю только SHA256"
-    echo "    для строгой проверки: APPSTACK_REQUIRE_SIGNATURE=1"
-    [[ "${APPSTACK_REQUIRE_SIGNATURE:-0}" == "1" ]] && { echo "  ✗ подпись обязательна" >&2; exit 1; }
+    echo "    для строгой проверки: AISTACK_REQUIRE_SIGNATURE=1"
+    [[ "${AISTACK_REQUIRE_SIGNATURE:-0}" == "1" ]] && { echo "  ✗ подпись обязательна" >&2; exit 1; }
   else
     echo "  ✗ подпись не проверена — установка отменена" >&2
     echo "    осознанно: --allow-unsigned" >&2
@@ -114,7 +114,7 @@ fi
 
 # --- контрольная сумма ---
 echo "== проверка контрольной суммы =="
-if ! ( cd "$TMP" && grep ' appstack.tar.gz$' SHA256SUMS | sha256sum -c --quiet - ); then
+if ! ( cd "$TMP" && grep ' aistack.tar.gz$' SHA256SUMS | sha256sum -c --quiet - ); then
   echo "  ✗ сумма не совпадает" >&2
   exit 1
 fi
@@ -122,9 +122,9 @@ echo "  ✓ сумма совпадает"
 
 # --- распаковка ---
 echo "== установка =="
-VERSION=$(tar -xOzf "${TMP}/appstack.tar.gz" appstack/VERSION 2>/dev/null | head -1 || true)
+VERSION=$(tar -xOzf "${TMP}/aistack.tar.gz" aistack/VERSION 2>/dev/null | head -1 || true)
 [[ -n "$VERSION" ]] || VERSION=$(date +%Y%m%d-%H%M%S)
-RELEASES="${APPSTACK_PREFIX}/releases"
+RELEASES="${AISTACK_PREFIX}/releases"
 STAGE="${RELEASES}/${VERSION}"
 
 mkdir -p "$RELEASES"
@@ -133,9 +133,9 @@ if [[ -d "$STAGE" ]]; then
   rm -rf "$STAGE"
 fi
 mkdir -p "$STAGE"
-tar -xzf "${TMP}/appstack.tar.gz" -C "$STAGE" --strip-components=1
+tar -xzf "${TMP}/aistack.tar.gz" -C "$STAGE" --strip-components=1
 chown -R root:root "$STAGE" 2>/dev/null || true
-chmod +x "${STAGE}/appstack" 2>/dev/null || true
+chmod +x "${STAGE}/aistack" 2>/dev/null || true
 
 if [[ -f "${STAGE}/MANIFEST.sha256" ]]; then
   if ( cd "$STAGE" && sha256sum -c --quiet MANIFEST.sha256 >/dev/null 2>&1 ); then
@@ -147,14 +147,14 @@ if [[ -f "${STAGE}/MANIFEST.sha256" ]]; then
   fi
 fi
 
-CURRENT="${APPSTACK_PREFIX}/current"
+CURRENT="${AISTACK_PREFIX}/current"
 PREV=""
 [[ -L "$CURRENT" ]] && PREV=$(readlink "$CURRENT")
 ln -sfn "$STAGE" "$CURRENT"
-[[ -n "$PREV" ]] && printf '%s\n' "$PREV" > "${APPSTACK_PREFIX}/.previous"
+[[ -n "$PREV" ]] && printf '%s\n' "$PREV" > "${AISTACK_PREFIX}/.previous"
 
 if [[ -w /usr/local/bin ]]; then
-  ln -sfn "${CURRENT}/appstack" /usr/local/bin/appstack
+  ln -sfn "${CURRENT}/aistack" /usr/local/bin/aistack
   LINK_OK=1
 else
   LINK_OK=0
@@ -164,26 +164,26 @@ echo
 echo "установлено: ${VERSION}"
 echo "  ${CURRENT} → ${STAGE}"
 if [[ "${LINK_OK:-0}" == "1" ]]; then
-  echo "  /usr/local/bin/appstack → ${CURRENT}/appstack"
+  echo "  /usr/local/bin/aistack → ${CURRENT}/aistack"
 else
   echo "  ⚠ /usr/local/bin недоступен для записи, симлинк не создан"
-  echo "    ln -sfn ${CURRENT}/appstack /usr/local/bin/appstack"
+  echo "    ln -sfn ${CURRENT}/aistack /usr/local/bin/aistack"
 fi
 echo
 echo "проверка:"
-"${CURRENT}/appstack" version || true
+"${CURRENT}/aistack" version || true
 echo
 # неинтерактивная установка: если задан профиль/сервисы — сразу ставим
-if [[ -n "${APPSTACK_PRESET:-}${APPSTACK_SERVICES:-}" ]]; then
+if [[ -n "${AISTACK_PRESET:-}${AISTACK_SERVICES:-}" ]]; then
   echo "== неинтерактивная установка =="
-  APPSTACK_ROOT="$CURRENT" "${CURRENT}/appstack" unattended || {
+  AISTACK_ROOT="$CURRENT" "${CURRENT}/aistack" unattended || {
     echo "  ✗ установка сервисов не удалась" >&2
     exit 1
   }
   echo
   echo "готово. проверка:"
-  APPSTACK_ROOT="$CURRENT" "${CURRENT}/appstack" doctor || true
+  AISTACK_ROOT="$CURRENT" "${CURRENT}/aistack" doctor || true
 else
-  echo "дальше: appstack           (интерактивно)"
-  echo "   или: APPSTACK_PRESET=ai appstack unattended   (без вопросов)"
+  echo "дальше: aistack           (интерактивно)"
+  echo "   или: AISTACK_PRESET=ai aistack unattended   (без вопросов)"
 fi

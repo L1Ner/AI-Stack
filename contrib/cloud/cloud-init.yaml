@@ -11,16 +11,16 @@ write_files:
   - path: /etc/ai-stack-answers.env
     permissions: '0600'
     content: |
-      APPSTACK_PRESET=ai
-      APPSTACK_DOMAIN=example.com
-      APPSTACK_EMAIL=admin@example.com
+      AISTACK_PRESET=ai
+      AISTACK_DOMAIN=example.com
+      AISTACK_EMAIL=admin@example.com
       AI_KEY=sk-REPLACE_ME
-      # APPSTACK_SERVICES=packages edge harden docker openclaw
+      # AISTACK_SERVICES=packages edge harden docker openclaw
 
 runcmd:
   - |
-    curl -fsSL https://raw.githubusercontent.com/L1Ner/AppStack/main/install.sh \
+    curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh \
       -o /tmp/ai-stack-install.sh
-    APPSTACK_ANSWERS=/etc/ai-stack-answers.env \
+    AISTACK_ANSWERS=/etc/ai-stack-answers.env \
       bash /tmp/ai-stack-install.sh
   - touch /var/lib/ai-stack-installed

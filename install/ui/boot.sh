@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Стартовый этап: диагностика, apt update, базовые пакеты, apt upgrade.
 set -Eeuo pipefail
-STATE=/tmp/appstack-engine; mkdir -p "$STATE"
+STATE=/tmp/aistack-engine; mkdir -p "$STATE"
 LOG="$STATE/engine.log"; : > "$LOG"
 say() { echo "$*" >> "$LOG"; printf '%s\n' "$*"; }
 

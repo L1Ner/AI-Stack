@@ -6,12 +6,12 @@
 # Зависимости: jq, curl.
 
 providers_root() {
-  if [[ -n "${APPSTACK_ROOT:-}" && -d "${APPSTACK_ROOT}/providers.d" ]]; then
-    printf '%s' "${APPSTACK_ROOT}/providers.d"
+  if [[ -n "${AISTACK_ROOT:-}" && -d "${AISTACK_ROOT}/providers.d" ]]; then
+    printf '%s' "${AISTACK_ROOT}/providers.d"
   elif [[ -d "$(dirname "${BASH_SOURCE[0]}")/../../providers.d" ]]; then
     printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../providers.d" && pwd)"
   else
-    printf '%s' "/opt/appstack/providers.d"
+    printf '%s' "/opt/aistack/providers.d"
   fi
 }
 

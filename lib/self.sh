@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # self.sh — сборка standalone, проверка целостности, обновление, откат.
 
-[[ -n "${APPSTACK_SELF_LOADED:-}" ]] && return 0
-APPSTACK_SELF_LOADED=1
+[[ -n "${AISTACK_SELF_LOADED:-}" ]] && return 0
+AISTACK_SELF_LOADED=1
 
-APPSTACK_PREFIX="${APPSTACK_PREFIX:-/opt/appstack}"
-APPSTACK_TRUST_DIR="${APPSTACK_TRUST_DIR:-/etc/appstack/trust}"
-APPSTACK_UPDATE_URL="${APPSTACK_UPDATE_URL:-}"
+AISTACK_PREFIX="${AISTACK_PREFIX:-/opt/aistack}"
+AISTACK_TRUST_DIR="${AISTACK_TRUST_DIR:-/etc/aistack/trust}"
+AISTACK_UPDATE_URL="${AISTACK_UPDATE_URL:-}"
 
 # Определяем префикс по фактическому расположению кода:
-#   /opt/appstack/releases/1.0.0  → /opt/appstack
-#   /opt/appstack-test/releases/1.0.0 → /opt/appstack-test
-#   исходный чекаут              → APPSTACK_PREFIX
+#   /opt/aistack/releases/1.0.0  → /opt/aistack
+#   /opt/aistack-test/releases/1.0.0 → /opt/aistack-test
+#   исходный чекаут              → AISTACK_PREFIX
 self_prefix() {
-  local root="${APPSTACK_ROOT}"
+  local root="${AISTACK_ROOT}"
   if [[ "$root" == */releases/* ]]; then
     printf '%s' "${root%/releases/*}"
   else
-    printf '%s' "$APPSTACK_PREFIX"
+    printf '%s' "$AISTACK_PREFIX"
   fi
 }
 
@@ -25,10 +25,10 @@ self_releases()  { printf '%s/releases' "$(self_prefix)"; }
 self_current()   { printf '%s/current'  "$(self_prefix)"; }
 
 # ---------- bundle ----------
-# Собирает один исполняемый файл из appstack + lib/*.sh.
+# Собирает один исполняемый файл из aistack + lib/*.sh.
 self_bundle() {
   local out="${1:-}"
-  local root="${APPSTACK_ROOT}"
+  local root="${AISTACK_ROOT}"
 
   local -a libs=()
   local f
@@ -43,14 +43,14 @@ self_bundle() {
   local header
   header=$(cat <<'HDR'
 #!/usr/bin/env bash
-# appstack standalone bundle — собрано автоматически, не редактировать.
-# Исходники: https://github.com/OWNER/appstack
+# aistack standalone bundle — собрано автоматически, не редактировать.
+# Исходники: https://github.com/OWNER/aistack
 set -Eeuo pipefail
-APPSTACK_VERSION="__VERSION__"
-APPSTACK_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+AISTACK_VERSION="__VERSION__"
+AISTACK_ROOT="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HDR
 )
-  header="${header/__VERSION__/${APPSTACK_VERSION}}"
+  header="${header/__VERSION__/${AISTACK_VERSION}}"
 
   {
     printf '%s\n\n' "$header"
@@ -60,21 +60,21 @@ HDR
       printf '\n'
     done
     printf '# ===== main =====\n'
-    # тело appstack без shebang, source-строк и определения appstack_resolve_self
+    # тело aistack без shebang, source-строк и определения aistack_resolve_self
     # (awk вместо sed: BSD sed не понимает адреса вида 1{/re/d})
     awk '
       NR == 1 && /^#!/ { next }
-      /^# appstack — точка входа/ { next }
+      /^# aistack — точка входа/ { next }
       /^set -Eeuo pipefail/ { next }
-      /^APPSTACK_VERSION=/ { next }
-      /^APPSTACK_ROOT=/ { next }
+      /^AISTACK_VERSION=/ { next }
+      /^AISTACK_ROOT=/ { next }
       /^# shellcheck source=/ { next }
       /^source .*lib\// { next }
-      /^appstack_resolve_self\(\)/ { skip = 1; next }
+      /^aistack_resolve_self\(\)/ { skip = 1; next }
       skip && /^}/ { skip = 0; next }
       skip { next }
       { print }
-    ' "${root}/appstack"
+    ' "${root}/aistack"
   } > "$out"
 
   chmod 0755 "$out"
@@ -95,7 +95,7 @@ self_verify() {
 
   if [[ ! -f "$manifest" ]]; then
     echo "манифест не найден: $manifest" >&2
-    echo "пересобрать: appstack self-manifest" >&2
+    echo "пересобрать: aistack self-manifest" >&2
     return 1
   fi
 
@@ -122,7 +122,7 @@ self_verify() {
     rc=1
   fi
 
-  local pub="${APPSTACK_TRUST_DIR}/minisign.pub"
+  local pub="${AISTACK_TRUST_DIR}/minisign.pub"
   if [[ -f "$pub" ]]; then
     local sig="${dir}/MANIFEST.sha256.minisig"
     if [[ -f "$sig" ]]; then
@@ -151,7 +151,7 @@ self_verify() {
 
 # ---------- manifest ----------
 self_manifest() {
-  local dir="${1:-${APPSTACK_ROOT}}"
+  local dir="${1:-${AISTACK_ROOT}}"
   [[ -d "$dir" ]] || mkdir -p "$dir" || { echo "не удалось создать $dir" >&2; return 1; }
   local out="${dir}/MANIFEST.sha256"
   (
@@ -170,8 +170,8 @@ self_manifest() {
 
 # ---------- update ----------
 self_update() {
-  local url="${APPSTACK_UPDATE_URL:-}"
-  local allow_unsigned="${APPSTACK_ALLOW_UNSIGNED:-0}"
+  local url="${AISTACK_UPDATE_URL:-}"
+  local allow_unsigned="${AISTACK_ALLOW_UNSIGNED:-0}"
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --url) url="${2:?--url требует адрес}"; shift 2 ;;
@@ -182,15 +182,15 @@ self_update() {
 
   if [[ -z "$url" ]]; then
     echo "не задан источник обновлений." >&2
-    echo "  appstack self-update --url <URL>" >&2
-    echo "  или экспортируй APPSTACK_UPDATE_URL" >&2
+    echo "  aistack self-update --url <URL>" >&2
+    echo "  или экспортируй AISTACK_UPDATE_URL" >&2
     return 1
   fi
 
   command -v curl >/dev/null 2>&1 || { echo "нужен curl" >&2; return 1; }
 
   local tmp
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/appstack-update.XXXXXX")
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/aistack-update.XXXXXX")
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" RETURN
 
@@ -198,7 +198,7 @@ self_update() {
   echo "источник: ${base}"
 
   local f
-  for f in SHA256SUMS appstack.tar.gz; do
+  for f in SHA256SUMS aistack.tar.gz; do
     echo "  загрузка ${f}..."
     if ! curl -fsSL --max-time 120 -o "${tmp}/${f}" "${base}/${f}"; then
       echo "  ✗ не удалось скачать ${f}" >&2
@@ -211,7 +211,7 @@ self_update() {
     || rm -f "${tmp}/SHA256SUMS.minisig"
 
   # подпись
-  local pub="${APPSTACK_TRUST_DIR}/minisign.pub"
+  local pub="${AISTACK_TRUST_DIR}/minisign.pub"
   if [[ -f "$pub" ]] && command -v minisign >/dev/null 2>&1 && [[ -f "${tmp}/SHA256SUMS.minisig" ]]; then
     if minisign -Vm "${tmp}/SHA256SUMS" -p "$pub" >/dev/null 2>&1; then
       echo "  ✓ подпись верна"
@@ -229,7 +229,7 @@ self_update() {
   fi
 
   # контрольная сумма
-  if ! ( cd "$tmp" && grep ' appstack.tar.gz$' SHA256SUMS | sha256sum -c --quiet - ); then
+  if ! ( cd "$tmp" && grep ' aistack.tar.gz$' SHA256SUMS | sha256sum -c --quiet - ); then
     echo "  ✗ контрольная сумма tarball не совпадает" >&2
     return 1
   fi
@@ -237,7 +237,7 @@ self_update() {
 
   # распаковка
   local ver stage
-  ver=$(tar -xOzf "${tmp}/appstack.tar.gz" appstack/VERSION 2>/dev/null | head -1 || true)
+  ver=$(tar -xOzf "${tmp}/aistack.tar.gz" aistack/VERSION 2>/dev/null | head -1 || true)
   [[ -n "$ver" ]] || ver=$(date +%Y%m%d-%H%M%S)
   stage="$(self_releases)/${ver}"
 
@@ -247,9 +247,9 @@ self_update() {
   fi
 
   mkdir -p "$stage"
-  tar -xzf "${tmp}/appstack.tar.gz" -C "$stage" --strip-components=1
+  tar -xzf "${tmp}/aistack.tar.gz" -C "$stage" --strip-components=1
   chown -R root:root "$stage" 2>/dev/null || true
-  chmod +x "${stage}/appstack" 2>/dev/null || true
+  chmod +x "${stage}/aistack" 2>/dev/null || true
 
   # проверка целостности распакованного
   if [[ -f "${stage}/MANIFEST.sha256" ]]; then
@@ -322,7 +322,7 @@ self_list() {
 self_dispatch() {
   local sub="${1:-}"; shift || true
   case "$sub" in
-    bundle)      self_bundle "${1:-appstack-standalone.sh}" ;;
+    bundle)      self_bundle "${1:-aistack-standalone.sh}" ;;
     verify)      self_verify "${1:-}" ;;
     manifest)    self_manifest "${1:-}" ;;
     update)      self_update "$@" ;;
@@ -330,7 +330,7 @@ self_dispatch() {
     list)        self_list ;;
     *)
       cat >&2 <<'USAGE'
-appstack self <подкоманда>
+aistack self <подкоманда>
 
   bundle [FILE]     собрать standalone-скрипт
   verify [DIR]      проверить контрольные суммы и подпись

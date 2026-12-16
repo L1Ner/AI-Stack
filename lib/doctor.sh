@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # doctor.sh — единая диагностика. Только чтение, кроме --fix.
 
-[[ -n "${APPSTACK_DOCTOR_LOADED:-}" ]] && return 0
-APPSTACK_DOCTOR_LOADED=1
+[[ -n "${AISTACK_DOCTOR_LOADED:-}" ]] && return 0
+AISTACK_DOCTOR_LOADED=1
 
 GATEWAY_ENV="/etc/openclaw-gateway.env"
 ADMIN_ENV="/etc/openclaw-admin.env"
@@ -48,7 +48,7 @@ doctor_host() {
     if (( mem_avail < 500 )); then
       if [[ -n "$_svc_mem" ]]; then
         rep err HOST "RAM: ${mem_avail}M свободно из ${mem_total}M" \
-          "appstack services stop <id> (запущены: ${_svc_mem})"
+          "aistack services stop <id> (запущены: ${_svc_mem})"
       else
         rep err HOST "RAM: ${mem_avail}M свободно из ${mem_total}M" "мало, проверить утечки"
       fi
@@ -90,7 +90,7 @@ doctor_host() {
     if [[ "$sync" == "yes" ]]; then
       rep ok HOST "время синхронизировано"
     elif [[ "$sync" == "no" ]]; then
-      rep warn HOST "время не синхронизировано" "appstack doctor --fix timesync"
+      rep warn HOST "время не синхронизировано" "aistack doctor --fix timesync"
     else
       rep skip HOST "время: статус NTP неизвестен"
     fi
@@ -233,7 +233,7 @@ doctor_edge() {
   fi
 
   # домены сервисов из web.yaml (то, что реально опубликовано)
-  local wy=/etc/appstack/web.yaml
+  local wy=/etc/aistack/web.yaml
   if [[ -r "$wy" ]]; then
     local svc host code checked=0
     while IFS=':' read -r svc host; do
@@ -431,9 +431,9 @@ try:
     print(d.get('agents',{}).get('defaults',{}).get('thinkingDefault','') or '')
 except Exception: pass" 2>/dev/null)
     if [[ "$_rd" != "off" ]]; then
-      rep warn CORE "reasoningDefault=${_rd:-не задан} — размышления видны" "appstack reasoning quiet"
+      rep warn CORE "reasoningDefault=${_rd:-не задан} — размышления видны" "aistack reasoning quiet"
     elif [[ "$_td" != "off" ]]; then
-      rep warn CORE "thinkingDefault=${_td:-не задан} — модель генерирует размышления" "appstack reasoning quiet"
+      rep warn CORE "thinkingDefault=${_td:-не задан} — модель генерирует размышления" "aistack reasoning quiet"
     else
       rep ok CORE "размышления выключены (reasoning+thinking = off)"
     fi
@@ -494,9 +494,9 @@ PY
       _big=$(printf '%s' "$_r" | cut -d'|' -f4)
       if [[ -n "$_tot" ]]; then
         if [[ -n "$_ovf" ]]; then
-          rep err CORE "контекст: файлы сверх ${_fmax} — ${_ovf}" "appstack context status"
+          rep err CORE "контекст: файлы сверх ${_fmax} — ${_ovf}" "aistack context status"
         elif (( _tot > _tmax )); then
-          rep err CORE "контекст: ${_tot} > ${_tmax} всего" "appstack context status"
+          rep err CORE "контекст: ${_tot} > ${_tmax} всего" "aistack context status"
         elif (( _usr > 4000 )); then
           rep err CORE "USER.md: ${_usr} > 4000 — обрезается"
         elif (( _tot > _tmax * 85 / 100 )); then
@@ -540,10 +540,10 @@ doctor_openclaw_models() {
     _dk=$(dk_current 2>/dev/null)
     if type dk_vision_ok >/dev/null 2>&1 && dk_vision_ok 2>/dev/null; then _vision=1; fi
     if [[ -z "$_dk" ]]; then
-      rep skip MODELS "рабочее окружение не выбрано" "appstack desktop"
+      rep skip MODELS "рабочее окружение не выбрано" "aistack desktop"
     elif [[ "$_dk" == "ghostdesk" || "$_dk" == "hermes" ]] && (( _vision == 0 )); then
       rep warn MODELS "стол: $_dk, но модель без vision — экран не виден" \
-        "appstack models roles <vision-модель>"
+        "aistack models roles <vision-модель>"
     else
       rep ok MODELS "стол агента: $_dk"
     fi
@@ -703,7 +703,7 @@ doctor_openclaw_memory() {
     done
     if [[ -n "$_idxmodel" && "$_idxmodel" != "$_memmodel" ]]; then
       rep warn MEMORY "индекс построен '$_idxmodel', а конфиг требует '$_memmodel'" \
-        "appstack memory reindex — иначе поиск не работает"
+        "aistack memory reindex — иначе поиск не работает"
     elif [[ -n "$_idxmodel" ]]; then
       rep ok MEMORY "индекс и конфиг совпадают: $_memmodel"
     fi
@@ -905,7 +905,7 @@ except Exception: print('')" 2>/dev/null)
           | grep -c "provider is \"${curprov}\"" 2>/dev/null || true)
         if [[ -n "$curprov" && "${logwarn:-0}" -gt 0 ]]; then
           rep warn SECRETS "веб-поиск: провайдер \"${curprov}\" не активен" \
-            "appstack search tavily|searxng — проверить и переключить"
+            "aistack search tavily|searxng — проверить и переключить"
         elif [[ "$curprov" == "tavily" ]]; then
           rep ok SECRETS "веб-поиск: tavily (ключ через SecretRef)"
         elif [[ -n "$curprov" ]]; then
@@ -967,14 +967,14 @@ doctor_data() {
   # последний run через rclone
   # источник истины — история restic-бэкапов (restic, а не rclone)
   # S3-репозиторий доступен? (Timeweb отдавал UserSuspended при неоплате)
-  if [[ -f /etc/appstack/secrets.yaml ]] && command -v restic >/dev/null 2>&1; then
+  if [[ -f /etc/aistack/secrets.yaml ]] && command -v restic >/dev/null 2>&1; then
     local _rr _s3err
-    _rr=$(sed -n 's/^RESTIC_REPOSITORY: *//p' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"')
+    _rr=$(sed -n 's/^RESTIC_REPOSITORY: *//p' /etc/aistack/secrets.yaml 2>/dev/null | tr -d '"')
     if [[ -n "$_rr" ]]; then
       _s3err=$(RESTIC_REPOSITORY="$_rr" \
-        RESTIC_PASSWORD_FILE=/etc/appstack/restic-password.txt \
-        AWS_ACCESS_KEY_ID=$(sed -n 's/^S3_ACCESS_KEY: *//p' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"') \
-        AWS_SECRET_ACCESS_KEY=$(sed -n 's/^S3_SECRET_KEY: *//p' /etc/appstack/secrets.yaml 2>/dev/null | tr -d '"') \
+        RESTIC_PASSWORD_FILE=/etc/aistack/restic-password.txt \
+        AWS_ACCESS_KEY_ID=$(sed -n 's/^S3_ACCESS_KEY: *//p' /etc/aistack/secrets.yaml 2>/dev/null | tr -d '"') \
+        AWS_SECRET_ACCESS_KEY=$(sed -n 's/^S3_SECRET_KEY: *//p' /etc/aistack/secrets.yaml 2>/dev/null | tr -d '"') \
         timeout 25 restic snapshots --latest 1 --json 2>&1 >/dev/null | grep -oE "UserSuspended|unable to open config|403|404" | head -1 || true)
       if [[ -n "$_s3err" ]]; then
         rep err DATA "S3-репозиторий недоступен: $_s3err" \
@@ -985,15 +985,15 @@ doctor_data() {
     fi
   fi
 
-  local hist=/var/lib/appstack/backup-history.log
+  local hist=/var/lib/aistack/backup-history.log
   if [[ ! -r "$hist" ]]; then
-    rep skip DATA "история бэкапов не найдена (appstack backup ещё не запускался)"
+    rep skip DATA "история бэкапов не найдена (aistack backup ещё не запускался)"
     return 0
   fi
   local last ts now age_h rt sid
   last=$(grep -aE ' ok ' "$hist" 2>/dev/null | tail -1)
   if [[ -z "$last" ]]; then
-    rep warn DATA "бэкапов ещё не было" "appstack backup"
+    rep warn DATA "бэкапов ещё не было" "aistack backup"
     return 0
   fi
   ts=$(printf '%s' "$last" | awk '{print $1}')
@@ -1002,7 +1002,7 @@ doctor_data() {
   rt=$(date -d "$ts" +%s 2>/dev/null || echo "$now")
   age_h=$(( (now - rt) / 3600 ))
   if (( age_h > 48 )); then
-    rep err DATA "последний бэкап ${age_h}ч назад" "appstack backup"
+    rep err DATA "последний бэкап ${age_h}ч назад" "aistack backup"
   elif (( age_h > 26 )); then
     rep warn DATA "последний бэкап ${age_h}ч назад"
   else
@@ -1123,7 +1123,7 @@ doctor_notify() {
   elif (( DOCTOR_WARN > 0 )); then icon="⚠"; verdict="есть предупреждения"; fi
 
   local msg
-  msg=$(printf 'AppStack · %s\n%s %s\n%d проверок · %d ошибок · %d предупреждений · %d пропущено' \
+  msg=$(printf 'AI-Stack · %s\n%s %s\n%d проверок · %d ошибок · %d предупреждений · %d пропущено' \
     "$host" "$icon" "$verdict" "$total" "$DOCTOR_FAIL" "$DOCTOR_WARN" "$DOCTOR_SKIP")
 
   # проблемы (до 5 строк)

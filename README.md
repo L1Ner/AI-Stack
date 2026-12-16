@@ -142,7 +142,6 @@ Debian 13, 4 vCPU, 8 ГБ RAM, 60 ГБ SSD:
 | [docs/providers-auth.md](docs/providers-auth.md) | провайдеры: ключи, OAuth, кастомные |
 | [docs/web-routing.md](docs/web-routing.md) | домены: любой FQDN на сервис |
 | [docs/roadmap.md](docs/roadmap.md) | план работ |
-| [docs/archive/](docs/archive/) | устаревшие документы (история) |
 
 ---
 

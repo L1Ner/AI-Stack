@@ -1536,6 +1536,34 @@ menu_service() {
            "  Docker:   $(docker --version 2>/dev/null | awk '{print $3}' | tr -d , || echo —)" \
            "  Ollama:   $(ollama --version 2>/dev/null | awk '{print $NF}' || echo —)" \
            "  restic:   $(restic version 2>/dev/null | awk '{print $2}' || echo —)"; pause ;;
+      5) _clr
+          # повтор упавшей задачи: берём из ERRS последнего прогона
+          local errf="$ST/errors" failed=""
+          [[ -r "$errf" ]] && failed=$(tr '\n' ' ' < "$errf" 2>/dev/null)
+          if [[ -z "$failed" ]]; then
+            box "Повторить упавшую задачу" "  ${OK}неудачных задач нет${R}" "" "  0) Назад"
+            pause; continue
+          fi
+          _clr
+          box "Повторить упавшую задачу" \
+            "  упали в прошлый раз: $failed" \
+            "" \
+            "  1) Повторить только их" \
+            "  2) Повторить и показать лог" \
+            "" "  0) Назад"
+          ask_num "Выбор [0-2]: " || continue
+          case "$REPLY" in
+            1|2)
+              _clr
+              echo "  перезапускаю: $failed"
+              printf '%s\n' $failed > "$ST/selected"
+              rm -f "$ST/status" "$ST/done" "$ST/errors" "$ST/stopped"
+              run_action bash "$HERE/engine.sh" >/dev/null 2>&1
+              _clr
+              box "Результат" "$(grep -aE '✓|✗|⚠' "$ST/engine.log" 2>/dev/null | tail -5)"
+              [[ "$REPLY" == "2" ]] && { grep -a '✗' "$ST/engine.log" 2>/dev/null | colored_log | less -R; }
+              pause ;;
+          esac ;;
       4) clear; box "Лог" "  1) только ошибки" "  2) ошибки и предупреждения" "  3) всё" "  4) поиск" "" "  0) Назад"
          ask_num "Выбор: " || continue
          case "$REPLY" in

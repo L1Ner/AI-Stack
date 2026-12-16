@@ -71,12 +71,16 @@ ua_write_profile() {
 ua_write_secrets() {
   local f=/etc/appstack/secrets.yaml
   mkdir -p /etc/appstack
-  : > "$f"; chmod 600 "$f"
+  : > "$f"
+  chmod 600 "$f"
   local v name
   for v in AI_KEY TELEGRAM_BOT_TOKEN S3_ACCESS_KEY S3_SECRET_KEY RESTIC_PASSWORD; do
     name="${!v:-}"
-    [[ -n "$name" ]] && printf '%s: %s\n' "$v" "$name" >> "$f"
+    if [[ -n "$name" ]]; then
+      printf '%s: %s\n' "$v" "$name" >> "$f" || true
+    fi
   done
+  return 0
 }
 
 # Точка входа: unattended-установка.

@@ -196,7 +196,7 @@ task_cmd() {
       # идти раньше cloud-init (50-cloud-init.conf) — используем префикс 00-
       local keys_ok=0
       for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
-        [[ -s "$f" ]] && (( $(grep -c . "$f" 2>/dev/null) > 0 )) && keys_ok=1
+        [[ -s "$f" ]] && (( $(grep -c . "$f" 2>/dev/null || echo 0) > 0 )) && keys_ok=1
       done
       if (( keys_ok == 1 )); then
         local sshd_dir=/etc/ssh/sshd_config.d

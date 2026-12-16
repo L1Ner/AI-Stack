@@ -150,7 +150,7 @@ provider_cron_fix() {
   fi
 
   local total ok=0 fail=0 id name
-  total=$(printf '%s\n' "$ids" | grep -c .)
+  total=$(printf '%s\n' "$ids" | grep -c . || true)
   echo "→ cron-заданий на $pid: $total → перевожу на $model"
 
   while IFS= read -r id; do

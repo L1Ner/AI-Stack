@@ -1719,7 +1719,7 @@ menu_memory() {
 menu_baza() {
   _clr
   box "Система" \
-    "  Базовые пакеты   ✓ $(dpkg -l 2>/dev/null | grep -c '^ii') пакетов" \
+    "  Базовые пакеты   ✓ $(dpkg -l 2>/dev/null | grep -c '^ii' || echo 0) пакетов" \
     "  SSH              $(systemctl is-active ssh 2>/dev/null) · пароль $([ -s /etc/ssh/sshd_config ] && grep -qi '^PasswordAuthentication no' /etc/ssh/sshd_config && echo выключен || echo включён)" \
     "  Firewall         ufw $(ufw status 2>/dev/null | head -1 | awk '{print $2}') · fail2ban $(systemctl is-active fail2ban 2>/dev/null)" \
     "  Caddy            $(caddy version 2>/dev/null | awk '{print $1}' || echo —) · $(systemctl is-active caddy 2>/dev/null)" \

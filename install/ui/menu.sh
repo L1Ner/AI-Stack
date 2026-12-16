@@ -1572,12 +1572,6 @@ menu_service() {
            3) colored_log < "$ST/engine.log" | less -R ;;
            4) printf '   слово: '; IFS= read -r a; grep -a -- "$a" "$ST/engine.log" | colored_log | less -R ;;
          esac ;;
-      5) local bad bid i; bad=$(grep -a '✗' "$ST/engine.log" 2>/dev/null | tail -1 | sed 's/.*✗ //; s/ —.*//')
-         if [[ -z "$bad" ]]; then clear; box "Повтор задачи" "  упавших задач нет"; pause; continue; fi
-         bid=""; for i in "${!REG_IDS[@]}"; do [[ "${REG_NAME[$i]}" == "$bad" ]] && bid="${REG_IDS[$i]}"; done
-         if [[ -z "$bid" ]]; then clear; box "Повтор задачи" "  не нашёл задачу «$bad»"; pause; continue; fi
-         printf '%s\n' "$bid" > "$ST/selected"; run_action bash "$HERE/engine.sh" >/dev/null 2>&1
-         _clr; box "Повтор: $bad" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" | tail -4)"; pause ;;
       6) local kl=()
          if [[ -r /etc/appstack/web.yaml ]]; then
            while IFS=':' read -r svc host; do

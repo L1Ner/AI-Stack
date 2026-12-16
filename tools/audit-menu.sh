@@ -43,7 +43,71 @@ while IFS='|' read -r id c; do
   printf '  · %-16s вопросов: %s\n' "$id" "$c"
 done <<< "$q"
 
-echo "=== 6. Файлы данных ==="
+echo "=== 6. Пункты меню ↔ обработчики ==="
+# Для каждого экрана: пункты из box ДО главного case должны иметь ветку
+# в ЭТОМ ЖЕ главном case. Вложенные подменю не учитываем.
+python3 - <<'PYAUDIT'
+import re, sys
+src = open('install/ui/menu.sh').read()
+DRAW_ONLY = {'draw_main'}
+bad = 0
+
+for m in re.finditer(r'^([a-z_][a-z0-9_]*)\(\)\s*\{(.*?)^\}', src, re.M|re.S):
+    fn, body = m.group(1), m.group(2)
+    if fn in DRAW_ONLY or not body.strip():
+        continue
+    lines = body.splitlines()
+    # главный case: первый на отступе ровно 4
+    main_case = None
+    for i, l in enumerate(lines):
+        if re.match(r'^    case ', l):
+            main_case = i; break
+    if main_case is None:
+        continue
+    # пункты объявлены ДО главного case
+    items = set()
+    for l in lines[:main_case]:
+        for x in re.findall(r'"\s*(\d+)\)\s+\S', l):
+            items.add(x)
+    if not items:
+        continue
+    # ветки главного case до его esac
+    br = set()
+    star = False
+    inner = 0   # глубина вложенных case — их ветки не считаем
+    for l in lines[main_case:]:
+        if re.match(r'^    esac', l): break
+        if re.match(r'^\s+case ', l) and not re.match(r'^    case ', l):
+            inner += 1
+        if inner and re.match(r'^\s+esac', l):
+            inner -= 1
+            continue
+        if inner: continue
+        # ветка: отступ на 2 больше главного case, вариант может быть "", 0, a|A
+        # ветка может быть в той же строке: case "$a" in 0) return 0 ;;
+        inline = re.search(r'case [^i]*in\s+([0-9a-zA-Z|"]+)\)', l)
+        if inline:
+            for x in inline.group(1).split('|'):
+                x = x.strip('"')
+                if x: br.add(x)
+        mm = re.match(r'^\s{6}([0-9a-zA-Z|"]*)\)', l)
+        if mm:
+            for x in mm.group(1).split('|'):
+                x = x.strip('"')
+                if x: br.add(x)
+        if re.match(r'^\s{6}\*\)', l):
+            star = True
+    missing = sorted(items - br, key=int)
+    if missing and not star:
+        print(f'  ✗ {fn}: нет обработчика для пунктов {", ".join(missing)}')
+        bad += 1
+if bad == 0:
+    print('  ✓ у всех пунктов есть обработчики')
+sys.exit(1 if bad else 0)
+PYAUDIT
+(( $? != 0 )) && bad=$((bad+1))
+
+echo "=== 7. Файлы данных ==="
 for f in /etc/appstack/profile.yaml /etc/appstack/providers.yaml /etc/appstack/web.yaml; do
   [[ -f "$f" ]] && ok "$(basename "$f")" || printf '  ○ %s (нет)\n' "$(basename "$f")"
 done

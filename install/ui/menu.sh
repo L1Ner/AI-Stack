@@ -1909,7 +1909,9 @@ PY
          fi ;;
       7) local alts=() _i2 _vn2; for _i2 in "${!REG_IDS[@]}"; do
            _vn2=$(sed -n 's/^variant_of:[[:space:]]*//p' "$ROOT/services.d/${REG_IDS[$_i2]}.yaml" 2>/dev/null | head -1 | tr -d '"')
-           [[ "$_vn2" == "$vo" ]] && alts+=("${REG_IDS[$_i2]}")
+           # пустой variant_of не должен совпадать с пустым vo — иначе
+           # «альтернативами» станут все сервисы без variant_of
+           [[ -n "$_vn2" && "$_vn2" == "$vo" ]] && alts+=("${REG_IDS[$_i2]}")
          done
          if (( ${#alts[@]} == 0 )); then
            _clr; box "Сменить реализацию" \

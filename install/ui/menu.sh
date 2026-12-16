@@ -1892,13 +1892,13 @@ menu_card() {
          _clr; box "Связанные сервисы" "${rl[@]}"; pause ;;
       6) local cur; cur=$(awk -v k="$id" '$1==k":"{print $2}' /etc/appstack/web.yaml 2>/dev/null | tr -d '"')
          _clr; box "Домен" "  сейчас: ${cur:-не задан}" "" \
-           "  введите домен (например n8n.nl.example.com)" \
+           "  введите домен (например n8n.example.com)" \
            "  Enter — оставить как есть · - — убрать публикацию"
          IFS= read -r a
          # валидация: либо пусто, либо настоящий FQDN
          if [[ "$a" == "-" ]]; then a=""; fi
          if [[ -n "$a" && ! "$a" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]]; then
-           _clr; box "Домен" "  ${NO}✗ это не похоже на домен: $a${R}" "" "  пример: n8n.nl.example.com"
+           _clr; box "Домен" "  ${NO}✗ это не похоже на домен: $a${R}" "" "  пример: n8n.example.com"
            pause; continue
          fi
          if [[ -n "$a" || "$a" == "" ]]; then

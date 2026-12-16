@@ -656,8 +656,8 @@ def host_of(value):
 def split_hosts(value):
     return {h.strip() for h in (value or "").split(",") if h.strip()}
 
-stale_hosts = split_hosts(os.environ.get("SOURCE_PLATFORM_HOSTS", "198.51.100.10"))
-stale_proxy_hosts = split_hosts(os.environ.get("SOURCE_PLATFORM_PROXY_HOSTS", "198.51.100.20"))
+stale_hosts = split_hosts(os.environ.get("SOURCE_PLATFORM_HOSTS", ""))
+stale_proxy_hosts = split_hosts(os.environ.get("SOURCE_PLATFORM_PROXY_HOSTS", ""))
 openclaw_version = None
 try:
     import subprocess

@@ -149,7 +149,7 @@ clear_content() {
 PROVIDERS=()
 load_providers() {
   PROVIDERS=()
-  local d="${PROVIDERS_DIR:-/home/user/Documents/Projects/appstack/providers.d}"
+  local d="${PROVIDERS_DIR:-${APPSTACK_ROOT}/providers.d}"
   [[ -d "$d" ]] || d="$(dirname "${BASH_SOURCE[0]}")/../..//providers.d"
   local f
   for f in "$d"/*.json; do

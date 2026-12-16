@@ -2534,7 +2534,7 @@ openclaw_env_permissions() {
 # Следы старой платформы: IP прокси/хоста, которые больше не используются.
 # Сами по себе IP не секрет, но в файлах рядом могут быть логины/пароли прокси,
 # поэтому значения строк не печатаем — только файл и номер строки.
-OPENCLAW_OLD_PLATFORM_HOSTS="198.51.100.10 198.51.100.20"
+OPENCLAW_OLD_PLATFORM_HOSTS="${OPENCLAW_OLD_PLATFORM_HOSTS:-}"
 
 openclaw_old_platform_scan() {
   local -a hosts=(${OPENCLAW_OLD_PLATFORM_HOSTS})
@@ -2616,7 +2616,7 @@ openclaw_old_platform_purge() {
 #
 # Реальные находки:
 #   ~/.openclaw/skill-env                      0644, содержит OPENROUTER_PROXY_TOKEN
-#   ~/.openclaw/skills/*/SKILL.md              curl http://198.51.100.10/api/skills/...
+#   ~/.openclaw/skills/*/SKILL.md              curl http://<старый-хост>/api/skills/...
 #   ~/.openclaw/skills-disabled/*/SKILL.md     то же
 # Такие скиллы при вызове ходят на старый хост и либо падают, либо тянут
 # инструкции с чужого сервера — это ещё и вектор подмены инструкций агенту.

@@ -122,7 +122,7 @@ Debian 13, 4 vCPU, 8 ГБ RAM, 60 ГБ SSD:
 ✓ GhostDesk в Docker, MCP: 14 инструментов
 ✓ N8N в Docker, отвечает
 ✓ Ollama нативно, модель nomic-embed-text
-✓ HTTPS на openclaw.nl.example.com и n8n.nl.example.com
+✓ HTTPS на openclaw.example.com и n8n.example.com
 ✓ Docker 29.10, Compose 5.8
 ✓ swap 4 ГБ, firewall, fail2ban
 ```

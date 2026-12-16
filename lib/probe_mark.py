@@ -42,16 +42,19 @@ out = []
 for m in lst:
     e = dict(m)
     mid = str(e.get('id', ''))
+    # контекст ставим ВСЕМ — включая эмбеддинги и whisper (им он тоже нужен
+    # как лимит входного текста, иначе OpenClaw возьмёт 200k по умолчанию)
+    _cw = catalog.get(mid)
+    if _cw:
+        e.setdefault('contextWindow', _cw)
+        if not any(k in mid.lower() for k in skip):
+            e.setdefault('maxTokens', min(32768, max(8192, _cw // 32)))
     if any(k in mid.lower() for k in skip):
         out.append(e)
         continue
     has = probe(mid)
     if has:
         e['reasoning'] = True
-    _cw = catalog.get(mid)
-    if _cw:
-        e.setdefault('contextWindow', _cw)
-        e.setdefault('maxTokens', min(32768, max(8192, _cw // 32)))
     mark = '✓' if has else ('?' if has is None else '—')
     print(f'   {mid}: reasoning={mark}', file=sys.stderr)
     out.append(e)

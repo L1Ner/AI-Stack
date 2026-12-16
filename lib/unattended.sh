@@ -218,7 +218,7 @@ for x in r:
 
   # 5) объявляем провайдера: все want + авто-разметка input/contextWindow через probe_mark
   local models_json
-  models_json=$(python3 - "$want" <<'PY' 2>/dev/null
+  models_json=$(python3 - "${want[@]}" <<'PY' 2>/dev/null
 import json,sys
 out=[]
 for i in sys.argv[1:]:

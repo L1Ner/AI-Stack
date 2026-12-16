@@ -534,6 +534,21 @@ doctor_openclaw_models() {
   [[ -n "$vision" ]] && rep ok MODELS "vision: ${vision}" || rep warn MODELS "vision не задан"
   [[ -n "$emb"    ]] && rep ok MODELS "embedding: ${emb}" || rep skip MODELS "embedding не задан"
 
+  # рабочее окружение агента и его совместимость с моделью
+  if type dk_current >/dev/null 2>&1; then
+    local _dk _vision=0
+    _dk=$(dk_current 2>/dev/null)
+    if type dk_vision_ok >/dev/null 2>&1 && dk_vision_ok 2>/dev/null; then _vision=1; fi
+    if [[ -z "$_dk" ]]; then
+      rep skip MODELS "рабочее окружение не выбрано" "appstack desktop"
+    elif [[ "$_dk" == "ghostdesk" || "$_dk" == "hermes" ]] && (( _vision == 0 )); then
+      rep warn MODELS "стол: $_dk, но модель без vision — экран не виден" \
+        "appstack models roles <vision-модель>"
+    else
+      rep ok MODELS "стол агента: $_dk"
+    fi
+  fi
+
   # --- модель роли должна быть объявлена у провайдера ---
   # Ссылка на модель бывает двух видов:
   #   provider/model      — обычная роль (chat, utility, vision)

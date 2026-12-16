@@ -2204,6 +2204,85 @@ except Exception: sys.exit(1)" 2>/dev/null; then
   printf '   %s> %s' "$C2" "$R"
 }
 
+# ── Первый запуск: выбор сервисов прямо на главном экране ────────────────
+# Показывается, когда ничего не установлено. Цифры переключают галочки,
+# Enter запускает установку выбранного.
+
+draw_first_run() {
+  _clr
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  local hdr="AppStack · $(hostname -s)" ov="○ первый запуск"
+  local pad=$(( W - ${#hdr} - ${#ov} ))
+  (( pad < 1 )) && pad=1
+  printf '%s║ %s%s%*s%s%s ║%s\n' "$C1" "$B" "$hdr" "$pad" "" "$DIM" "$ov" "$R"
+  hr
+  row ""
+  row "  Выберите, что установить. Потом можно изменить в «Сервисы»." "$DIM"
+  row ""
+
+  local id i=0 mark extra k
+  for id in $(main_services); do
+    [[ "$id" == "wpp" ]] && continue
+    i=$((i+1))
+    mark=" "; [[ "${CHOSEN[$id]:-0}" == 1 ]] && mark="x"
+    extra=""
+    [[ "$id" == "openclaw" ]] && extra="   основа"
+    row "   [$mark] $i) $(printf '%-26s' "$(main_label "$id")")$extra" 
+    if [[ "$id" == "openclaw" ]]; then
+      for k in models memory stt web-search tts channels; do
+        row "          · $(main_child_label "$k")" "$DIM"
+      done
+    fi
+  done
+  row ""
+  row "  Понадобится: API-ключ провайдера моделей (RouterAI, Timeweb и др.)" "$DIM"
+  row "               домен — если нужен доступ снаружи" "$DIM"
+  row ""
+  printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  printf '\n'
+  printf '   %sцифра — выбрать/снять · Enter — установить · 0 — выйти%s\n' "$DIM" "$R"
+  printf '   %s> %s' "$C2" "$R"
+}
+
+# обработка ввода на экране первого запуска: возвращает 0 — выйти из режима
+first_run_input() {  # $1 = ввод
+  local a="$1" ids id i=0
+  if [[ -z "$a" ]]; then
+    # Enter: установить выбранное
+    ids=$(sel_ids)
+    if [[ -z "$ids" ]]; then
+      echo "   ${WARN}ничего не выбрано — отметьте хотя бы OpenClaw${R}"; sleep 1; return 1
+    fi
+    printf '%s\n' $ids > "$ST/selected" 2>/dev/null || { mkdir -p "$ST"; printf '%s\n' $ids > "$ST/selected"; }
+    setsid bash "$HERE/engine.sh" >"$ST/engine.log" 2>&1 </dev/null &
+    echo "   ${OK}Установка запущена: $ids${R}"; sleep 2
+    return 0
+  fi
+  case "$a" in
+    0|q|Q) clear; exit 0 ;;
+    *)
+      if [[ "$a" =~ ^[0-9]+$ ]]; then
+        for id in $(main_services); do
+          [[ "$id" == "wpp" ]] && continue
+          i=$((i+1))
+          if (( a == i )); then
+            if [[ "${CHOSEN[$id]:-0}" == 1 ]]; then CHOSEN[$id]=0; else add_with_deps "$id"; fi
+            break
+          fi
+        done
+      fi ;;
+  esac
+  return 1
+}
+
+
+# первый запуск: пока OpenClaw не установлен — экран выбора сервисов
+first_run_mode() {
+  main_ready openclaw && return 1
+  return 0
+}
+
+
 # Если APPSTACK_NO_MAIN=1 — только загружаем функции (для тестов/автоматизации)
 if [[ -z "${APPSTACK_NO_MAIN:-}" ]]; then
 preflight
@@ -2213,6 +2292,13 @@ trap 'stty sane 2>/dev/null; _clr' EXIT
 
 PROVIDER_IDX="${PROVIDER_IDX:-0}"
 while :; do
+  if first_run_mode; then
+    draw_first_run
+    if IFS= read -r ans; then
+      first_run_input "$ans" && continue
+    fi
+    continue
+  fi
   draw_main
   if IFS= read -r ans; then
     case "$ans" in

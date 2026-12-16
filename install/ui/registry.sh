@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Реестр сервисов: чтение services.d/*.yaml без зависимостей.
-_d=$(cd "$(dirname "$0")" && pwd)
+# BASH_SOURCE, а не $0: при source $0 — это «bash», и путь определяется неверно
+_d=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 for _c in "$_d/services.d" "$_d/../../services.d" /etc/appstack/services.d /root/services.d; do
   [[ -d "$_c" ]] && REG_DIR="$_c" && break
 done

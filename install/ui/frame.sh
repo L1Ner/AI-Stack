@@ -2,7 +2,8 @@
 # Каркас: цветной полноэкранный интерфейс, дерево выбора, статус, живые логи.
 set -Euo pipefail
 LOG=/tmp/appstack-engine/engine.log
-HERE=$(cd "$(dirname "$0")" && pwd)
+# BASH_SOURCE: при source $0 = «bash»
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 for _lib in providers.sh registry.sh profile_save.sh keys.sh; do
   if [[ -r "$HERE/$_lib" ]]; then . "$HERE/$_lib"; fi
 done
@@ -149,7 +150,7 @@ PROVIDERS=()
 load_providers() {
   PROVIDERS=()
   local d="${PROVIDERS_DIR:-/home/user/Documents/Projects/appstack/providers.d}"
-  [[ -d "$d" ]] || d="$(dirname "$0")/../..//providers.d"
+  [[ -d "$d" ]] || d="$(dirname "${BASH_SOURCE[0]}")/../..//providers.d"
   local f
   for f in "$d"/*.json; do
     [[ -r "$f" ]] || continue
@@ -245,7 +246,7 @@ set_edit() {
     vpn)   VPN_DOMAIN="$v" ;;
     email) ACME_EMAIL="$v" ;;
   esac
-  local prof; prof="$(dirname "$0")/profile.sh"
+  local prof; prof="$(dirname "${BASH_SOURCE[0]}")/profile.sh"
   ( source "$prof"; profile_write "" "$PANEL_DOMAIN" "$VPN_DOMAIN" "$ACME_EMAIL" \
       "browser" "timeweb" "remote" "caddy" ) 2>/dev/null || true
   return 0
@@ -427,7 +428,7 @@ sim_install() {
       s3) echo backup >> "$est2/selected" ;;
     esac
   done
-  local prof; prof="$(dirname "$0")/profile.sh"
+  local prof; prof="$(dirname "${BASH_SOURCE[0]}")/profile.sh"
   local svc="" i k l d key _
   for ((i=0;i<${#tree[@]};i++)); do
     IFS='|' read -r k l d key _ <<<"${tree[$i]}"
@@ -436,7 +437,7 @@ sim_install() {
   bash "$prof" 2>/dev/null || true
   ( source "$prof"; profile_write "$svc" "${PANEL_DOMAIN:-vpn.example.com}" "${VPN_DOMAIN:-node.example.com}" \
       "${ACME_EMAIL:-admin@example.com}" "browser" "timeweb" "remote" "caddy" ) 2>/dev/null || true
-  local eng; eng="$(dirname "$0")/engine.sh"
+  local eng; eng="$(dirname "${BASH_SOURCE[0]}")/engine.sh"
   if command -v tmux >/dev/null 2>&1; then
     tmux new-session -d -s appstack-engine "bash '$eng'" 2>/dev/null || bash "$eng" &
   else

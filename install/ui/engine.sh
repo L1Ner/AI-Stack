@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Движок задач: выбор из дерева, зависимости, параллельность, ошибки.
 set -Eeuo pipefail
+mkdir -p /tmp/appstack-engine 2>/dev/null || true
 
 # значение из простого YAML: всё после первого ": " (не режет URL по "://")
 yaml_val() {  # yaml_val <файл> <ключ>

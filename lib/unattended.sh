@@ -44,6 +44,7 @@ ua_apply_preset() {
       : "${APPSTACK_SERVICES:=packages edge harden docker openclaw memory search models stt tts ghostdesk n8n searxng ollama hermes backup}"
       ;;
     ""|custom)
+      # custom: берём ровно то, что передал пользователь; дефолт только если пусто
       : "${APPSTACK_SERVICES:=packages edge harden docker openclaw}"
       ;;
     *)
@@ -81,6 +82,7 @@ ua_write_secrets() {
 # Точка входа: unattended-установка.
 ua_run() {
   ua_log "AppStack: неинтерактивная установка"
+  mkdir -p /tmp/appstack-engine
   ua_load_answers "${APPSTACK_ANSWERS:-}"
   ua_apply_preset
   ua_write_profile
@@ -88,7 +90,7 @@ ua_run() {
   ua_log "профиль: ${APPSTACK_PRESET:-custom}"
   ua_log "сервисы: ${APPSTACK_SERVICES}"
   [[ -n "${APPSTACK_DOMAIN:-}" ]] && ua_log "домен: ${APPSTACK_DOMAIN}"
-  # передаём выбор движку
+  # передаём выбор движку (каталог должен существовать ДО записи selected)
   mkdir -p /tmp/appstack-engine
   printf '%s\n' ${APPSTACK_SERVICES} > /tmp/appstack-engine/selected
   rm -f /tmp/appstack-engine/status /tmp/appstack-engine/done /tmp/appstack-engine/errors /tmp/appstack-engine/stopped

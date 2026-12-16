@@ -38,15 +38,36 @@ jobs:
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
         run: |
-          if [ -n "${MINISIGN_SECRET_KEY:-}" ]; then
-            printf '%s' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/aistack.key"
-            chmod 600 "$RUNNER_TEMP/aistack.key"
-            echo "path=$RUNNER_TEMP/aistack.key" >> "$GITHUB_OUTPUT"
-            echo "signed=1" >> "$GITHUB_OUTPUT"
-          else
+          if [ -z "${MINISIGN_SECRET_KEY:-}" ]; then
             echo "signed=0" >> "$GITHUB_OUTPUT"
             echo "::warning::MINISIGN_SECRET_KEY не задан — релиз будет без подписи"
+            exit 0
           fi
+          KEYFILE="$RUNNER_TEMP/aistack.key"
+          # Секрет может быть вставлен как:
+          #   1) две строки (untrusted comment + base64) — как в файле
+          #   2) одна base64-строка — добавим комментарий сами
+          #   3) с CR или лишними пробелами
+          CLEAN=$(printf '%s' "$MINISIGN_SECRET_KEY" | tr -d '\r')
+          if printf '%s\n' "$CLEAN" | head -1 | grep -q '^untrusted comment:'; then
+            printf '%s\n' "$CLEAN" > "$KEYFILE"
+          else
+            printf 'untrusted comment: AI-Stack release key\n%s\n' \
+              "$(printf '%s' "$CLEAN" | tr -d '\n' | tr -d ' ')" > "$KEYFILE"
+          fi
+          chmod 600 "$KEYFILE"
+          # Ранняя проверка: minisign должен принять ключ.
+          # Если в секрет попал публичный ключ или мусор — rc=2, ловим здесь
+          # с понятным сообщением, а не на шаге сборки.
+          printf 'probe\n' > "$RUNNER_TEMP/probe.txt"
+          if ! minisign -S -l -m "$RUNNER_TEMP/probe.txt" -s "$KEYFILE" >/dev/null 2>&1; then
+            echo "::error::MINISIGN_SECRET_KEY не распознан minisign (rc=2)."
+            echo "::error::В секрет нужно вставить содержимое .minisign/aistack.key — две строки: 'untrusted comment: ...' и base64."
+            echo "::error::Публичный ключ (aistack.pub) для подписи не подходит."
+            exit 1
+          fi
+          echo "path=$KEYFILE" >> "$GITHUB_OUTPUT"
+          echo "signed=1" >> "$GITHUB_OUTPUT"
 
       - name: Сборка и подпись
         id: build

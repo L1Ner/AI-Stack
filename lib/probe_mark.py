@@ -21,19 +21,20 @@ def probe(mid):
     except Exception:
         return None
 
-# Контекст модели: OpenClaw по умолчанию даёт 200k (DEFAULT_CONTEXT_TOKENS=2e5),
-# что занижает реальный размер у моделей с 1M. Берём из каталога провайдера.
+# Контекст: OpenClaw по умолчанию берёт 200k (DEFAULT_CONTEXT_TOKENS=2e5),
+# что занижает модели с 1M. Тянем реальный размер из каталога провайдера.
 catalog = {}
 try:
-    req = urllib.request.Request(
+    _req = urllib.request.Request(
         base.rstrip('/') + '/models',
         headers={'Authorization': 'Bearer ' + key})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        cat = json.load(r)
-    for m in (cat.get('data') or []):
-        cw = m.get('context_length') or m.get('context_window') or m.get('max_input_tokens')
-        if m.get('id') and cw:
-            catalog[m['id']] = int(cw)
+    with urllib.request.urlopen(_req, timeout=30) as _r:
+        _cat = json.load(_r)
+    for _m in (_cat.get('data') or []):
+        _cw = (_m.get('context_length') or _m.get('context_window')
+               or _m.get('max_input_tokens'))
+        if _m.get('id') and _cw:
+            catalog[_m['id']] = int(_cw)
 except Exception:
     catalog = {}
 
@@ -42,15 +43,15 @@ for m in lst:
     e = dict(m)
     mid = str(e.get('id', ''))
     if any(k in mid.lower() for k in skip):
-        cw = catalog.get(mid)
-    if cw:
-        e.setdefault('contextWindow', cw)
-        e.setdefault('maxTokens', min(32768, max(8192, cw // 32)))
-    out.append(e)
+        out.append(e)
         continue
     has = probe(mid)
     if has:
         e['reasoning'] = True
+    _cw = catalog.get(mid)
+    if _cw:
+        e.setdefault('contextWindow', _cw)
+        e.setdefault('maxTokens', min(32768, max(8192, _cw // 32)))
     mark = '✓' if has else ('?' if has is None else '—')
     print(f'   {mid}: reasoning={mark}', file=sys.stderr)
     out.append(e)

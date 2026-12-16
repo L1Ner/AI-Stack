@@ -1088,7 +1088,86 @@ doctor_run() {
     echo
   fi
 
+  # --notify: отправить итог в Telegram через OpenClaw
+  if (( DOCTOR_NOTIFY )); then
+    doctor_notify
+  fi
+
   if (( DOCTOR_FAIL > 0 )); then return 1; fi
   if (( DOCTOR_WARN > 0 )); then return 2; fi
   return 0
+}
+
+# Отправка итога диагностики в Telegram.
+# Через openclaw CLI (канал уже настроен): openclaw message send --text ...
+doctor_notify() {
+  local total=$((DOCTOR_OK+DOCTOR_WARN+DOCTOR_FAIL+DOCTOR_SKIP))
+  local host; host=$(hostname 2>/dev/null || echo "?")
+  local icon="✓"; local verdict="всё в порядке"
+  if (( DOCTOR_FAIL > 0 )); then icon="✗"; verdict="есть ошибки"
+  elif (( DOCTOR_WARN > 0 )); then icon="⚠"; verdict="есть предупреждения"; fi
+
+  local msg
+  msg=$(printf 'AppStack · %s\n%s %s\n%d проверок · %d ошибок · %d предупреждений · %d пропущено' \
+    "$host" "$icon" "$verdict" "$total" "$DOCTOR_FAIL" "$DOCTOR_WARN" "$DOCTOR_SKIP")
+
+  # проблемы (до 5 строк)
+  local probs=""
+  probs=$(printf '%s\n' "${JSON_ITEMS[@]:-}" 2>/dev/null | python3 -c "
+import json,sys
+out=[]
+for line in sys.stdin:
+    line=line.strip().rstrip(',')
+    if not line: continue
+    try: d=json.loads(line)
+    except Exception: continue
+    if d.get('status') in ('err','warn'): out.append(f"{d['status']}: {d['message']}")
+print('\n'.join(out[:5]))" 2>/dev/null || true)
+  [[ -n "$probs" ]] && msg+=$'\n\n'"$probs"
+
+  if ! command -v openclaw >/dev/null 2>&1; then
+    echo "  ⚠ notify: openclaw не найден — отчёт не отправлен" >&2
+    return 0
+  fi
+  local u; u=$(id -u openclaw 2>/dev/null || echo 1000)
+  local to
+  # получатель: allowlist чата или последний известный из сессий
+  to=$(python3 -c "
+import json,sys
+try:
+    d=json.load(open('$(oc_state)/openclaw.json'))
+except Exception: raise SystemExit
+tg=(d.get('channels',{}) or {}).get('telegram') or {}
+for k in ('allowedChats','allowFrom','chats','adminChatId','chatId'):
+    v=tg.get(k)
+    if isinstance(v,list) and v: print(f'telegram:{v[0]}'); break
+    if isinstance(v,(str,int)) and v: print(f'telegram:{v}'); break
+" 2>/dev/null | head -1)
+  if [[ -z "$to" ]]; then
+    # из последней сессии агента main (там канал telegram)
+    to=$(python3 -c "
+import json,sqlite3,glob
+for db in glob.glob('$(oc_state)/agents/*/agent/openclaw-agent.sqlite'):
+    try:
+        c=sqlite3.connect('file:'+db+'?mode=ro',uri=True)
+        for (j,) in c.execute('select entry_json from session_nodes order by last_activity_at desc limit 20'):
+            d=json.loads(j)
+            ctx=((d.get('pendingDeliveryNotice') or {}).get('context') or {})
+            if ctx.get('channel')=='telegram' and ctx.get('to'):
+                print(ctx['to']); raise SystemExit
+    except SystemExit: raise
+    except Exception: pass
+" 2>/dev/null | head -1)
+  fi
+  if [[ -z "$to" ]]; then
+    echo "  ⚠ notify: не найден Telegram-получатель" >&2
+    return 0
+  fi
+  if runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$u \
+       PATH=/usr/local/bin:/usr/bin:/bin timeout 60 \
+       openclaw message send --to "$to" --text "$msg" >/dev/null 2>&1; then
+    echo "  ✓ отчёт отправлен в $to"
+  else
+    echo "  ⚠ notify: не удалось отправить (проверьте канал Telegram)" >&2
+  fi
 }

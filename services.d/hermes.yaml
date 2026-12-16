@@ -5,11 +5,17 @@ group: ai
 critical: false
 deps: [docker]
 order: 45
-minutes: 5
+minutes: 6
 check: "docker ps --format '{{.Names}}' 2>/dev/null | grep -qx hermes"
-uninstall: "docker rm -f hermes; echo 'образ hermes-agent и /opt/hermes-src оставлены'"
-install: "образ nousresearch/hermes-agent:stable + контейнер; провайдер через OPENROUTER_* переменные"
-why: "Второй AI-агент. Своя песочница (Docker/SSH/Modal), каналы Telegram/Discord/Slack"
+uninstall: "docker rm -f hermes; echo 'образы hermes-agent оставлены'"
+install: "образ nousresearch/hermes-agent + контейнер; провайдер через OPENROUTER_*"
+why: "Второй AI-агент. Песочница, каналы Telegram/Discord/Slack. С desktop-образом — свой рабочий стол и computer-use"
+questions:
+  - key: hermes_edition
+    prompt: "Hermes Agent: какой образ"
+    why: "Обычный — чат, инструменты, терминал (2.2 ГБ). С рабочим столом — плюс VNC, Chromium и computer-use (5.5 ГБ)"
+    type: action
+    store: none
 relations:
   - service: openclaw
     type: peer

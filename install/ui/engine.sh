@@ -484,13 +484,18 @@ except Exception: print('0')" 2>/dev/null)
         chmod 600 "$_hdata/.env"
         log "провайдер RouterAI прописан в .env Hermes"
       fi
-      log "загрузка образа nousresearch/hermes-agent:stable…"
-      docker pull nousresearch/hermes-agent:stable >>"$LOG" 2>&1 \
+      # образ: обычный или с рабочим столом (выбор в меню)
+      local _hed=stable _hdisp=""
+      _hed=$(grep -m1 '^HERMES_EDITION=' /etc/appstack/hermes.env 2>/dev/null | cut -d= -f2)
+      _hed=${_hed:-stable}
+      [[ "$_hed" == "stable-desktop" ]] && _hdisp="-e DISPLAY=:1"
+      log "загрузка образа nousresearch/hermes-agent:$_hed…"
+      docker pull "nousresearch/hermes-agent:$_hed" >>"$LOG" 2>&1 \
         || { log "✗ не удалось скачать образ"; return 1; }
       docker rm -f hermes >>"$LOG" 2>&1 || true
       if docker run -d --name hermes --restart unless-stopped \
-           -v "$_hdata:/opt/data" -e HERMES_UID=0 -e HERMES_GID=0 \
-           --network host nousresearch/hermes-agent:stable gateway run >>"$LOG" 2>&1; then
+           -v "$_hdata:/opt/data" -e HERMES_UID=0 -e HERMES_GID=0 $_hdisp \
+           --network host "nousresearch/hermes-agent:$_hed" gateway run >>"$LOG" 2>&1; then
         local i=0
         while (( i < 30 )); do
           [[ "$(docker inspect hermes --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] && break
@@ -500,7 +505,14 @@ except Exception: print('0')" 2>/dev/null)
           docker exec hermes hermes config set model.provider openrouter >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set model.base_url https://routerai.ru/api/v1 >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set model.default qwen/qwen3.8-flash >>"$LOG" 2>&1 || true
-          log "✓ Hermes Agent запущен (образ stable, данные: $_hdata)"
+          log "✓ Hermes Agent запущен (образ $_hed, данные: $_hdata)"
+          # desktop: поднять Xvnc для computer-use
+          if [[ "$_hed" == "stable-desktop" ]]; then
+            docker exec -d hermes sh -c 'Xvnc :1 -geometry 1920x1080 -depth 24 -SecurityTypes None -rfbport 5901 > /tmp/xvnc.log 2>&1' >>"$LOG" 2>&1 || true
+            sleep 3
+            docker exec -e DISPLAY=:1 hermes hermes computer-use install >>"$LOG" 2>&1 || true
+            log "✓ Hermes desktop: Xvnc :1 + cua-driver"
+          fi
         else
           log "⚠ Hermes не запустился — docker logs hermes"
         fi

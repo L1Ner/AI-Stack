@@ -1227,7 +1227,9 @@ menu_setup() {
       line="${qs[$((a-1))]}"
       id="${line%%|*}"; rest="${line#*|}"
       IFS='|' read -r key type store prompt why opts src v <<<"$rest"
-      if [[ "$key" == "browser_mode" ]]; then
+      if [[ "$key" == "hermes_edition" ]]; then
+        hermes_setup; continue
+      elif [[ "$key" == "browser_mode" ]]; then
         browser_setup; continue
       elif [[ "$key" == "search_provider" ]]; then
         search_setup; continue
@@ -2208,6 +2210,55 @@ except Exception: sys.exit(1)" 2>/dev/null; then
     printf '   %sномер + Enter · пустой Enter — обновить%s\n' "$DIM" "$R"
   fi
   printf '   %s> %s' "$C2" "$R"
+}
+
+# Hermes Agent: выбор образа — обычный или с рабочим столом.
+hermes_setup() {
+  local a cur
+  cur=$(grep -m1 '^HERMES_EDITION=' /etc/appstack/hermes.env 2>/dev/null | cut -d= -f2)
+  cur=${cur:-stable}
+  while :; do
+    _clr
+    box "Hermes Agent" \
+      "  сейчас: $cur" \
+      "" \
+      "  1) Обычный           2.2 ГБ" \
+      "     Чат, инструменты, терминал, каналы." \
+      "" \
+      "  2) С рабочим столом  5.5 ГБ" \
+      "     Плюс VNC, Chromium и computer-use (cua-driver)." \
+      "     Агент видит экран и кликает — как у ChatGPT." \
+      "" \
+      "  ⓘ образ скачивается один раз, дальше переключение мгновенно" \
+      "" "  0) Назад"
+    ask_num "Выбор [0-2]: " || continue
+    a="$REPLY"
+    case "$a" in
+      0) return 0 ;;
+      1|2)
+        local img=stable
+        [[ "$a" == "2" ]] && img=stable-desktop
+        mkdir -p /etc/appstack
+        if grep -q '^HERMES_EDITION=' /etc/appstack/hermes.env 2>/dev/null; then
+          sed -i.bak "s|^HERMES_EDITION=.*|HERMES_EDITION=$img|" /etc/appstack/hermes.env
+          rm -f /etc/appstack/hermes.env.bak
+        else
+          printf 'HERMES_EDITION=%s\n' "$img" > /etc/appstack/hermes.env
+        fi
+        chmod 600 /etc/appstack/hermes.env
+        _clr
+        echo "   образ: nousresearch/hermes-agent:$img"
+        echo "   пересоздаю контейнер…"
+        if type bm_set >/dev/null 2>&1 || [[ -n "${BASH_SOURCE[0]:-}" ]]; then :; fi
+        # перезапуск через движок
+        echo "hermes" > "$ST/selected"
+        rm -f "$ST/status" "$ST/done" "$ST/errors" "$ST/stopped"
+        run_action bash "$HERE/engine.sh" >/dev/null 2>&1
+        _clr
+        box "Hermes Agent" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" 2>/dev/null | tail -4)"
+        pause ;;
+    esac
+  done
 }
 
 # Выбор рабочего окружения агента (три варианта, взаимоисключающие).

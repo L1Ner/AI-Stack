@@ -43,19 +43,6 @@ yaml_val() {  # yaml_val <файл> <ключ>
 }
 # Агрегатор ли провайдер (несколько вендоров за одним API).
 # Оставлено для группировки в меню; на отключение thinking НЕ влияет.
-mp__is_aggregator() {
-  local pid="${1:-}" f
-  for f in "${APPSTACK_ROOT}/providers.d/${pid}.json" /etc/appstack/providers.d/"${pid}".json; do
-    [[ -r "$f" ]] || continue
-    python3 -c "
-import json,sys
-d=json.load(open('$f'))
-sys.exit(0 if d.get('aggregator') is True else 1)" 2>/dev/null && return 0
-    return 1
-  done
-  return 1
-}
-
 models_add_provider() {
   local id="${1:?id}" base="${2:?baseUrl}" keyref="${3:?secret}" models_json="${4:-[]}"
   local probe=1 probekey=""

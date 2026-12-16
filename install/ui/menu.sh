@@ -102,8 +102,6 @@ done
 # пользователь заходит в сервис и устанавливает его из карточки.
 
 sel_ids() { local i id o=""; for i in "${ORDER[@]}"; do id="${REG_IDS[$i]}"; [[ "${CHOSEN[$id]:-0}" == 1 ]] && o+="$id "; done; printf '%s' "$o"; }
-count_sel(){ local n=0 i id; for i in "${ORDER[@]}"; do id="${REG_IDS[$i]}"; [[ "${CHOSEN[$id]:-0}" == 1 ]] && n=$((n+1)); done; echo "$n"; }
-
 cascade_off() {
   local pid="$1" i id c
   for i in "${ORDER[@]}"; do
@@ -116,8 +114,6 @@ cascade_off() {
 
 
 # ── роли сервера ────────────────────────────────────────────────────
-role_field() { local f="$1" k="$2"; sed -n "s/^$k:[[:space:]]*//p" "$f" | head -1 | tr -d '"'; }
-role_opts()  { awk '/^options:/{o=1;next} o && /^  - id:/{id=$3} o && /^    name:/{sub(/^    name: */,"");print id"|"$0}' "$1"; }
 role_files() {
   local f
   for f in "$ROOT/roles.d"/*.yaml; do
@@ -128,8 +124,6 @@ role_files() {
 
 declare -A ROLE_SEL      # "role:opt" = 1
 ROLE_SEL["vpn:none"]=1
-role_is_multi() { [[ "$(role_field "$1" multi)" == "true" ]]; }
-
 
 add_with_deps() {
   local id="$1" f="$ROOT/services.d/$1.yaml" deps d
@@ -138,25 +132,6 @@ add_with_deps() {
   [[ -r "$f" ]] || return 0
   deps=$(sed -n 's/^deps:[[:space:]]*//p' "$f" | head -1 | tr -d '[]"')
   for d in ${deps//,/ }; do [[ -n "$d" ]] && add_with_deps "$d"; done
-}
-
-expand_roles() {
-  local f r opt id
-  for f in $(role_files); do
-    r=$(role_field "$f" id)
-    for key in "${!ROLE_SEL[@]}"; do
-      [[ "$key" == "$r:"* && "${ROLE_SEL[$key]}" == 1 ]] || continue
-      opt="${key#*:}"
-      local inc; inc=$(awk -v o="$opt" '
-        /^  - id:/{cur=$3} cur==o && /^    includes:/{sub(/^    includes: */,"");gsub(/[\[\]]/,"");print}' "$f")
-      for id in ${inc//,/ }; do
-        if [[ "$id" == "wpp" && -z "$(profile_get server.vpn_domain 2>/dev/null)" ]]; then
-          echo "   ${WARN}⚠ Web Panel Proxy без домена VPN не установится — задайте его в настройках${R}"; sleep 2
-        fi
-        add_with_deps "$id"
-      done
-    done
-  done
 }
 
 
@@ -178,36 +153,6 @@ req_missing() {
   val=$(profile_get "$req" 2>/dev/null)
   [[ -z "$val" ]] && { printf '%s' "$(req_label "$req")"; return 0; }
   return 1
-}
-role_state() {   # $1 = список сервисов варианта
-  local id miss="" n=0
-  for id in $1; do
-    if want_missing=$(req_missing "$id"); then miss+="$want_missing, "; n=$((n+1)); fi
-  done
-  if (( n > 0 )); then printf '⏸ ждёт: %s' "${miss%, }"; return 0; fi
-  return 1
-}
-
-
-toggle_idx() {
-  local n="$1" id
-  id="${REG_IDS[${ORDER[$((n-1))]}]}"
-  if [[ "${CHOSEN[$id]:-0}" == 1 ]]; then CHOSEN[$id]=0; cascade_off "$id"; else CHOSEN[$id]=1; fi
-}
-
-parse_choice() {
-  local a="${1//,/ }" tok from to k i id
-  for tok in $a; do
-    case "$tok" in
-      all|ALL|все)   for i in "${ORDER[@]}"; do CHOSEN["${REG_IDS[$i]}"]=1; done ;;
-      none|NONE|ничего) for i in "${ORDER[@]}"; do CHOSEN["${REG_IDS[$i]}"]=0; done ;;
-      *-*) from="${tok%-*}"; to="${tok#*-}"
-           if [[ "$from" =~ ^[0-9]+$ && "$to" =~ ^[0-9]+$ ]]; then
-             for ((k=from;k<=to;k++)); do (( k>=1 && k<=${#ORDER[@]} )) && toggle_idx "$k"; done
-           fi ;;
-      *) [[ "$tok" =~ ^[0-9]+$ ]] && (( tok>=1 && tok<=${#ORDER[@]} )) && toggle_idx "$tok" ;;
-    esac
-  done
 }
 
 
@@ -246,181 +191,6 @@ oc_memory_index_offline() {
   runuser -u openclaw -- env XDG_RUNTIME_DIR=/run/user/$u systemctl --user start openclaw-gateway >>"$ST/engine.log" 2>&1 || true
   sleep 6
   return $rc
-}
-
-prov_field() { local f="$1" k="$2"; python3 -c "import json,sys;print(json.load(open('$f')).get('$k',''))" 2>/dev/null; }
-
-prov_menu() {
-  local files=() i=0 f n a
-  local ru=() ww=()
-  for f in "$ROOT/providers.d"/*.json; do
-    [[ -r "$f" ]] || continue
-    if prov_field "$f" tags | grep -q 'ru'; then ru+=("$f"); else ww+=("$f"); fi
-  done
-  files=("${ru[@]}" "${ww[@]}")
-  while :; do
-    _clr
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Провайдер AI" "$B"; hr
-    i=0; local grp=""
-    for f in "${files[@]}"; do
-      i=$((i+1))
-      if prov_field "$f" tags | grep -q 'ru'; then curg="Российские"; else curg="Зарубежные"; fi
-      if [[ "$curg" != "$grp" ]]; then row ""; row "  ${curg^^}" "$DIM"; grp="$curg"; fi
-      row "  $(printf '%2d' $i)) $(prov_field "$f" name)   $(prov_field "$f" tags)"
-    done
-    row "  $(printf '%2d' $((i+1))) ) Свой (ввести вручную)"
-    row "  $(printf '%2d' $((i+2))) ) Настроить позже"
-    hr; row "Enter — назад"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || return 0
-    [[ -z "$a" ]] && return 0
-    if [[ "$a" =~ ^[0-9]+$ ]]; then
-      if (( a>=1 && a<=${#files[@]} )); then
-        PROVIDER_FILE="${files[$((a-1))]}"
-        PROVIDER_NAME=$(prov_field "$PROVIDER_FILE" name)
-        PROVIDER_BASE=$(prov_field "$PROVIDER_FILE" baseUrl)
-        PROVIDER_HINT=$(prov_field "$PROVIDER_FILE" howToGet)
-        _clr; printf '\n   %sⓘ %s%s\n\n   Enter — дальше' "$DIM" "$PROVIDER_HINT" "$R"; read -r _
-        return 0
-      elif (( a == ${#files[@]}+1 )); then
-        printf '\n   baseUrl: '; IFS= read -r PROVIDER_BASE
-        printf '   модель:  '; IFS= read -r PROVIDER_MODEL
-        PROVIDER_NAME="Свой"; PROVIDER_HINT=""
-        return 0
-      else
-        PROVIDER_NAME="Настроить позже"; return 0
-      fi
-    fi
-  done
-}
-
-key_set_checked() {
-  local k
-  _clr
-  printf '\n   %sAPI-ключ для %s%s\n   ввод скрыт: ' "$B" "${PROVIDER_NAME:-провайдера}" "$R"
-  IFS= read -rs k; echo
-  [[ -z "$k" ]] && return 1
-  keys_set TIMEWEB_AI_KEY "$k" >/dev/null 2>&1 || true
-  if [[ -n "${PROVIDER_BASE:-}" ]]; then
-    printf '   проверяю… '
-    local code; code=$(timeout 15 curl -s -o /tmp/oc-models.json -w '%{http_code}' \
-      -H "Authorization: Bearer $k" "${PROVIDER_BASE%/}/models" 2>/dev/null)
-    if [[ "$code" == "200" ]]; then
-      local n; n=$(python3 -c "import json;d=json.load(open('/tmp/oc-models.json'));print(len(d.get('data',d if isinstance(d,list) else [])))" 2>/dev/null || echo 0)
-      printf '%s✓ ключ верный, моделей: %s%s\n' "$OK" "$n" "$R"
-    else
-      printf '%s✗ HTTP %s — ключ не подошёл%s\n' "$NO" "$code" "$R"
-    fi
-    printf '\n   Enter — дальше'; read -r _
-  fi
-  return 0
-}
-
-models_menu() {
-  local n=0 id name a q="" shown=()
-  local all_ids=()
-  [[ -r /tmp/oc-models.json ]] || { clear; echo "   нет каталога — сначала проверьте ключ"; sleep 1; return 0; }
-  local ids=()
-  while IFS= read -r id; do all_ids+=("$id"); done < <(python3 -c "
-import json
-d=json.load(open('/tmp/oc-models.json'))
-rows=d.get('data', d if isinstance(d,list) else [])
-for m in rows[:30]: print(m.get('id') or m.get('name',''))
-" 2>/dev/null)
-  while :; do
-    _clr
-    printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-    row "Модели ${PROVIDER_NAME}" "$B"; hr
-    row "  0) ★ Одна кнопка — рекомендованная + fallback"
-    row "  поиск: ${q:-*}   (введите текст, * — сброс)" "$DIM"
-    n=0; shown=()
-    for id in "${all_ids[@]}"; do
-      [[ -n "$q" && "${id,,}" != *"${q,,}"* ]] && continue
-      shown+=("$id"); n=$((n+1)); row "  $(printf '%2d' $n)) $id"
-    done
-    hr; row "Enter — назад"
-    printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-    IFS= read -r a || return 0
-    [[ -z "$a" ]] && return 0
-    if [[ "$a" == "*" ]]; then q=""; continue; fi
-    if [[ "$a" == "0" ]]; then
-      MODELS_PRIMARY="${all_ids[0]:-}"; MODELS_FALLBACK="${all_ids[1]:-}"
-      return 0
-    elif [[ "$a" =~ ^[0-9]+$ ]] && (( a>=1 && a<=${#shown[@]} )); then
-      MODELS_PRIMARY="${shown[$((a-1))]}"
-      MODELS_FALLBACK="${all_ids[1]:-}"
-      [[ "$MODELS_FALLBACK" == "$MODELS_PRIMARY" ]] && MODELS_FALLBACK="${all_ids[2]:-}"
-      return 0
-    elif [[ -n "$a" ]]; then
-      q="$a"
-    fi
-  done
-}
-
-embeddings_menu() {
-  local a
-  _clr
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "Эмбеддинги (память агента)" "$B"; hr
-  row "  1) Удалённые (у провайдера)      ★ быстро"
-  row "  2) Удалённые + локальные (Ollama)"
-  row "  3) Только локальные               приватно"
-  hr; row "Enter — оставить текущее"
-  printf '%s╚%s╝%s\n\n   %s> %s' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R" "$C2" "$R"
-  IFS= read -r a || return 0
-  case "$a" in
-    1) EMBED_MODE="remote" ;;
-    2) EMBED_MODE="hybrid" ;;
-    3) EMBED_MODE="local" ;;
-  esac
-}
-
-apply_models() {
-  [[ -n "${MODELS_PRIMARY:-}" ]] || return 0
-  command -v oc >/dev/null 2>&1 || true
-  local tmp=/tmp/oc-models.batch.json
-  python3 - "$tmp" "${PROVIDER_BASE:-}" "${MODELS_PRIMARY}" "${MODELS_FALLBACK:-}" <<'PY' 2>/dev/null || true
-import json,sys
-out,base,primary,fallback=sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4]
-batch=[{"path":"models.providers.custom","value":{"name":"custom","baseUrl":base,
-        "apiKey":{"source":"store","provider":"store","id":"TIMEWEB_AI_KEY"},
-        "models":[{"id":primary,"name":primary,"api":"openai-completions","input":["text"]}]}}]
-json.dump(batch,open(out,"w"),ensure_ascii=False)
-PY
-  if oc config set --batch-file "$tmp" --dry-run >>"$ST/engine.log" 2>&1; then
-    oc config set --batch-file "$tmp" >>"$ST/engine.log" 2>&1 && echo "   ${OK}модель применена${R}"
-  else
-    echo "   ${WARN}конфиг не применился — см. лог${R}"
-  fi
-  [[ -n "${MODELS_PRIMARY:-}" ]] && oc models set "$MODELS_PRIMARY" >>"$ST/engine.log" 2>&1 || true
-  sleep 1
-}
-
-base_line() {
-  local i id o=""
-  for i in "${!REG_IDS[@]}"; do
-    [[ "${REG_KIND[$i]}" == "base" ]] || continue
-    o+="${REG_NAME[$i]}, "
-  done
-  printf 'база (всегда): %s' "${o%, }"
-}
-
-queue_line() {
-  local sel prog i o="" clean="" _x _keep
-  for _x in $(cat "$ST/selected" 2>/dev/null); do
-    _keep=0
-    for i in "${!REG_IDS[@]}"; do [[ "${REG_IDS[$i]}" == "$_x" ]] && _keep=1; done
-    (( _keep )) && clean+="$_x "
-  done
-  [[ -n "$clean" ]] && printf '%s\n' $clean > "$ST/selected" 2>/dev/null
-  sel="$(cat "$ST/selected" 2>/dev/null | tr '\n' ' ')"
-  sel=$(cat "$ST/selected" 2>/dev/null || echo "")
-  prog=$(cat "$ST/progress" 2>/dev/null || echo "0/0")
-  if ! job_running; then printf 'очередь: пусто'; return 0; fi
-  o="очередь: ${prog}"
-  [[ -n "$sel" ]] && o+=" · $(echo $sel | tr ' ' ',' | cut -c1-42)"
-  printf '%s' "$o"
 }
 
 
@@ -541,25 +311,6 @@ ask_question() {
   esac
 }
 
-
-pending_setup() {
-  local ids="" id line key type store prompt why opts src v n=0 i
-  # только явно выбранные сервисы (CHOSEN), а не весь реестр
-  for i in "${!REG_IDS[@]}"; do
-    [[ "${CHOSEN[${REG_IDS[$i]}]:-0}" == 1 ]] && ids+="${REG_IDS[$i]} "
-  done
-  for id in $ids; do
-    while IFS= read -r line; do
-      [[ -n "$line" ]] || continue
-      IFS='|' read -r key type store prompt why opts src v <<<"$line"
-      case "$store" in
-        secrets.*) [[ -z "$(keys_get "${store#secrets.}" 2>/dev/null)" ]] && n=$((n+1)) ;;
-        profile.*) [[ -z "$(profile_get "${store#profile.}" 2>/dev/null)" ]] && n=$((n+1)) ;;
-      esac
-    done < <(questions_for "$id")
-  done
-  echo "$n"
-}
 
 
 

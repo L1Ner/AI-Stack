@@ -94,8 +94,6 @@ OPENCLAW_USER_DEFAULT="openclaw"
 oc_user() { printf '%s' "${OPENCLAW_USER:-$OPENCLAW_USER_DEFAULT}"; }
 oc_home() { printf '/home/%s' "$(oc_user)"; }
 oc_state() { printf '/home/%s/.openclaw' "$(oc_user)"; }
-oc_secrets() { printf '/home/%s/.secrets' "$(oc_user)"; }
-
 # oc_cli определён в lib/oc.sh — он запускает ИМЕННО ту версию OpenClaw,
 # которой пользуется пользователь (git-install), а не root-овскую /opt/openclaw.
 # Здесь оставляем только проверку доступности.
@@ -161,14 +159,6 @@ tcp_open() {
 }
 
 # человекочитаемый размер
-human_bytes() {
-  local b="${1:-0}"
-  if (( b >= 1073741824 )); then awk -v b="$b" 'BEGIN{printf "%.1fG", b/1073741824}'
-  elif (( b >= 1048576 )); then awk -v b="$b" 'BEGIN{printf "%.0fM", b/1048576}'
-  elif (( b >= 1024 )); then awk -v b="$b" 'BEGIN{printf "%.0fK", b/1024}'
-  else printf '%dB' "$b"; fi
-}
-
 # epoch из строки даты (GNU date -d, затем BSD date -j)
 date_to_epoch() {
   local s="$1"
@@ -180,14 +170,3 @@ date_to_epoch() {
 }
 
 # разница времени в секундах (float)
-timesync_offset() {
-  have timedatectl || { echo ""; return; }
-  local out
-  out=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo "")
-  if [[ "$out" != "yes" ]]; then
-    echo "not-synced"
-    return
-  fi
-  # chrony/timesyncd не дают смещение напрямую — оцениваем через getent + дату
-  echo "ok"
-}

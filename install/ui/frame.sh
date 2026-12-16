@@ -53,11 +53,6 @@ vis_pos() { local i; for i in "${!vis[@]}"; do [[ "${vis[$i]}" == "$1" ]] && { e
 
 hcount() { case "$1" in desk) echo 3;; prov) echo 3;; embed) echo 3;; edge) echo 2;; *) echo 1;; esac; }
 put() { printf '\e[%d;%dH%s\e[K' "$1" "$2" "$3"; }
-vis_cut() {
-  local t="$1" w="$2"
-  t=$(printf '%s' "$t" | sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g')
-  printf '%s' "${t:0:$w}"
-}
 hline() { local n=$2 s=""; while ((n-->0)); do s+="─"; done; put "$1" "$3" "$s"; }
 cleanup() { tput rmcup 2>/dev/null||true; tput cnorm 2>/dev/null||true; }
 trap cleanup EXIT
@@ -162,21 +157,6 @@ load_providers() {
   done
   (( ${#PROVIDERS[@]} )) || PROVIDERS=("Timeweb" "RouterAI")
   PROVIDERS+=("Свой" "Настроить позже")
-}
-
-install_countdown() {
-  local ids=("$@")
-  local mins names
-  mins=$(reg_minutes "${ids[@]}" 2>/dev/null || echo 0)
-  names=$(reg_names "${ids[@]}" 2>/dev/null)
-  put "$((rows-1))" 1 "${C_Y}Будет установлено: ${names} · ~${mins} мин · Enter — начать${C_R}"
-  sleep 1
-  local n
-  for n in 3 2 1; do
-    put "$((rows-1))" 1 "${C_Y}Старт через ${n}…  (Esc — отмена)${C_R}"
-    sleep 1
-  done
-  put "$((rows-1))" 1 "${C_G}Установка началась · перейдите в «Настройки», можно менять остальное${C_R}"
 }
 
 reset_stale_state() {

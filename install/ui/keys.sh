@@ -39,25 +39,3 @@ keys_get() {
   fi
   return 1
 }
-
-keys_set_both() {
-  # дублирует секрет: secrets.yaml (для совместимости) + store (для OpenClaw)
-  local name="$1" value="$2"
-  keys_set "$name" "$value" || return 1
-  local ocb=""
-  for ocb in /opt/openclaw/bin/openclaw "$(command -v openclaw 2>/dev/null)"; do
-    [[ -x "$ocb" ]] && break; ocb=""
-  done
-  if [[ -n "$ocb" ]]; then
-    printf '%s' "$value" | runuser -u openclaw -- env HOME=/home/openclaw \
-      PATH="/opt/openclaw/bin:/opt/openclaw/tools/node/bin:/usr/local/bin:/usr/bin:/bin" \
-      "$ocb" secrets store set "$name" --kind secret >/dev/null 2>&1 || true
-  fi
-  return 0
-}
-
-keys_mask() {
-  local v; v=$(keys_get "$1") || return 1
-  [[ -z "$v" ]] && { echo "не задан"; return 0; }
-  echo "••••${v: -4}"
-}

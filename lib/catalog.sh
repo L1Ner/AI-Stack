@@ -9,14 +9,6 @@ CATALOG_TTL=$((24 * 3600))
 catalog_path() { printf '%s/%s.json' "$CATALOG_DIR" "${1:?provider}"; }
 
 # свежий ли кэш: 0 = свежий, 1 = нет файла, 2 = устарел
-catalog_fresh() {
-  local f; f=$(catalog_path "$1")
-  [[ -r "$f" ]] || return 1
-  local age=$(( $(date +%s) - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
-  (( age < CATALOG_TTL )) && return 0
-  return 2
-}
-
 # сохранить ответ API (JSON с data[]) — оставляем только нужные поля
 catalog_save() {  # $1=provider $2=файл-с-ответом
   local pid="$1" src="$2"

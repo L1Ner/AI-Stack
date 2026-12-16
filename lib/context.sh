@@ -12,10 +12,6 @@ CTX_FILE_MAX="${CTX_FILE_MAX:-20000}"
 CTX_TOTAL_MAX="${CTX_TOTAL_MAX:-60000}"
 
 # файлы, участвующие в bootstrap
-ctx_files() {
-  printf '%s\n' AGENTS.md SOUL.md USER.md IDENTITY.md MEMORY.md HEARTBEAT.md
-}
-
 # сверить бюджеты; 0 — ок, 1 — превышение
 context_check() {
   local ws="${1:-${OPENCLAW_HOME:-/home/openclaw}/.openclaw/workspace}"

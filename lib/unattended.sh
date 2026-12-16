@@ -58,7 +58,8 @@ ua_apply_preset() {
     ua_require AISTACK_DOMAIN AISTACK_EMAIL
   fi
   if [[ "$svc" == *" models "* ]]; then
-    [[ -n "${AI_KEY:-}" ]] || ua_die "для models нужен AI_KEY (ключ провайдера моделей)"
+    [[ -n "${AISTACK_PROVIDER:-}" ]] || ua_die "для models нужен AISTACK_PROVIDER (routerai|timeweb|lowrouter|yandex)"
+    [[ -n "${AISTACK_KEY:-${AI_KEY:-}}" ]] || ua_die "для models нужен ключ: AISTACK_KEY или AI_KEY"
   fi
   if [[ "$svc" == *" backup "* ]]; then
     ua_require S3_ACCESS_KEY S3_SECRET_KEY RESTIC_PASSWORD
@@ -117,4 +118,170 @@ ua_run() {
   fi
   ua_log "готово: $(tr '\n' ' ' < /tmp/aistack-engine/done 2>/dev/null)"
   return "$rc"
+}
+
+# ── Провайдер моделей: какой ключ куда ──────────────────────────────
+# AISTACK_PROVIDER — id из providers.d (routerai, timeweb, lowrouter, yandex)
+# AI_KEY — ключ этого провайдера
+# AISTACK_MODEL / AISTACK_FALLBACK / AISTACK_UTILITY / AISTACK_VISION —
+#   какие модели назначить (если пусто — берутся из roles провайдера).
+
+ua_provider_file() {
+  local pid="${1:?provider}"
+  local root="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+  local f="$root/providers.d/$pid.json"
+  [[ -r "$f" ]] || return 1
+  printf '%s' "$f"
+}
+
+ua_providers_list() {
+  local root="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+  local f
+  for f in "$root"/providers.d/*.json; do
+    [[ -r "$f" ]] || continue
+    python3 -c "
+import json,sys
+d=json.load(open('$f'))
+print('  %-10s %-16s %s' % (d.get('id',''), d.get('name',''), (d.get('howToGet') or '')[:50]))" 2>/dev/null
+  done
+}
+
+# Применяет выбранного провайдера в OpenClaw: store + провайдер + роли.
+ua_apply_provider() {
+  local pid="${AISTACK_PROVIDER:-}"
+  [[ -n "$pid" ]] || { ua_log "провайдер моделей не задан (AISTACK_PROVIDER) — models пропущены"; return 0; }
+
+  local pf; pf=$(ua_provider_file "$pid") || {
+    ua_die "неизвестный провайдер '$pid'. Доступны: $(ua_providers_list | awk '{print $1}' | tr '\n' ' ')"
+  }
+
+  local secret base
+  secret=$(python3 -c "import json;print(json.load(open('$pf')).get('key',{}).get('secretName',''))" 2>/dev/null)
+  base=$(python3 -c "import json;print(json.load(open('$pf')).get('baseUrl',''))" 2>/dev/null)
+  [[ -n "$secret" && -n "$base" ]] || ua_die "в $pf не заданы key.secretName или baseUrl"
+
+  # ключ: AI_KEY → переменная с именем secret → secrets.yaml
+  local key="${AISTACK_KEY:-${!secret:-}}"
+  if [[ -z "$key" ]] && [[ -r /etc/aistack/secrets.yaml ]]; then
+    key=$(sed -n "s/^[[:space:]]*$secret:[[:space:]]*//p" /etc/aistack/secrets.yaml 2>/dev/null | head -1 | tr -d '"')
+  fi
+  [[ -n "$key" ]] || ua_die "ключ для $pid не задан: AISTACK_KEY или $secret или /etc/aistack/secrets.yaml"
+
+  ua_log "провайдер: $pid · $base · секрет $secret"
+
+  # 1) секрет в store OpenClaw (штатно)
+  oc_cli config set secrets.providers.store --provider-source store >>/tmp/aistack-engine/engine.log 2>&1 || true
+  printf '%s\n' "$key" | oc_cli secrets store set "$secret" --kind secret >>/tmp/aistack-engine/engine.log 2>&1 \
+    || ua_log "⚠ ключ не сохранён в store (возможно нужен стоп gateway)"
+
+  # 2) каталог моделей
+  local cat="/tmp/aistack-cat-$pid.json"
+  local code
+  code=$(curl -s -o "$cat" -w '%{http_code}' --max-time 25 \
+    -H "Authorization: Bearer $key" "${base%/}/models" 2>/dev/null || echo 000)
+  local ids=()
+  if [[ "$code" == "200" ]]; then
+    ids=($(python3 -c "
+import json
+d=json.load(open('$cat'))
+for m in (d.get('data') or []):
+    if m.get('id'): print(m['id'])" 2>/dev/null | head -200))
+    ua_log "каталог: ${#ids[@]} моделей"
+  else
+    ua_log "⚠ каталог моделей недоступен (HTTP $code) — беру recommended из providers.d"
+  fi
+
+  # 3) какой набор моделей регистрировать
+  local want=()
+  if [[ -n "${AISTACK_MODELS:-}" ]]; then
+    read -r -a want <<< "$AISTACK_MODELS"
+  else
+    # recommended из providers.d (строки или объекты {id})
+    want=($(python3 -c "
+import json
+d=json.load(open('$pf'))
+r=d.get('recommended') or []
+for x in r:
+    print(x.get('id') if isinstance(x,dict) else x)" 2>/dev/null))
+  fi
+  (( ${#want[@]} )) || want=("${ids[@]:0:40}")
+  (( ${#want[@]} )) || ua_die "нет моделей для $pid: задайте AISTACK_MODELS"
+
+  # 4) роли провайдера (chat/utility/vision/embedding) или явные
+  local m_chat="${AISTACK_MODEL:-}" m_fb="${AISTACK_FALLBACK:-}" m_util="${AISTACK_UTILITY:-}" m_vis="${AISTACK_VISION:-}"
+  if [[ -z "$m_chat$m_util$m_vis" ]]; then
+    m_chat=$(python3 -c "import json;d=json.load(open('$pf'));r=d.get('roles',{}).get('chat');print(r.get('model','') if isinstance(r,dict) else (r or ''))" 2>/dev/null)
+    m_util=$(python3 -c "import json;d=json.load(open('$pf'));r=d.get('roles',{}).get('utility');print(r.get('model','') if isinstance(r,dict) else (r or ''))" 2>/dev/null)
+    m_vis=$(python3 -c "import json;d=json.load(open('$pf'));r=d.get('roles',{}).get('vision');print(r.get('model','') if isinstance(r,dict) else (r or ''))" 2>/dev/null)
+  fi
+  ua_log "роли: chat=${m_chat:-—} utility=${m_util:-—} vision=${m_vis:-—}"
+
+  # 5) объявляем провайдера: все want + авто-разметка input/contextWindow через probe_mark
+  local models_json
+  models_json=$(python3 - "$want" <<'PY' 2>/dev/null
+import json,sys
+out=[]
+for i in sys.argv[1:]:
+    m={'id':i,'name':i,'api':'openai-completions'}
+    low=i.lower()
+    if any(x in low for x in ('embed','bge','rerank')):
+        m['input']=['text']
+    else:
+        m['input']=['text']
+        m['reasoning']=True
+    out.append(m)
+print(json.dumps(out,ensure_ascii=False))
+PY
+)
+  # обогащаем из каталога (contextWindow, input image)
+  if [[ "$code" == "200" ]]; then
+    models_json=$(AISTACK_CAT="$cat" python3 - "$models_json" <<'PY' 2>/dev/null
+import json,os,sys
+ms=json.loads(sys.argv[1])
+cat=json.load(open(os.environ['AISTACK_CAT']))
+by={m.get('id'):m for m in (cat.get('data') or [])}
+for m in ms:
+    c=by.get(m['id']) or {}
+    cw=c.get('context_length')
+    if cw: m['contextWindow']=int(cw)
+    arch=c.get('architecture') or {}
+    mods=(arch.get('input_modalities') or [])
+    if 'image' in mods:
+        m['input']=['text','image']
+print(json.dumps(ms,ensure_ascii=False))
+PY
+)
+  fi
+  oc_cli config set secrets.providers.store --provider-source store >>/tmp/aistack-engine/engine.log 2>&1 || true
+  local patch
+  patch=$(python3 - "$pid" "$base" "$secret" "$models_json" <<'PY'
+import json,sys
+pid,base,secret,ms=sys.argv[1:5]
+print(json.dumps({'models':{'providers':{pid:{'name':pid,'baseUrl':base,'auth':'api-key',
+      'apiKey':{'source':'store','provider':'store','id':secret},
+      'models':json.loads(ms)}}}},ensure_ascii=False))
+PY
+)
+  printf '%s\n' "$patch" > /tmp/aistack-provider.json
+  if oc_cli config set "models.providers.$pid" "$(python3 -c "import json;print(json.dumps(json.load(open('/tmp/aistack-provider.json'))['models']['providers']['$pid']))")" --strict-json >>/tmp/aistack-engine/engine.log 2>&1; then
+    ua_log "✓ провайдер $pid объявлен (${#want[@]} моделей)"
+  else
+    ua_log "⚠ не удалось объявить провайдера $pid"
+    return 0
+  fi
+
+  # 6) роли
+  if [[ -n "$m_chat" ]]; then
+    oc_cli models set "$pid/$m_chat" >>/tmp/aistack-engine/engine.log 2>&1 && ua_log "✓ основная: $pid/$m_chat" || ua_log "⚠ models set не удался"
+  fi
+  if [[ -n "$m_fb" ]]; then
+    oc_cli models fallbacks add "$pid/$m_fb" >>/tmp/aistack-engine/engine.log 2>&1 && ua_log "✓ резервная: $pid/$m_fb" || true
+  fi
+  if [[ -n "$m_util" ]]; then
+    oc_cli config set agents.defaults.utilityModel "{\"primary\":\"$pid/$m_util\"}" --strict-json >>/tmp/aistack-engine/engine.log 2>&1 && ua_log "✓ utility: $pid/$m_util" || true
+  fi
+  if [[ -n "$m_vis" ]]; then
+    oc_cli models set-image "$pid/$m_vis" >>/tmp/aistack-engine/engine.log 2>&1 && ua_log "✓ картинки: $pid/$m_vis" || true
+  fi
+  return 0
 }

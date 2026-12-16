@@ -99,6 +99,7 @@ aistack — обслуживание личного application-сервера
   models status          состояние моделей
   models key <prov>      сохранить API-ключ провайдера
   models provider <id> <baseUrl> <secretRef> <json>
+  models unattended-apply        применить провайдера из AISTACK_PROVIDER+AI_KEY (для unattended)
   models roles <primary> [fallback] [utility] [image]
   models policy <json>
   models agents                     модели всех агентов
@@ -194,6 +195,7 @@ case "$cmd" in
       status)   models_status "$@" ;;
       key)      models_add_key "$@" ;;
       provider) models_add_provider "$@" ;;
+      unattended-apply) ua_apply_provider ;;
       roles)    models_set_roles "$@" ;;
       policy)   models_set_policy "$@" ;;
       providers) provider_status "$@" ;;

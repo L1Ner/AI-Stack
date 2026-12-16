@@ -545,6 +545,20 @@ except Exception: print('0')" 2>/dev/null)
         log "⚠ не удалось создать контейнер hermes"
       fi ;;
     models)
+      # unattended: провайдер указывается явно (AISTACK_PROVIDER + AI_KEY)
+      if [[ -n "${AISTACK_PROVIDER:-}" ]]; then
+        local _bin
+        _bin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/aistack"
+        if [[ -x "$_bin" ]]; then
+          AISTACK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" \
+            "$_bin" models unattended-apply >>"$LOG" 2>&1 \
+            && log "провайдер ${AISTACK_PROVIDER} применён (unattended)" \
+            || log "⚠ не удалось применить провайдера ${AISTACK_PROVIDER}"
+        else
+          log "⚠ не найден aistack для unattended-apply"
+        fi
+        return 0
+      fi
       local sch; sch=$(schema_snapshot) || return 1
       local key="${TIMEWEB_AI_KEY:-}"
       if [[ -z "$key" ]]; then log "⚠ TIMEWEB_AI_KEY не задан — модели пропущены"; return 0; fi

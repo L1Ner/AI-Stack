@@ -1165,7 +1165,7 @@ for db in glob.glob('$(oc_state)/agents/*/agent/openclaw-agent.sqlite'):
   fi
   if runuser -u openclaw -- env HOME=/home/openclaw XDG_RUNTIME_DIR=/run/user/$u \
        PATH=/usr/local/bin:/usr/bin:/bin timeout 60 \
-       openclaw message send --to "$to" --text "$msg" >/dev/null 2>&1; then
+       openclaw message send --target "$to" -m "$msg" >/dev/null 2>&1; then
     echo "  ✓ отчёт отправлен в $to"
   else
     echo "  ⚠ notify: не удалось отправить (проверьте канал Telegram)" >&2

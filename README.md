@@ -26,11 +26,48 @@ application-сервера: VPN, AI-агент, автоматизация, бэ
 
 ## Установка
 
+**Одной командой** на чистом сервере (Debian/Ubuntu, root):
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh | bash
+bash <(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)
 aistack            # открыть интерфейс
-aistack menu       # то же самое явной командой
-aistack doctor     # диагностика без интерфейса
+```
+
+Скрипт скачает подписанный релиз, проверит подпись minisign и SHA-256,
+распакует в `/opt/aistack` и создаст команду `aistack`.
+
+### Без вопросов (облако, CI, автоматизация)
+
+```bash
+AISTACK_PRESET=ai \
+AISTACK_DOMAIN=example.com \
+AISTACK_EMAIL=admin@example.com \
+AI_KEY=sk-... \
+  bash <(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)
+```
+
+| Профиль | Что ставится |
+|---|---|
+| `minimal` | Caddy + HTTPS (нужны домен и email) |
+| `ai` | + OpenClaw, память, поиск, модели, STT, TTS, GhostDesk |
+| `full` | + N8N, SearXNG, Ollama, Hermes, бэкап |
+| `custom` | ровно `AISTACK_SERVICES` |
+
+Готовый cloud-init: [`contrib/cloud/cloud-init.yaml`](contrib/cloud/cloud-init.yaml).
+
+### Через npm
+
+```bash
+npm i -g aistack
+sudo aistack install     # то же самое
+```
+
+### После установки
+
+```bash
+aistack            # интерфейс
+aistack doctor     # диагностика
+aistack services   # состояние сервисов
 ```
 
 Требования к серверу:

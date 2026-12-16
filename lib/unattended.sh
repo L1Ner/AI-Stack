@@ -35,7 +35,6 @@ ua_apply_preset() {
   case "$p" in
     minimal)
       : "${AISTACK_SERVICES:=edge}"
-      : "${AI_KEY:?AI_KEY обязателен для профиля minimal}"
       ;;
     ai)
       : "${AISTACK_SERVICES:=packages edge harden docker openclaw memory search models stt tts ghostdesk}"
@@ -52,6 +51,18 @@ ua_apply_preset() {
       ;;
   esac
   export AISTACK_SERVICES
+
+  # Требования по фактическому набору сервисов, а не по имени профиля
+  local svc=" $AISTACK_SERVICES "
+  if [[ "$svc" == *" edge "* ]]; then
+    ua_require AISTACK_DOMAIN AISTACK_EMAIL
+  fi
+  if [[ "$svc" == *" models "* ]]; then
+    [[ -n "${AI_KEY:-}" ]] || ua_die "для models нужен AI_KEY (ключ провайдера моделей)"
+  fi
+  if [[ "$svc" == *" backup "* ]]; then
+    ua_require S3_ACCESS_KEY S3_SECRET_KEY RESTIC_PASSWORD
+  fi
 }
 
 # Записывает профиль (домен, email) из переменных.

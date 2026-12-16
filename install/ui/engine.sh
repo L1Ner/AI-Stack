@@ -474,60 +474,39 @@ except Exception: print('0')" 2>/dev/null)
       _ob=$(pgrep -f 'obscura mcp' >/dev/null 2>&1 && echo работает || echo нет)
       log "рабочее окружение: встроенный=$([[ "$_allow" == "1" ]] && echo вкл || echo выкл) · ghostdesk=$_gh · obscura=$_ob" ;;
     hermes)
-      # Второй агент. Готового образа нет — собираем из исходников.
-      local _hdir=/opt/hermes-src
-      if [[ ! -d "$_hdir/.git" ]]; then
-        log "клон Hermes Agent…"
-        git clone --depth 1 https://github.com/NousResearch/hermes-agent.git "$_hdir" >>"$LOG" 2>&1 \
-          || { log "✗ не удалось клонировать Hermes"; return 1; }
-      fi
-      # образ собирается долго — только если его ещё нет
-      if ! docker image inspect hermes-agent >/dev/null 2>&1; then
-        log "сборка образа Hermes (до 20 минут)…"
-        ( cd "$_hdir" && docker compose build >>"$LOG" 2>&1 ) \
-          || { log "✗ сборка Hermes не удалась"; return 1; }
-      else
-        log "образ hermes-agent уже собран"
-      fi
-
-      # каталог данных + провайдер
+      # Второй агент. Есть официальный образ — не собираем из исходников.
       local _hdata=/root/.hermes
       mkdir -p "$_hdata"
       local _hkey
       _hkey=$(mp__key LLM_ROUTERAI_KEY 2>/dev/null)
-      if [[ -n "$_hkey" ]]; then
-        if ! grep -q '^OPENROUTER_API_KEY=' "$_hdata/.env" 2>/dev/null; then
-          printf '\nOPENROUTER_API_KEY=%s\nOPENROUTER_BASE_URL=https://routerai.ru/api/v1\n' "$_hkey" >> "$_hdata/.env"
-          chmod 600 "$_hdata/.env"
-          log "провайдер RouterAI прописан в .env Hermes"
-        fi
-      else
-        log "⚠ ключ RouterAI не найден — Hermes останется без моделей"
+      if [[ -n "$_hkey" ]] && ! grep -q '^OPENROUTER_API_KEY=' "$_hdata/.env" 2>/dev/null; then
+        printf '\nOPENROUTER_API_KEY=%s\nOPENROUTER_BASE_URL=https://routerai.ru/api/v1\n' "$_hkey" >> "$_hdata/.env"
+        chmod 600 "$_hdata/.env"
+        log "провайдер RouterAI прописан в .env Hermes"
       fi
-
+      log "загрузка образа nousresearch/hermes-agent:stable…"
+      docker pull nousresearch/hermes-agent:stable >>"$LOG" 2>&1 \
+        || { log "✗ не удалось скачать образ"; return 1; }
       docker rm -f hermes >>"$LOG" 2>&1 || true
       if docker run -d --name hermes --restart unless-stopped \
            -v "$_hdata:/opt/data" -e HERMES_UID=0 -e HERMES_GID=0 \
-           --network host hermes-agent gateway run >>"$LOG" 2>&1; then
+           --network host nousresearch/hermes-agent:stable gateway run >>"$LOG" 2>&1; then
         local i=0
         while (( i < 30 )); do
           [[ "$(docker inspect hermes --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] && break
           sleep 2; i=$((i+1))
         done
         if [[ "$(docker inspect hermes --format '{{.State.Status}}' 2>/dev/null)" == "running" ]]; then
-          log "✓ Hermes Agent запущен (данные: $_hdata, сеть: host)"
-          # модель по умолчанию
           docker exec hermes hermes config set model.provider openrouter >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set model.base_url https://routerai.ru/api/v1 >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set model.default qwen/qwen3.8-flash >>"$LOG" 2>&1 || true
-          log "✓ Hermes: провайдер openrouter → RouterAI, модель qwen/qwen3.8-flash"
+          log "✓ Hermes Agent запущен (образ stable, данные: $_hdata)"
         else
-          log "⚠ Hermes не запустился — смотрите docker logs hermes"
+          log "⚠ Hermes не запустился — docker logs hermes"
         fi
       else
         log "⚠ не удалось создать контейнер hermes"
       fi ;;
-
     models)
       local sch; sch=$(schema_snapshot) || return 1
       local key="${TIMEWEB_AI_KEY:-}"

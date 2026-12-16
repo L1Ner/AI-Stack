@@ -99,8 +99,23 @@ if [[ -f "${AISTACK_TRUST_DIR}/minisign.pub" ]]; then
       exit 1
     fi
   else
-    echo "  ⚠ minisign не установлен"
-    echo "    apt-get install -y minisign   (или скачать с jedisct1.github.io/minisign)"
+    echo "  ⚠ minisign не установлен — ставлю"
+    if command -v apt-get >/dev/null 2>&1; then
+      apt-get install -y -qq minisign >/dev/null 2>&1 || true
+    elif command -v dnf >/dev/null 2>&1; then
+      dnf install -y -q minisign >/dev/null 2>&1 || true
+    elif command -v apk >/dev/null 2>&1; then
+      apk add --quiet minisign >/dev/null 2>&1 || true
+    fi
+    if command -v minisign >/dev/null 2>&1 && \
+       minisign -Vm "${TMP}/SHA256SUMS" -p "${AISTACK_TRUST_DIR}/minisign.pub" >/dev/null 2>&1; then
+      echo "  ✓ minisign установлен, подпись верна"
+      SIGNED=1
+    else
+      echo "  ✗ minisign поставить не удалось — подпись не проверена" >&2
+      echo "    apt-get install -y minisign, затем повторить" >&2
+      exit 1
+    fi
   fi
 fi
 

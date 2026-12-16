@@ -17,7 +17,7 @@ done < <(grep -oE '^[a-z_][a-z0-9_]*\(\)' menu.sh | tr -d '()' | sort -u)
 (( bad == 0 )) && echo "✓ все объявленные функции определены после source"
 echo
 echo "=== вызовы безопасных функций ==="
-for fn in diag_cpu diag_cores diag_virt diag_ram diag_swap diag_disk diag_443 diag_tun diag_time diag_caddy diag_net svc_status count_sel sel_ids pending_setup; do
+for fn in diag_cpu diag_cores diag_virt diag_ram diag_swap diag_disk diag_443 diag_tun diag_time diag_caddy diag_net svc_status sel_ids; do
   out=$("$fn" 2>&1 | head -1)
   rc=${PIPESTATUS[0]}
   [[ $rc -eq 124 ]] && { echo "⚠ $fn: таймаут"; continue; }

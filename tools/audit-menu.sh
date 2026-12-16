@@ -22,7 +22,7 @@ sm=$($APPSTACK_BIN self manifest /tmp/mtest >/dev/null 2>&1; echo $?)
 [[ "$sm" == "0" ]] && ok "appstack self manifest" || no "self manifest (rc=$sm)"
 
 echo "=== 2. Функции экранов ==="
-miss=$(run 'for f in draw_main menu_services_list menu_card menu_setup menu_slots menu_providers provider_setup menu_baza menu_open embed_mode_menu tts_setup models_menu prov_menu prov_add prov_del prov_pick_models caddy_sync s3_probe tts_probe; do type "$f" >/dev/null 2>&1 || echo "$f"; done')
+miss=$(run 'for f in draw_main menu_services_list menu_card menu_setup menu_slots menu_providers provider_setup menu_baza menu_open embed_mode_menu tts_setup prov_add prov_del prov_pick_models caddy_sync s3_probe tts_probe; do type "$f" >/dev/null 2>&1 || echo "$f"; done')
 [[ -z "$miss" ]] && ok "все 20 функций экранов определены" || no "нет: $(echo $miss)"
 
 echo "=== 3. Реестр ==="

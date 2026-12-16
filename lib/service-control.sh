@@ -7,7 +7,7 @@ _svc_kind() {  # docker | systemd | unknown
   case "$1" in
     ghostdesk) echo docker ;;
     ollama)    echo systemd ;;
-    n8n|searxng) echo docker ;;
+    n8n|searxng|hermes) echo docker ;;
     *)         echo unknown ;;
   esac
 }
@@ -17,6 +17,7 @@ _svc_data() {  # где данные (для честного сообщения
     ghostdesk) echo "/opt/ghostdesk/home" ;;
     ollama)    echo "/usr/share/ollama" ;;
     n8n)       echo "docker volume n8n_data" ;;
+    hermes)    echo "/root/.hermes" ;;
     searxng)   echo "/etc/appstack/searxng" ;;
     *)         echo "—" ;;
   esac
@@ -68,7 +69,7 @@ svc_list() {
   echo "Сервисы"
   echo "──────────────────────────────────────────────────────────────────────"
   local id
-  for id in ghostdesk ollama n8n searxng; do
+  for id in ghostdesk ollama n8n searxng hermes; do
     svc_status_one "$id"
   done
   echo
@@ -157,7 +158,7 @@ svc_memory_report() {
   printf '  всего: %s МБ · занято: %s МБ · свободно: %s МБ\n' "$total" "$used" "$avail"
   echo
   local id
-  for id in ghostdesk ollama n8n searxng; do
+  for id in ghostdesk ollama n8n searxng hermes; do
     local st; st=$(_svc_state "$id")
     [[ "$st" == "running" || "$st" == "active" ]] || continue
     printf '  %-12s %s\n' "$id" "$(_svc_mem "$id")"

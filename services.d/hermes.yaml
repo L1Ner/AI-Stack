@@ -1,0 +1,16 @@
+id: hermes
+kind: service
+name: Hermes Agent
+group: ai
+critical: false
+deps: [docker]
+order: 45
+minutes: 20
+check: "docker ps --format '{{.Names}}' 2>/dev/null | grep -qx hermes"
+uninstall: "docker rm -f hermes; echo 'образ hermes-agent и /opt/hermes-src оставлены'"
+install: "docker build из git + контейнер; провайдер через OPENROUTER_* переменные"
+why: "Второй AI-агент. Своя песочница (Docker/SSH/Modal), каналы Telegram/Discord/Slack"
+relations:
+  - service: openclaw
+    type: peer
+    auto_register: false

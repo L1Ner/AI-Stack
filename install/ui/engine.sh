@@ -114,6 +114,8 @@ TASKS=(
  "openclaw|packages|1|OpenClaw"
  "wpp|edge|1|Web Panel Proxy"
  "docker|harden,edge|0|Docker"
+ "hermes|docker|0|Hermes Agent (второй агент)"
+ "agent-browser|openclaw|0|Рабочее окружение агента"
  "models|openclaw|0|Провайдеры и модели"
  "memory|models|0|Память"
  "channels|openclaw|0|Каналы Telegram"
@@ -457,6 +459,75 @@ task_cmd() {
       else
         log "✗ Docker не установился — причина в apt.log"
       fi ;;
+    agent-browser)
+      # Выбор рабочего окружения делается в меню (browser_setup).
+      # В движке только проверяем, что выбранное — работает.
+      local _allow _gh _ob
+      _allow=$(python3 -c "
+import json
+try:
+    d=json.load(open('$(oc_state)/openclaw.json'))
+    a=(d.get('plugins',{}) or {}).get('allow') or []
+    print('1' if 'browser' in a else '0')
+except Exception: print('0')" 2>/dev/null)
+      _gh=$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null || echo нет)
+      _ob=$(pgrep -f 'obscura mcp' >/dev/null 2>&1 && echo работает || echo нет)
+      log "рабочее окружение: встроенный=$([[ "$_allow" == "1" ]] && echo вкл || echo выкл) · ghostdesk=$_gh · obscura=$_ob" ;;
+    hermes)
+      # Второй агент. Готового образа нет — собираем из исходников.
+      local _hdir=/opt/hermes-src
+      if [[ ! -d "$_hdir/.git" ]]; then
+        log "клон Hermes Agent…"
+        git clone --depth 1 https://github.com/NousResearch/hermes-agent.git "$_hdir" >>"$LOG" 2>&1 \
+          || { log "✗ не удалось клонировать Hermes"; return 1; }
+      fi
+      # образ собирается долго — только если его ещё нет
+      if ! docker image inspect hermes-agent >/dev/null 2>&1; then
+        log "сборка образа Hermes (до 20 минут)…"
+        ( cd "$_hdir" && docker compose build >>"$LOG" 2>&1 ) \
+          || { log "✗ сборка Hermes не удалась"; return 1; }
+      else
+        log "образ hermes-agent уже собран"
+      fi
+
+      # каталог данных + провайдер
+      local _hdata=/root/.hermes
+      mkdir -p "$_hdata"
+      local _hkey
+      _hkey=$(mp__key LLM_ROUTERAI_KEY 2>/dev/null)
+      if [[ -n "$_hkey" ]]; then
+        if ! grep -q '^OPENROUTER_API_KEY=' "$_hdata/.env" 2>/dev/null; then
+          printf '\nOPENROUTER_API_KEY=%s\nOPENROUTER_BASE_URL=https://routerai.ru/api/v1\n' "$_hkey" >> "$_hdata/.env"
+          chmod 600 "$_hdata/.env"
+          log "провайдер RouterAI прописан в .env Hermes"
+        fi
+      else
+        log "⚠ ключ RouterAI не найден — Hermes останется без моделей"
+      fi
+
+      docker rm -f hermes >>"$LOG" 2>&1 || true
+      if docker run -d --name hermes --restart unless-stopped \
+           -v "$_hdata:/opt/data" -e HERMES_UID=0 -e HERMES_GID=0 \
+           --network host hermes-agent gateway run >>"$LOG" 2>&1; then
+        local i=0
+        while (( i < 30 )); do
+          [[ "$(docker inspect hermes --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] && break
+          sleep 2; i=$((i+1))
+        done
+        if [[ "$(docker inspect hermes --format '{{.State.Status}}' 2>/dev/null)" == "running" ]]; then
+          log "✓ Hermes Agent запущен (данные: $_hdata, сеть: host)"
+          # модель по умолчанию
+          docker exec hermes hermes config set model.provider openrouter >>"$LOG" 2>&1 || true
+          docker exec hermes hermes config set model.base_url https://routerai.ru/api/v1 >>"$LOG" 2>&1 || true
+          docker exec hermes hermes config set model.default qwen/qwen3.8-flash >>"$LOG" 2>&1 || true
+          log "✓ Hermes: провайдер openrouter → RouterAI, модель qwen/qwen3.8-flash"
+        else
+          log "⚠ Hermes не запустился — смотрите docker logs hermes"
+        fi
+      else
+        log "⚠ не удалось создать контейнер hermes"
+      fi ;;
+
     models)
       local sch; sch=$(schema_snapshot) || return 1
       local key="${TIMEWEB_AI_KEY:-}"

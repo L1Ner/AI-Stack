@@ -2210,12 +2210,12 @@ except Exception: sys.exit(1)" 2>/dev/null; then
   printf '   %s> %s' "$C2" "$R"
 }
 
-# Выбор рабочего окружения агента (взаимоисключающий).
+# Выбор рабочего окружения агента (три варианта, взаимоисключающие).
 browser_setup() {
   local a
   while :; do
     _clr
-    local allow ghost obscura steel
+    local allow ghost obscura
     allow=$(python3 -c "
 import json
 try:
@@ -2225,9 +2225,8 @@ try:
 except Exception: print('?')" 2>/dev/null)
     ghost=$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null || echo 'нет')
     obscura=$(pgrep -f 'obscura mcp' >/dev/null 2>&1 && echo 'работает' || echo 'нет')
-    steel=$(docker inspect steel --format '{{.State.Status}}' 2>/dev/null || echo 'нет')
-    box "Браузер агента" \
-      "  Где агент работает с вебом и программами" \
+    box "Рабочее окружение агента" \
+      "  Где агент смотрит веб и работает с программами" \
       "" \
       "  1) Встроенный браузер    $allow" \
       "     Chromium внутри OpenClaw. Ничего не ставить." \
@@ -2238,19 +2237,15 @@ except Exception: print('?')" 2>/dev/null)
       "  3) Obscura               $obscura" \
       "     Лёгкий браузер на Rust, MCP. 32 МБ, без Chromium." \
       "" \
-      "  4) Steel Browser         $steel" \
-      "     Браузер через REST. 722 МБ." \
-      "" \
       "  ⓘ встроенный и GhostDesk взаимоисключающие" \
       "" "  0) Назад"
-    ask_num "Выбор [0-4]: " || continue
+    ask_num "Выбор [0-3]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
       1) bm_set builtin; sleep 2 ;;
       2) bm_set ghostdesk; sleep 2 ;;
       3) bm_set obscura; sleep 2 ;;
-      4) bm_set steel; sleep 2 ;;
     esac
   done
 }

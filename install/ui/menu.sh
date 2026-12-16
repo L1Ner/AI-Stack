@@ -1619,7 +1619,7 @@ menu_open() {
   fi
   lines+=("" "  GhostDesk MCP   http://127.0.0.1:3000/mcp" "  Ollama          http://127.0.0.1:11434")
   _clr
-  box "Открыть" "${lines[@]}"
+  box "Ссылки" "${lines[@]}"
   pause
 }
 
@@ -1710,7 +1710,7 @@ menu_memory() {
 
 menu_baza() {
   _clr
-  box "База (инфраструктура)" \
+  box "Система" \
     "  Базовые пакеты   ✓ $(dpkg -l 2>/dev/null | grep -c '^ii') пакетов" \
     "  SSH              $(systemctl is-active ssh 2>/dev/null) · пароль $([ -s /etc/ssh/sshd_config ] && grep -qi '^PasswordAuthentication no' /etc/ssh/sshd_config && echo выключен || echo включён)" \
     "  Firewall         ufw $(ufw status 2>/dev/null | head -1 | awk '{print $2}') · fail2ban $(systemctl is-active fail2ban 2>/dev/null)" \
@@ -2004,37 +2004,197 @@ run_action() {               # run_action функция [аргументы]
 }
 
 
+# ── Главный экран ────────────────────────────────────────────────────────
+# Три состояния: чистый / установка идёт / настроен.
+# Технические детали — в меню «Система» (menu_baza), здесь только суть.
+
+# публичные сервисы (kind=service) в порядке показа
+main_services() {
+  # порядок важен: OpenClaw — основа, остальные после него
+  local want="openclaw ghostdesk ollama searxng n8n" id f
+  for id in $want; do
+    f="$ROOT/services.d/$id.yaml"
+    [[ -r "$f" ]] || continue
+    grep -q '^kind:[[:space:]]*service' "$f" 2>/dev/null || continue
+    printf '%s\n' "$id"
+  done
+}
+
+# дочерние настройки провайдера (kind=config с parent)
+main_children() {  # $1 = id родителя
+  local f id p
+  for f in "$ROOT"/services.d/*.yaml; do
+    [[ -r "$f" ]] || continue
+    grep -q '^kind:[[:space:]]*config' "$f" 2>/dev/null || continue
+    p=$(sed -n 's/^parent:[[:space:]]*//p' "$f" 2>/dev/null | head -1 | tr -d '"')
+    [[ "$p" == "$1" ]] || continue
+    id=$(basename "$f" .yaml)
+    # показываем только те, что реально настраиваются пользователем
+    case "$id" in
+      models|memory|stt|tts|web-search|channels) printf '%s\n' "$id" ;;
+    esac
+  done
+}
+
+# короткое имя для главного экрана
+main_label() {
+  case "$1" in
+    openclaw)   printf 'OpenClaw — AI-агент' ;;
+    ghostdesk)  printf 'GhostDesk — рабочий стол' ;;
+    ollama)     printf 'Ollama — локальные модели' ;;
+    searxng)    printf 'SearXNG — поиск' ;;
+    n8n)        printf 'N8N — автоматизация' ;;
+    wpp)        printf 'Web Panel Proxy' ;;
+    *)          printf '%s' "${NAME_OF[$1]:-$1}" ;;
+  esac
+}
+
+main_child_label() {
+  case "$1" in
+    models)     printf 'модели и провайдеры' ;;
+    memory)     printf 'память' ;;
+    stt)        printf 'распознавание речи' ;;
+    tts)        printf 'синтез речи' ;;
+    web-search) printf 'веб-поиск' ;;
+    channels)   printf 'каналы Telegram' ;;
+    *)          printf '%s' "$1" ;;
+  esac
+}
+
+# готово ли (установлено и работает)
+main_ready() {
+  local st; st=$(svc_status "$1" 2>/dev/null)
+  [[ "$st" == *"✓"* || "$st" == *"работает"* ]]
+}
+
+# сколько настроено из скольких
+main_progress() {
+  local id total=0 done=0
+  for id in $(main_services); do
+    # VPN не считаем — в бэклоге
+    [[ "$id" == "wpp" ]] && continue
+    total=$((total+1))
+    main_ready "$id" && done=$((done+1))
+  done
+  printf '%d %d' "$done" "$total"
+}
+
 draw_main() {
-  local cpu cores virt ram swap disk sp scol ts l1 l2
-  cpu=$(diag_cpu); cores=$(diag_cores); virt=$(diag_virt)
-  ram=$(diag_ram); swap=$(diag_swap); disk=$(diag_disk)
+  local l1 l2
   _clr
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "AppStack · $(hostname -s)" "$B"
-  row "${cpu} · x${cores} · ${virt}   RAM ${ram} · SWAP ${swap}   диск ${disk}%"
-  row ":443 $(diag_443) · caddy: $(diag_caddy) · туннели: $(diag_tun) · время: $(diag_time) · сеть: $(diag_net)"
-  row ""
-  sp=$(status_plain); scol=""
-  case "$sp" in ◐*) scol="$WARN" ;; ●*) scol="$OK" ;; *) [[ "$sp" == *✗* ]] && scol="$NO" ;; esac
-  row "$sp" "$scol"
-  ts=$(date +%H:%M:%S)
-  l1=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 2 | sed -n 1p | cut -c1-64)
-  l2=$(grep -a '^\[' "$ST/engine.log" 2>/dev/null | tail -n 1 | cut -c1-64)
-  local nw=0 nrun=0
-  for i in "${!REG_IDS[@]}"; do
-    [[ "${CHOSEN[${REG_IDS[$i]}]:-0}" == 1 ]] || continue
-    if job_running; then nrun=$((nrun+1)); elif req_missing "${REG_IDS[$i]}" >/dev/null 2>&1; then nw=$((nw+1)); fi
+
+  # ── заголовок: имя + общий статус
+  local _p _d _t
+  _p=$(main_progress); _d=${_p% *}; _t=${_p#* }
+  local overall ocol="$DIM"
+  if job_running; then
+    overall="◐ установка"; ocol="$WARN"
+  elif (( _d == _t && _t > 0 )); then
+    overall="$_d из $_t · всё работает"; ocol="$OK"
+  elif (( _d > 0 )); then
+    overall="$_d из $_t · настроен частично"; ocol="$WARN"
+  else
+    overall="0 из $_t · не настроен"
+  fi
+  local hdr="AppStack · $(hostname -s)"
+  # правая колонка со статусом
+  local pad=$(( W - ${#hdr} - ${#overall} ))
+  (( pad < 1 )) && pad=1
+  printf '%s║ %s%s%*s%s%s ║%s\n' "$C1" "$B" "$hdr" "$pad" "" "$ocol" "$overall" "$R"
+  hr
+
+  # ── установка идёт: прогресс + текущий шаг
+  if job_running; then
+    local prog st d t pct
+    prog=$(cat "$ST/progress" 2>/dev/null || echo "0/1")
+    d=${prog%%/*}; t=${prog##*/}; (( t==0 )) && t=1
+    pct=$(( d*100/t ))
+    st=$(tail -n1 "$ST/status" 2>/dev/null || echo "…")
+    row "  Установка  [$(bar $pct)] $pct%   $d из $t" "$WARN"
+    row "  сейчас: $st" "$DIM"
+    row ""
+  # ── завершено недавно: показываем итог
+  elif [[ -s "$ST/status" ]]; then
+    local lst; lst=$(tail -n1 "$ST/status" 2>/dev/null)
+    if [[ -n "$lst" ]]; then
+      row "  $lst" "$OK"
+      row ""
+    fi
+  fi
+
+  # ── список сервисов с подпунктами
+  local id kids k first=1
+  for id in $(main_services); do
+    [[ "$id" == "wpp" ]] && continue          # в бэклоге
+    if main_ready "$id"; then
+      row "  $(printf '%-2s' '✓') $(main_label "$id")" "$OK"
+    else
+      row "  $(printf '%-2s' '○') $(main_label "$id")" "$DIM"
+    fi
+    # подпункты: только у OpenClaw, и только если он установлен
+    if [[ "$id" == "openclaw" ]] && main_ready "$id"; then
+      kids=$(main_children "$id")
+      first=1
+      for k in $kids; do
+        local mark="·" kc="$DIM"
+        # проверяем, настроено ли
+        case "$k" in
+          models)    python3 -c "
+import json,sys
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    sys.exit(0 if (d.get('agents',{}).get('defaults',{}).get('model') or {}).get('primary') else 1)
+except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
+          memory)    python3 -c "
+import json,sys
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    sys.exit(0 if (d.get('memory',{}).get('search',{}) or {}).get('model') else 1)
+except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
+          stt|tts|web-search|channels)
+                     python3 -c "
+import json,sys
+k='$k'
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+except Exception: sys.exit(1)
+if k=='stt': sys.exit(0 if (d.get('tools',{}).get('media',{}) or {}).get('models') else 1)
+if k=='tts': sys.exit(0 if (d.get('tools',{}).get('tts') or {}) else 1)
+if k=='web-search': sys.exit(0 if (d.get('tools',{}).get('web',{}).get('search') or {}).get('enabled') else 1)
+if k=='channels': sys.exit(0 if (d.get('channels',{}).get('telegram') or {}).get('enabled') else 1)
+sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
+        esac
+        row "       $mark $(main_child_label "$k")" "$kc"
+      done
+    fi
   done
-  (( nw > 0 )) && row "⏸ ждут настроек: $nw · ⏳ в работе: $nrun" "$WARN"
+
+  # ── подсказка, если чего-то не хватает
+  local hint=""
+  if ! main_ready openclaw; then
+    hint="OpenClaw не установлен — начните с 1) Сервисы"
+  elif ! python3 -c "
+import json,sys
+try:
+    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    sys.exit(0 if (d.get('agents',{}).get('defaults',{}).get('model') or {}).get('primary') else 1)
+except Exception: sys.exit(1)" 2>/dev/null; then
+    hint="Модель агента не выбрана — 1) Сервисы → OpenClaw → Настройки"
+  fi
+  if [[ -n "$hint" ]]; then
+    row ""
+    row "  ⚠ $hint" "$WARN"
+  fi
+
   row ""
   row "  1) Сервисы"
-  row "  2) База (инфраструктура)"
-  row "  3) Диагностика и обслуживание"
-  row "  4) Открыть"
+  row "  2) Система"
+  row "  3) Диагностика"
+  row "  4) Ссылки"
   row "  0) Выход"
   printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  [[ -n "$l1" ]] && printf ' %s\n' "$l1"
-  [[ -n "$l2" ]] && printf ' %s\n' "$l2"
+
   printf '\n'
   if job_running; then
     printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"

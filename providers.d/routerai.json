@@ -13,22 +13,56 @@
   },
   "roles": {
     "chat": {
-      "model": ""
+      "model": "xiaomi/mimo-v2.6-flash"
     },
     "utility": {
-      "model": ""
+      "model": "qwen/qwen3.8-flash"
     },
     "vision": {
-      "model": ""
+      "model": "anthropic/claude-haiku-5.5"
     },
     "embedding": {
-      "model": ""
+      "model": "baai/bge-m3"
     },
     "rerank": {
       "model": ""
     }
   },
-  "recommended": [],
+  "recommended": [
+    {
+      "id": "xiaomi/mimo-v2.6-flash",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "deepseek/deepseek-v4-flash",
+      "kind": [
+        "chat"
+      ]
+    },
+    {
+      "id": "qwen/qwen3.8-flash",
+      "kind": [
+        "chat",
+        "utility"
+      ]
+    },
+    {
+      "id": "anthropic/claude-haiku-5.5",
+      "kind": [
+        "chat",
+        "vision"
+      ]
+    },
+    {
+      "id": "baai/bge-m3",
+      "kind": [
+        "embedding"
+      ]
+    }
+  ],
   "notes": "OpenAI-совместимый агрегатор. Каталог и роли заполняются по живому /models.",
   "tags": [
     "ru",

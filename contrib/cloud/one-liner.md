@@ -11,6 +11,7 @@ aistack
 
 ```bash
 AISTACK_PRESET=ai \
+AISTACK_PROVIDER=routerai \
 AISTACK_DOMAIN=example.com \
 AISTACK_EMAIL=admin@example.com \
 AI_KEY=sk-... \

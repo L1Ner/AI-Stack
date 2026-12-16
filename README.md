@@ -40,6 +40,7 @@ aistack            # открыть интерфейс
 
 ```bash
 AISTACK_PRESET=ai \
+AISTACK_PROVIDER=routerai \
 AISTACK_DOMAIN=example.com \
 AISTACK_EMAIL=admin@example.com \
 AI_KEY=sk-... \
@@ -53,6 +54,19 @@ AI_KEY=sk-... \
 | `full` | + N8N, SearXNG, Ollama, Hermes, бэкап |
 | `custom` | ровно `AISTACK_SERVICES` |
 
+**Провайдер моделей обязателен для профилей с `models`:**
+
+```bash
+AISTACK_PROVIDER=routerai      # routerai | timeweb | lowrouter | yandex
+AI_KEY=sk-...                  # ключ этого провайдера
+AISTACK_MODEL=xiaomi/mimo-v2.6-flash        # опционально: основная
+AISTACK_FALLBACK=deepseek/deepseek-v4-flash # опционально: резервная
+AISTACK_UTILITY=qwen/qwen3.8-flash          # опционально: вспомогательная
+AISTACK_VISION=anthropic/claude-haiku-5.5   # опционально: картинки
+AISTACK_MODELS="m1 m2 m3"                   # опционально: свой список
+```
+
+Если роли не заданы — берутся из `providers.d/<провайдер>.json`.
 Готовый cloud-init: [`contrib/cloud/cloud-init.yaml`](contrib/cloud/cloud-init.yaml).
 
 ### Через npm

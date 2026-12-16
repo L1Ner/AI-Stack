@@ -52,6 +52,10 @@ mkdir -p "$STAGE"
     --exclude='./dist' \
     --exclude='./releases' \
     --exclude='./docs' \
+    --exclude='./.minisign' \
+    --exclude='./backups' \
+    --exclude='./interview' \
+    --exclude='*.tgz' \
     --exclude='./MANIFEST.sha256' \
     --exclude='*.minisig' \
     . 2>/dev/null ) | ( cd "$STAGE" && tar -xf - 2>/dev/null )

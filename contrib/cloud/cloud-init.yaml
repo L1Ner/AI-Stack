@@ -1,0 +1,26 @@
+#cloud-config
+# Установка AI-Stack на чистый сервер (Hetzner, Timeweb, Selectel, VPS).
+# Замените DOMAIN, EMAIL, AI_KEY и вставьте в поле "cloud-init" при создании сервера.
+
+package_update: true
+packages:
+  - curl
+  - ca-certificates
+
+write_files:
+  - path: /etc/ai-stack-answers.env
+    permissions: '0600'
+    content: |
+      APPSTACK_PRESET=ai
+      APPSTACK_DOMAIN=example.com
+      APPSTACK_EMAIL=admin@example.com
+      AI_KEY=sk-REPLACE_ME
+      # APPSTACK_SERVICES=packages edge harden docker openclaw
+
+runcmd:
+  - |
+    curl -fsSL https://raw.githubusercontent.com/L1Ner/AppStack/main/install.sh \
+      -o /tmp/ai-stack-install.sh
+    APPSTACK_ANSWERS=/etc/ai-stack-answers.env \
+      bash /tmp/ai-stack-install.sh
+  - touch /var/lib/ai-stack-installed

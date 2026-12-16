@@ -97,12 +97,19 @@ if [[ -f "${APPSTACK_TRUST_DIR}/minisign.pub" ]]; then
 fi
 
 if [[ "$SIGNED" != "1" ]]; then
-  if [[ "$ALLOW_UNSIGNED" != "1" ]]; then
+  if [[ "$ALLOW_UNSIGNED" == "1" ]]; then
+    echo "  ⚠ подпись не проверена (--allow-unsigned)"
+  elif [[ -z "$MINISIGN_PUBKEY" ]] && [[ ! -f "${APPSTACK_TRUST_DIR}/minisign.pub" ]]; then
+    # в репозитории пока нет релизного ключа — не блокируем первого пользователя,
+    # но честно предупреждаем. Контрольная сумма SHA256 всё равно проверяется.
+    echo "  ⚠ релизный ключ не задан — проверяю только SHA256"
+    echo "    для строгой проверки: APPSTACK_REQUIRE_SIGNATURE=1"
+    [[ "${APPSTACK_REQUIRE_SIGNATURE:-0}" == "1" ]] && { echo "  ✗ подпись обязательна" >&2; exit 1; }
+  else
     echo "  ✗ подпись не проверена — установка отменена" >&2
     echo "    осознанно: --allow-unsigned" >&2
     exit 1
   fi
-  echo "  ⚠ подпись не проверена (--allow-unsigned)"
 fi
 
 # --- контрольная сумма ---
@@ -166,4 +173,17 @@ echo
 echo "проверка:"
 "${CURRENT}/appstack" version || true
 echo
-echo "дальше: appstack doctor"
+# неинтерактивная установка: если задан профиль/сервисы — сразу ставим
+if [[ -n "${APPSTACK_PRESET:-}${APPSTACK_SERVICES:-}" ]]; then
+  echo "== неинтерактивная установка =="
+  APPSTACK_ROOT="$CURRENT" "${CURRENT}/appstack" unattended || {
+    echo "  ✗ установка сервисов не удалась" >&2
+    exit 1
+  }
+  echo
+  echo "готово. проверка:"
+  APPSTACK_ROOT="$CURRENT" "${CURRENT}/appstack" doctor || true
+else
+  echo "дальше: appstack           (интерактивно)"
+  echo "   или: APPSTACK_PRESET=ai appstack unattended   (без вопросов)"
+fi

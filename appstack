@@ -56,6 +56,8 @@ source "${APPSTACK_ROOT}/lib/stt.sh"
 source "${APPSTACK_ROOT}/lib/browser-mode.sh"
 # shellcheck source=lib/desktop.sh
 source "${APPSTACK_ROOT}/lib/desktop.sh"
+# shellcheck source=lib/unattended.sh
+source "${APPSTACK_ROOT}/lib/unattended.sh"
 # shellcheck source=lib/reasoning.sh
 source "${APPSTACK_ROOT}/lib/reasoning.sh"
 # shellcheck source=lib/provider-remove.sh
@@ -121,6 +123,9 @@ appstack — обслуживание личного application-сервера
   search tavily|searxng             переключить провайдер поиска
   stt                               распознавание речи: состояние
   stt groq|routerai [резерв]        сменить провайдера распознавания
+  unattended                        установка без вопросов (облака, CI)
+                                      переменные: APPSTACK_PRESET, APPSTACK_SERVICES,
+                                      APPSTACK_DOMAIN, APPSTACK_EMAIL, AI_KEY, APPSTACK_ANSWERS
   desktop                           рабочее окружение агента: выбор
   desktop builtin|obscura|ghostdesk|hermes   выбрать стол агента
   browser                           то же (старое имя)
@@ -225,6 +230,11 @@ case "$cmd" in
       *)       svc_memory_report ;;
     esac
     exit $? ;;
+  unattended|install)
+    require_root
+    ua_run
+    exit $?
+    ;;
   desktop)
     require_root
     sub="${1:-status}"; shift || true

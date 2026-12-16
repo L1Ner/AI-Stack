@@ -1802,6 +1802,7 @@ caddy_sync() {
         n8n)      port=5678 ;;
         wpp)      port=8080 ;;
         searxng)  port=8888 ;;
+        hermes)   port=9119 ;;
         ghostdesk) port=6080 ;;
         *)        continue ;;
       esac

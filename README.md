@@ -8,6 +8,8 @@ VPS появляется AI-агент, рабочий стол, веб-серв
 [![Release](https://img.shields.io/github/v/release/L1Ner/AI-Stack)](https://github.com/L1Ner/AI-Stack/releases/latest)
 [![npm](https://img.shields.io/npm/v/@l1ner/aistack)](https://www.npmjs.com/package/@l1ner/aistack)
 
+**[Сайт проекта](https://l1ner.github.io/AI-Stack/)**
+
 Сервер остаётся **личным**: это не платформа для компании, не панель
 хостинга и не мультитенантный продукт.
 
@@ -218,6 +220,7 @@ Debian 13, 4 vCPU, 8 ГБ RAM, 60 ГБ SSD:
 
 ## Ссылки
 
+- Сайт: [l1ner.github.io/AI-Stack](https://l1ner.github.io/AI-Stack/)
 - Релизы: [github.com/L1Ner/AI-Stack/releases](https://github.com/L1Ner/AI-Stack/releases)
 - npm: [@l1ner/aistack](https://www.npmjs.com/package/@l1ner/aistack)
 - Безопасность: [SECURITY.md](SECURITY.md)

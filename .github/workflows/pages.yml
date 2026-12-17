@@ -25,10 +25,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Настроить Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Загрузить сайт
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // npm-обёртка AI-Stack.
-//   npm i -g aistack && aistack install   — установить на сервер (нужен root)
+//   npm i -g @l1ner/aistack && aistack install   — установить на сервер (нужен root)
 //   aistack <команда>                     — проксирует в /usr/local/bin/aistack
 const { spawn, execSync } = require('child_process');
 const fs = require('fs');
@@ -27,7 +27,7 @@ const bin = candidates.find(p => { try { fs.accessSync(p, fs.constants.X_OK); re
 
 if (!bin) {
   console.error('AI-Stack не установлен на этом сервере.');
-  console.error('Установка: sudo npx aistack install');
+  console.error('Установка: sudo npx @l1ner/aistack install');
   process.exit(1);
 }
 

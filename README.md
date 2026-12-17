@@ -72,7 +72,7 @@ AISTACK_MODELS="m1 m2 m3"                   # опционально: свой �
 ### Через npm
 
 ```bash
-npm i -g aistack
+npm i -g @l1ner/aistack
 sudo aistack install     # то же самое
 ```
 

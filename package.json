@@ -1,5 +1,5 @@
 {
-  "name": "aistack",
+  "name": "@l1ner/aistack",
   "version": "0.12.3",
   "description": "ПО для полной настройки личного сервера: AI-агент, рабочий стол, сервисы, бэкапы",
   "keywords": [
@@ -22,5 +22,8 @@
   ],
   "engines": {
     "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

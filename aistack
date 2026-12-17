@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.3"
+AISTACK_VERSION="0.12.4"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -58,6 +58,10 @@ source "${AISTACK_ROOT}/lib/browser-mode.sh"
 source "${AISTACK_ROOT}/lib/desktop.sh"
 # shellcheck source=lib/unattended.sh
 source "${AISTACK_ROOT}/lib/unattended.sh"
+# shellcheck source=lib/restore.sh
+source "${AISTACK_ROOT}/lib/restore.sh"
+# shellcheck source=lib/doctor-timer.sh
+source "${AISTACK_ROOT}/lib/doctor-timer.sh"
 # shellcheck source=lib/reasoning.sh
 source "${AISTACK_ROOT}/lib/reasoning.sh"
 # shellcheck source=lib/provider-remove.sh
@@ -127,6 +131,9 @@ aistack — обслуживание личного application-сервера
   unattended                        установка без вопросов (облака, CI)
                                       переменные: AISTACK_PRESET, AISTACK_SERVICES,
                                       AISTACK_DOMAIN, AISTACK_EMAIL, AI_KEY, AISTACK_ANSWERS
+  doctor-schedule [on|off|status]    диагностика по расписанию → Telegram
+  restore                           применить восстановленный staging
+  restore apply <dir>               применить явно (перезапись данных)
   desktop                           рабочее окружение агента: выбор
   desktop builtin|obscura|ghostdesk|hermes   выбрать стол агента
   browser                           то же (старое имя)
@@ -235,6 +242,26 @@ case "$cmd" in
   unattended|install)
     require_root
     ua_run
+    exit $?
+    ;;
+  doctor-schedule)
+    require_root
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      on)   doctor_timer_install ;;
+      off)  doctor_timer_remove ;;
+      *)    doctor_timer_status ;;
+    esac
+    exit $?
+    ;;
+  restore)
+    require_root
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      apply)  restore_apply "${1:-}" ;;
+      smart)  restore_smart "${1:-}" ;;
+      *)      restore_smart ;;
+    esac
     exit $?
     ;;
   desktop)

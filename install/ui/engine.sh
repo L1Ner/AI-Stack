@@ -714,9 +714,22 @@ JSON
 *.sqlite-wal
 *.sqlite-shm
 /var/lib/aistack/restore
+# Hermes: кэш и скачанные инструменты восстанавливаются заново
+/root/.hermes/cache
+/root/.hermes/logs
+/root/.hermes/audio_cache
+/root/.hermes/tools
+# GhostDesk: кэш браузера (профиль и конфиги сохраняем)
+/opt/ghostdesk/home/.cache
+/opt/ghostdesk/home/.config/mozilla/*/storage
+/opt/ghostdesk/ghostdesk.env.bak
+/opt/ghostdesk/ghostdesk.env.pre-rotate
 EXC
       local targets=(/etc/aistack /opt/aistack /home/openclaw/.openclaw /var/lib/tproxy-panel /var/backups/aistack)
-      [[ -f "$snap" ]] && targets+=("$snap")
+      # данные сервисов (если установлены)
+      if [[ -d /root/.hermes ]];  then targets+=(/root/.hermes);  fi
+      if [[ -d /opt/ghostdesk ]]; then targets+=(/opt/ghostdesk); fi
+      if [[ -f "$snap" ]]; then targets+=("$snap"); fi
       # ID снимка берём ИЗ ВЫВОДА backup, а не из snapshots --latest
       # (--latest возвращал не тот снимок → история врала)
       local bout; bout=$(mktemp)
@@ -828,7 +841,20 @@ except Exception: print('')" 2>/dev/null)
         log "   gateway НЕ запустится на старом бинарнике (rc=78 CONFIG)"
         log "   перед применением: обновите OpenClaw до $_cfgv, либо примените только данные"
       fi
-      log "staging: $dst — проверьте и только потом применяйте" ;;
+      # пустой сервер (нет данных AI-Stack) → применяем сразу,
+      # рабочий → только staging + явное подтверждение
+      if [[ ! -f /etc/aistack/secrets.yaml ]] || [[ ! -d /home/openclaw/.openclaw ]]; then
+        log "сервер пустой — применяю восстановление автоматически"
+        local _bin; _bin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/aistack"
+        if [[ -x "$_bin" ]]; then
+          AISTACK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" \
+            "$_bin" restore apply "$dst" >>"$LOG" 2>&1 \
+            && log "✓ восстановление применено" || log "⚠ применение не удалось — см. лог"
+        fi
+      else
+        log "staging: $dst — проверьте и только потом применяйте"
+        log "  применить: aistack restore apply $dst"
+      fi ;;
     ollama)
       if ! command -v ollama >/dev/null 2>&1; then
         curl -fsSL https://ollama.com/install.sh | sh >>"$LOG" 2>&1

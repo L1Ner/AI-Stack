@@ -52,6 +52,8 @@ mkdir -p "$STAGE"
     --exclude='./dist' \
     --exclude='./releases' \
     --exclude='./docs' \
+    --exclude='./site' \
+    --exclude='./.github' \
     --exclude='./.minisign' \
     --exclude='./backups' \
     --exclude='./interview' \

@@ -1,11 +1,68 @@
-# aistack
+# AI-Stack
 
-**ПО для личного сервера.** Быстрый подъём и обслуживание собственного
-application-сервера: VPN, AI-агент, автоматизация, бэкапы, диагностика —
-под одной текстовой панелью.
+**ПО для полной настройки личного сервера.** Одна команда — и на чистом
+VPS появляется AI-агент, рабочий стол, веб-сервисы, HTTPS, бэкапы и
+диагностика. Управление — текстовое меню, работает по SSH, без графики.
+
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/L1Ner/AI-Stack)](https://github.com/L1Ner/AI-Stack/releases/latest)
+[![npm](https://img.shields.io/npm/v/@l1ner/aistack)](https://www.npmjs.com/package/@l1ner/aistack)
 
 Сервер остаётся **личным**: это не платформа для компании, не панель
 хостинга и не мультитенантный продукт.
+
+---
+
+## Установка
+
+**Одной командой** на чистом сервере (Debian 12/13 или Ubuntu 24.04+, root):
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)
+aistack            # открыть интерфейс
+```
+
+Скрипт скачает подписанный релиз с GitHub, проверит подпись minisign
+и SHA-256, распакует в `/opt/aistack` и создаст команду `aistack`.
+
+### Без вопросов — облако, CI, автоматизация
+
+```bash
+AISTACK_PRESET=ai \
+AISTACK_PROVIDER=routerai \
+AI_KEY=sk-... \
+AISTACK_DOMAIN=example.com \
+AISTACK_EMAIL=admin@example.com \
+  bash <(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)
+```
+
+| Профиль | Что ставится | Обязательно |
+|---|---|---|
+| `minimal` | Caddy + HTTPS | `AISTACK_DOMAIN`, `AISTACK_EMAIL` |
+| `ai` | + OpenClaw, память, поиск, модели, STT, TTS, GhostDesk | + `AISTACK_PROVIDER`, `AI_KEY` |
+| `full` | + N8N, SearXNG, Ollama, Hermes, бэкап | + ключи S3, `RESTIC_PASSWORD` |
+| `custom` | ровно `AISTACK_SERVICES` | по набору сервисов |
+
+**Провайдер моделей:**
+
+```bash
+AISTACK_PROVIDER=routerai      # routerai | timeweb | lowrouter | yandex
+AI_KEY=sk-...                  # ключ этого провайдера
+AISTACK_MODEL=xiaomi/mimo-v2.6-flash        # опционально
+AISTACK_FALLBACK=deepseek/deepseek-v4-flash # опционально
+AISTACK_UTILITY=qwen/qwen3.8-flash          # опционально
+AISTACK_VISION=anthropic/claude-haiku-5.5   # опционально
+```
+
+Если роли не заданы — берутся из `providers.d/<провайдер>.json`.
+Готовый cloud-init: [`contrib/cloud/cloud-init.yaml`](contrib/cloud/cloud-init.yaml).
+
+### Через npm
+
+```bash
+npm i -g @l1ner/aistack
+sudo aistack install
+```
 
 ---
 
@@ -13,7 +70,7 @@ application-сервера: VPN, AI-агент, автоматизация, бэ
 
 ```text
 1. Ставит базу: пакеты, SSH+firewall, Caddy (HTTPS), Docker
-2. Ставит выбранные сервисы: VPN, OpenClaw, N8N, GhostDesk, Ollama
+2. Ставит выбранные сервисы: OpenClaw, Hermes, GhostDesk, N8N, Ollama, VPN
 3. Настраивает их: домены, провайдеры моделей, ключи, каналы, память
 4. Показывает состояние: работает / не настроен / идёт установка
 5. Обслуживает: обновления, бэкапы, диагностика, логи
@@ -24,67 +81,7 @@ application-сервера: VPN, AI-агент, автоматизация, бэ
 
 ---
 
-## Установка
-
-**Одной командой** на чистом сервере (Debian/Ubuntu, root):
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)
-aistack            # открыть интерфейс
-```
-
-Скрипт скачает подписанный релиз, проверит подпись minisign и SHA-256,
-распакует в `/opt/aistack` и создаст команду `aistack`.
-
-### Без вопросов (облако, CI, автоматизация)
-
-```bash
-AISTACK_PRESET=ai \
-AISTACK_PROVIDER=routerai \
-AISTACK_DOMAIN=example.com \
-AISTACK_EMAIL=admin@example.com \
-AI_KEY=sk-... \
-  bash <(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)
-```
-
-| Профиль | Что ставится |
-|---|---|
-| `minimal` | Caddy + HTTPS (нужны домен и email) |
-| `ai` | + OpenClaw, память, поиск, модели, STT, TTS, GhostDesk |
-| `full` | + N8N, SearXNG, Ollama, Hermes, бэкап |
-| `custom` | ровно `AISTACK_SERVICES` |
-
-**Провайдер моделей обязателен для профилей с `models`:**
-
-```bash
-AISTACK_PROVIDER=routerai      # routerai | timeweb | lowrouter | yandex
-AI_KEY=sk-...                  # ключ этого провайдера
-AISTACK_MODEL=xiaomi/mimo-v2.6-flash        # опционально: основная
-AISTACK_FALLBACK=deepseek/deepseek-v4-flash # опционально: резервная
-AISTACK_UTILITY=qwen/qwen3.8-flash          # опционально: вспомогательная
-AISTACK_VISION=anthropic/claude-haiku-5.5   # опционально: картинки
-AISTACK_MODELS="m1 m2 m3"                   # опционально: свой список
-```
-
-Если роли не заданы — берутся из `providers.d/<провайдер>.json`.
-Готовый cloud-init: [`contrib/cloud/cloud-init.yaml`](contrib/cloud/cloud-init.yaml).
-
-### Через npm
-
-```bash
-npm i -g @l1ner/aistack
-sudo aistack install     # то же самое
-```
-
-### После установки
-
-```bash
-aistack            # интерфейс
-aistack doctor     # диагностика
-aistack services   # состояние сервисов
-```
-
-Требования к серверу:
+## Требования к серверу
 
 | Параметр | Минимум | Рекомендуется |
 |---|---|---|
@@ -146,20 +143,40 @@ aistack services   # состояние сервисов
 
 ---
 
-## Сервисы первой версии
+## Сервисы
 
-| Сервис | Что даёт | Статус |
+| Сервис | Что даёт |
+|---|---|
+| **OpenClaw** | AI-агент: провайдеры, модели, память, Telegram, cron |
+| **Hermes Agent** | второй AI-агент: своя песочница, computer-use, каналы |
+| **GhostDesk** | рабочий стол агента: VNC + MCP, 14 инструментов |
+| **Obscura** | лёгкий браузер для агента: MCP, 38 инструментов, без Chromium |
+| **Ollama** | локальные модели, резерв эмбеддингов |
+| **N8N** | автоматизация в Docker |
+| **SearXNG** | бесплатный веб-поиск без API-ключа |
+| **Web Panel Proxy** | VPN-панель за общим HTTPS |
+| **Caddy** | HTTPS для всех доменов автоматически |
+| **База** | пакеты, SSH + firewall, Docker, swap |
+
+### Рабочее окружение агента
+
+У агента может быть один из трёх вариантов — выбирается командой
+`aistack desktop`:
+
+| Вариант | Что умеет | Нужна vision-модель |
 |---|---|---|
-| **VPN-сервер** | Web Panel Proxy за общим HTTPS | ✅ |
-| **OpenClaw** | AI-агент: провайдеры, модели, память, Telegram | ✅ |
-| **GhostDesk** | рабочий стол агента по MCP (14 инструментов) | ✅ |
-| **Ollama** | локальные модели, резерв эмбеддингов | ✅ |
-| **N8N** | автоматизация в Docker | ✅ |
-| **База** | пакеты, SSH+firewall, Caddy, Docker | ✅ |
+| **Встроенный браузер** | DOM страницы, клики по селекторам | иногда |
+| **Obscura** | браузер через MCP, 32 МБ RAM, без Chromium | нет |
+| **GhostDesk** | полный рабочий стол: окна, клики, приложения, буфер | да |
 
-Поддерживается **несколько провайдеров моделей одновременно** (свои и
-встроенные), 9 назначений моделей (основная, резервные, вспомогательная,
-решения, распознавание и генерация картинок, голос, PDF, эмбеддинги).
+### Провайдеры моделей
+
+Свои пресеты: **RouterAI**, **Timeweb AI**, **LowRouter**, **Yandex AI
+Studio**. Плюс встроенные провайдеры OpenClaw. Можно несколько
+одновременно.
+
+Назначения моделей: основная, резервные, вспомогательная, vision,
+картинки, голос, PDF, эмбеддинги, реранк.
 
 ---
 
@@ -168,32 +185,39 @@ aistack services   # состояние сервисов
 Debian 13, 4 vCPU, 8 ГБ RAM, 60 ГБ SSD:
 
 ```text
-✓ OpenClaw 2026.12.10, gateway здоров, Telegram настроен
-✓ Модели: timeweb/deepseek/deepseek-flash + резервная
-✓ GhostDesk в Docker, MCP: 14 инструментов
-✓ N8N в Docker, отвечает
-✓ Ollama нативно, модель nomic-embed-text
-✓ HTTPS на openclaw.example.com и n8n.example.com
-✓ Docker 29.10, Compose 5.8
-✓ swap 4 ГБ, firewall, fail2ban
+✓ Установка одной командой с GitHub: подпись minisign верна, SHA-256 совпал
+✓ Unattended: профили minimal / ai / full / custom, провайдер из AISTACK_PROVIDER
+✓ OpenClaw: gateway здоров, агент отвечает, модель назначена
+✓ Hermes Agent: официальный образ, webapp, computer-use (cua-driver + Xvnc)
+✓ GhostDesk: VNC + MCP, 14 инструментов, приложения запускаются
+✓ Obscura: MCP, 38 инструментов, 32 МБ RAM
+✓ N8N, SearXNG, Ollama — работают
+✓ HTTPS на всех доменах через Caddy
+✓ Бэкап restic + S3 по расписанию, восстановление проверено
+✓ Диагностика: 106 проверок, doctor --json
 ```
 
 ---
 
-
-## Что не входит в первую версию
+## Что не входит
 
 | Что | Почему |
 |---|---|
-| Telegram-бот как интерфейс | второй фронт, после стабилизации текстового |
-| Hermes Agent | ждём документацию |
-| Бэкап Docker-томов | ждём доступ к S3 |
-| VNC/веб-интерфейс GhostDesk | отдельная задача |
-| Пресеты моделей | бэклог, привязка к провайдеру |
-| Мультитенантность, биллинг | вне продукта |
+| Мультитенантность, биллинг | вне продукта: сервер личный |
+| Веб-интерфейс | текстовое меню работает по SSH, быстрее и надёжнее |
+| Готовые пресеты моделей под каждого провайдера | роли берутся из `providers.d/` |
 
 ---
 
 ## Лицензия
 
-Личное использование. См. [LICENSE](LICENSE).
+[GNU AGPL v3](LICENSE) — свободное использование, включая коммерческое,
+с условием открывать исходники изменённых версий.
+
+---
+
+## Ссылки
+
+- Релизы: [github.com/L1Ner/AI-Stack/releases](https://github.com/L1Ner/AI-Stack/releases)
+- npm: [@l1ner/aistack](https://www.npmjs.com/package/@l1ner/aistack)
+- Безопасность: [SECURITY.md](SECURITY.md)

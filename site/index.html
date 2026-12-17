@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-Stack — личный сервер с AI-агентом за одну команду</title>
+<meta name="description" content="ПО для полной настройки личного сервера: AI-агент, рабочий стол, сервисы, HTTPS, бэкапы. Одна команда на чистом VPS.">
+<meta property="og:title" content="AI-Stack — личный сервер с AI-агентом">
+<meta property="og:description" content="Одна команда на чистом VPS: AI-агент, рабочий стол, сервисы, HTTPS, бэкапы.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧰</text></svg>">
+<style>
+:root{
+  --bg:#0b0f14; --panel:#121821; --panel2:#161e29; --line:#243040;
+  --ink:#e8eef6; --muted:#8fa0b5; --accent:#5aa9ff; --ok:#3ddc97; --warn:#ffb454;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+header{padding:22px 0;border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.logo{font-weight:700;font-size:20px;letter-spacing:.2px}
+.logo span{color:var(--accent)}
+.nav .spacer{flex:1}
+.nav a{color:var(--muted);font-size:14px}
+.nav a:hover{color:var(--ink);text-decoration:none}
+.hero{padding:72px 0 40px}
+.eyebrow{color:var(--accent);font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:14px}
+h1{font-size:clamp(30px,5vw,52px);line-height:1.1;margin:0 0 18px;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--accent)}
+.lead{font-size:clamp(17px,2vw,20px);color:var(--muted);max-width:720px;margin:0 0 30px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;font-weight:600;font-size:15px;border:1px solid var(--line);color:var(--ink);background:var(--panel)}
+.btn:hover{text-decoration:none;border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#06121f}
+.btn.primary:hover{filter:brightness(1.08)}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.badges img{height:22px}
+section{padding:54px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(22px,3vw,32px);margin:0 0 8px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 26px;max-width:720px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;overflow-x:auto;font:14px/1.65 var(--mono);margin:0 0 16px}
+pre .c{color:#6f8299}
+pre .k{color:var(--ok)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:14.5px}
+.card .ico{font-size:22px;margin-bottom:8px;display:block}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:0 0 18px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+tr:last-child td{border-bottom:none}
+code{font-family:var(--mono);font-size:.92em;background:var(--panel2);padding:2px 6px;border-radius:5px}
+.term{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:18px}
+.term .bar{display:flex;gap:6px;padding:11px 14px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.term .dot{width:11px;height:11px;border-radius:50%;background:#384657}
+.term pre{border:0;border-radius:0;margin:0;background:transparent}
+.ok{color:var(--ok)} .warn{color:var(--warn)}
+footer{border-top:1px solid var(--line);padding:34px 0;color:var(--muted);font-size:14px}
+footer .cols{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+hr.sep{border:0;border-top:1px solid var(--line);margin:0}
+@media (max-width:640px){.hero{padding:44px 0 30px}section{padding:38px 0}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <div class="logo">AI<span>·</span>Stack</div>
+    <div class="spacer"></div>
+    <a href="#install">Установка</a>
+    <a href="#services">Сервисы</a>
+    <a href="#agents">Агенты</a>
+    <a href="#faq">Вопросы</a>
+    <a href="https://github.com/L1Ner/AI-Stack">GitHub</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="hero">
+    <div class="eyebrow">ПО для личного сервера</div>
+    <h1>Личный сервер<br>с <em>AI-агентом</em><br>за одну команду</h1>
+    <p class="lead">
+      Чистый VPS → AI-агент с памятью, рабочий стол, веб-сервисы, HTTPS,
+      бэкапы и диагностика. Управление — текстовое меню по SSH.
+      Без панели хостинга, без биллинга, без мультитенантности.
+    </p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Установить</a>
+      <a class="btn" href="https://github.com/L1Ner/AI-Stack">Исходники на GitHub</a>
+    </div>
+    <div class="badges">
+      <img alt="AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg">
+      <img alt="release" src="https://img.shields.io/github/v/release/L1Ner/AI-Stack">
+      <img alt="npm" src="https://img.shields.io/npm/v/@l1ner/aistack">
+    </div>
+  </div>
+
+  <section id="install">
+    <h2>Установка</h2>
+    <p class="sub">На чистом Debian 12/13 или Ubuntu 24.04+, от root.</p>
+    <div class="term">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+      <pre><span class="c"># одна команда — скачает подписанный релиз, проверит minisign и SHA-256</span>
+bash &lt;(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)
+
+<span class="c"># открыть интерфейс</span>
+aistack</pre>
+    </div>
+    <div class="term">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+      <pre><span class="c"># без вопросов — облако, CI, автоматизация</span>
+AISTACK_PRESET=ai \
+AISTACK_PROVIDER=routerai \
+AI_KEY=sk-... \
+AISTACK_DOMAIN=example.com \
+AISTACK_EMAIL=admin@example.com \
+  bash &lt;(curl -fsSL https://raw.githubusercontent.com/L1Ner/AI-Stack/main/install.sh)</pre>
+    </div>
+    <table>
+      <tr><th>Профиль</th><th>Что ставится</th></tr>
+      <tr><td><code>minimal</code></td><td>Caddy + HTTPS</td></tr>
+      <tr><td><code>ai</code></td><td>OpenClaw, память, поиск, модели, STT, TTS, GhostDesk</td></tr>
+      <tr><td><code>full</code></td><td>+ N8N, SearXNG, Ollama, Hermes, бэкап</td></tr>
+      <tr><td><code>custom</code></td><td>ровно <code>AISTACK_SERVICES</code></td></tr>
+    </table>
+    <p class="sub">Или через npm: <code>npm i -g @l1ner/aistack &amp;&amp; sudo aistack install</code></p>
+  </section>
+
+  <section id="services">
+    <h2>Что ставится</h2>
+    <p class="sub">Каждый сервис — сменная деталь. Включается и выключается из меню.</p>
+    <div class="grid">
+      <div class="card"><span class="ico">🤖</span><h3>OpenClaw</h3><p>AI-агент: провайдеры, модели, память, Telegram, cron.</p></div>
+      <div class="card"><span class="ico">🧠</span><h3>Hermes Agent</h3><p>Второй агент: своя песочница, computer-use, каналы.</p></div>
+      <div class="card"><span class="ico">🖥️</span><h3>GhostDesk</h3><p>Рабочий стол агента: VNC + MCP, 14 инструментов.</p></div>
+      <div class="card"><span class="ico">🌐</span><h3>Obscura</h3><p>Лёгкий браузер для агента: MCP, 38 инструментов, 32 МБ.</p></div>
+      <div class="card"><span class="ico">🦙</span><h3>Ollama</h3><p>Локальные модели, резерв эмбеддингов.</p></div>
+      <div class="card"><span class="ico">🔁</span><h3>N8N</h3><p>Автоматизация в Docker.</p></div>
+      <div class="card"><span class="ico">🔎</span><h3>SearXNG</h3><p>Бесплатный веб-поиск без API-ключа.</p></div>
+      <div class="card"><span class="ico">🔐</span><h3>Web Panel Proxy</h3><p>VPN-панель за общим HTTPS.</p></div>
+      <div class="card"><span class="ico">🛡️</span><h3>База</h3><p>Пакеты, SSH + firewall, Caddy, Docker, swap.</p></div>
+    </div>
+  </section>
+
+  <section id="agents">
+    <h2>Рабочее окружение агента</h2>
+    <p class="sub">Три варианта — выбирается командой <code>aistack desktop</code>.</p>
+    <table>
+      <tr><th>Вариант</th><th>Что умеет</th><th>Vision-модель</th><th>RAM</th></tr>
+      <tr><td><b>Встроенный браузер</b></td><td>DOM страницы, клики по селекторам</td><td>иногда</td><td>—</td></tr>
+      <tr><td><b>Obscura</b></td><td>Браузер через MCP, без Chromium</td><td>не нужна</td><td>32 МБ</td></tr>
+      <tr><td><b>GhostDesk</b></td><td>Полный стол: окна, клики, приложения, буфер</td><td>нужна</td><td>78 МБ</td></tr>
+    </table>
+    <p class="sub">При выборе GhostDesk AppStack проверяет, умеет ли основная модель видеть картинки, и предупреждает, если нет.</p>
+  </section>
+
+  <section id="interface">
+    <h2>Интерфейс</h2>
+    <p class="sub">Текстовое меню: номер + Enter. Работает по SSH, не требует графики.</p>
+    <div class="term">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+<pre>╔══════════════════════════════════════════════════════════╗
+║ AI-Stack · srv-test                                      ║
+║ AMD EPYC 7763 · x4 · kvm   RAM 2613/7947 · SWAP 4095M    ║
+║ :443 занят · caddy: активен · время: Etc/UTC             ║
+╠══════════════════════════════════════════════════════════╣
+║ 1) Сервисы                                               ║
+║ 2) База (инфраструктура)                                 ║
+║ 3) Диагностика                                           ║
+║ 4) Открыть                                               ║
+║ 0) Выход                                                 ║
+╚══════════════════════════════════════════════════════════╝
+
+ номер + Enter · пустой Enter — обновить</pre>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>Состояние сервисов</h3><p>Работает / не настроен / идёт установка / не установлен — видно сразу.</p></div>
+      <div class="card"><h3>Установка в фоне</h3><p>Можно закрыть SSH и вернуться — прогресс сохраняется.</p></div>
+      <div class="card"><h3>Пояснения на месте</h3><p>«Что это и зачем» на каждом шаге: Caddy, ACL, эмбеддинги.</p></div>
+      <div class="card"><h3>Диагностика</h3><p><code>aistack doctor</code> — 106 проверок, <code>--json</code>, <code>--group</code>, <code>--notify</code>.</p></div>
+    </div>
+  </section>
+
+  <section id="requirements">
+    <h2>Требования к серверу</h2>
+    <table>
+      <tr><th>Параметр</th><th>Минимум</th><th>Рекомендуется</th></tr>
+      <tr><td>ОС</td><td>Debian 12/13, Ubuntu 24.04/26.04</td><td>Debian 13</td></tr>
+      <tr><td>CPU</td><td>2 vCPU</td><td>4 vCPU</td></tr>
+      <tr><td>RAM</td><td>2 ГБ (без GhostDesk/Ollama)</td><td>8 ГБ</td></tr>
+      <tr><td>Диск</td><td>20 ГБ</td><td>60 ГБ SSD</td></tr>
+      <tr><td>Доступ</td><td>root по SSH</td><td>root по ключу</td></tr>
+    </table>
+  </section>
+
+  <section id="faq">
+    <h2>Вопросы</h2>
+    <div class="grid">
+      <div class="card"><h3>Это панель хостинга?</h3><p>Нет. AI-Stack настраивает один личный сервер. Мультитенантности, биллинга и тарифов нет.</p></div>
+      <div class="card"><h3>Нужны ли знания Linux?</h3><p>Нет. Всё делается из меню, на каждом шаге есть пояснение. Для диагностики — <code>aistack doctor</code>.</p></div>
+      <div class="card"><h3>Что с безопасностью?</h3><p>Релизы подписаны minisign, проверяется SHA-256 и манифест файлов. Секреты — в secret store OpenClaw и файлах 0600.</p></div>
+      <div class="card"><h3>Можно без облака?</h3><p>Да. Всё ставится на любой VPS или домашний сервер с Debian/Ubuntu и root-доступом.</p></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap cols">
+    <div>AI-Stack · лицензия <a href="https://github.com/L1Ner/AI-Stack/blob/main/LICENSE">AGPL-3.0</a></div>
+    <div>
+      <a href="https://github.com/L1Ner/AI-Stack">GitHub</a> ·
+      <a href="https://github.com/L1Ner/AI-Stack/releases">Релизы</a> ·
+      <a href="https://www.npmjs.com/package/@l1ner/aistack">npm</a> ·
+      <a href="https://github.com/L1Ner/AI-Stack/blob/main/SECURITY.md">Безопасность</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

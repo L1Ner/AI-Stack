@@ -54,6 +54,7 @@ mkdir -p "$STAGE"
     --exclude='./docs' \
     --exclude='./specs' \
     --exclude='./.specify' \
+    --exclude='./.dsh' \
     --exclude='./site' \
     --exclude='./.github' \
     --exclude='./.minisign' \

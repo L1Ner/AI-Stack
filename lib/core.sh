@@ -22,6 +22,11 @@ DOCTOR_OK=0
 DOCTOR_SKIP=0
 
 JSON_ITEMS=()
+# R10: проблемы с приоритетами — "приоритет|группа|сообщение|подсказка"
+#   crit  — ✗ КРИТИЧНО  (err)
+#   imp   — ⚠ ВАЖНО     (warn)
+#   minor — ○ МЕЛОЧЬ    (skip/info)
+DOCTOR_PROBLEMS=()
 
 json_escape() {
   local s="$1"
@@ -33,9 +38,22 @@ json_escape() {
 }
 
 # rep <ok|warn|err|skip|info> <группа> <сообщение> [подсказка]
+# R10: приоритет по типу проверки (можно переопределить 5-м аргументом rep)
+rep_priority() {
+  case "${1:-}" in
+    crit|imp|minor) printf '%s' "$1"; return 0 ;;
+  esac
+  case "${2:-}" in
+    err)  printf 'crit' ;;
+    warn) printf 'imp' ;;
+    *)    printf 'minor' ;;
+  esac
+}
+
 rep() {
-  local kind="$1" group="$2" msg="$3" hint="${4:-}"
-  local icon color
+  local kind="$1" group="$2" msg="$3" hint="${4:-}" prio_arg="${5:-}"
+  local icon color prio
+  prio=$(rep_priority "$prio_arg" "$kind")
   case "$kind" in
     ok)   icon="✓"; color="$C_GREEN";  DOCTOR_OK=$((DOCTOR_OK+1)) ;;
     warn) icon="⚠"; color="$C_YELLOW"; DOCTOR_WARN=$((DOCTOR_WARN+1)) ;;
@@ -44,8 +62,12 @@ rep() {
     info) icon="·"; color="$C_DIM" ;;
     *)    icon="?"; color="$C_DIM" ;;
   esac
+  # проблемы (err/warn) — в сводку «что сломано и почему»
+  if [[ "$kind" == "err" || "$kind" == "warn" ]]; then
+    DOCTOR_PROBLEMS+=("${prio}|${group}|${msg}|${hint}")
+  fi
   if [[ "$JSON_MODE" == "1" ]]; then
-    JSON_ITEMS+=("{\"group\":\"$(json_escape "$group")\",\"status\":\"$kind\",\"message\":\"$(json_escape "$msg")\",\"hint\":\"$(json_escape "$hint")\"}")
+    JSON_ITEMS+=("{\"group\":\"$(json_escape "$group")\",\"status\":\"$kind\",\"priority\":\"$prio\",\"message\":\"$(json_escape "$msg")\",\"hint\":\"$(json_escape "$hint")\"}")
     return 0
   fi
   if [[ -n "$hint" ]]; then

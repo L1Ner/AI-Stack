@@ -1038,6 +1038,64 @@ doctor_fix() {
   esac
 }
 
+
+# ============================================================
+# R10: «что сломано и почему» — приоритизированная сводка
+# ============================================================
+# Печатает только проблемы (err/warn), сгруппированные по приоритету:
+#   ✗ КРИТИЧНО  — err (ломает работу)
+#   ⚠ ВАЖНО     — warn (влияет на удобство/надёжность)
+#   ○ МЕЛОЧЬ    — прочее
+doctor_problems_summary() {
+  (( ${#DOCTOR_PROBLEMS[@]} == 0 )) && return 0
+  local crit=() imp=() minor=() item prio grp msg hint
+  for item in "${DOCTOR_PROBLEMS[@]}"; do
+    IFS='|' read -r prio grp msg hint <<< "$item"
+    case "$prio" in
+      crit)  crit+=("$grp|$msg|$hint") ;;
+      imp)   imp+=("$grp|$msg|$hint") ;;
+      *)     minor+=("$grp|$msg|$hint") ;;
+    esac
+  done
+  echo
+  printf '%bЧто сломано и почему:%b\n' "$C_BOLD" "$C_RESET"
+  local arr icon color label
+  for spec in "crit:✗ КРИТИЧНО:$C_RED:${#crit[@]}" "imp:⚠ ВАЖНО:$C_YELLOW:${#imp[@]}" "minor:○ МЕЛОЧЬ:$C_DIM:${#minor[@]}"; do
+    IFS=':' read -r key label color n <<< "$spec"
+    (( n == 0 )) && continue
+    printf '  %b%s%b (%d)\n' "$color" "$label" "$C_RESET" "$n"
+    case "$key" in
+      crit) arr=("${crit[@]}") ;;
+      imp)   arr=("${imp[@]}") ;;
+      *)     arr=("${minor[@]}") ;;
+    esac
+    for item in "${arr[@]}"; do
+      IFS='|' read -r grp msg hint <<< "$item"
+      if [[ -n "$hint" ]]; then
+        printf '    %s  %b→ %s%b\n' "$msg" "$C_DIM" "$hint" "$C_RESET"
+      else
+        printf '    %s\n' "$msg"
+      fi
+    done
+  done
+}
+
+# JSON-массив проблем, отсортированный по приоритету
+doctor_problems_json() {
+  (( ${#DOCTOR_PROBLEMS[@]} == 0 )) && { printf ''; return 0; }
+  local item prio grp msg hint out="" sep=""
+  # crit → imp → minor
+  for want in crit imp minor; do
+    for item in "${DOCTOR_PROBLEMS[@]}"; do
+      IFS='|' read -r prio grp msg hint <<< "$item"
+      [[ "$prio" == "$want" ]] || continue
+      out+="${sep}{\"priority\":\"$prio\",\"group\":\"$(json_escape "$grp")\",\"message\":\"$(json_escape "$msg")\",\"hint\":\"$(json_escape "$hint")\"}"
+      sep=","
+    done
+  done
+  printf '%s' "$out"
+}
+
 # ============================================================
 # ENTRY
 # ============================================================
@@ -1083,9 +1141,12 @@ doctor_run() {
 
   if [[ "$JSON_MODE" == "1" ]]; then
     local IFS=,
-    printf '{"ok":%d,"warn":%d,"fail":%d,"skip":%d,"items":[%s]}\n' \
-      "$DOCTOR_OK" "$DOCTOR_WARN" "$DOCTOR_FAIL" "$DOCTOR_SKIP" "${JSON_ITEMS[*]}"
+    local probs_json=""
+    probs_json=$(doctor_problems_json)
+    printf '{"ok":%d,"warn":%d,"fail":%d,"skip":%d,"problems":[%s],"items":[%s]}\n' \
+      "$DOCTOR_OK" "$DOCTOR_WARN" "$DOCTOR_FAIL" "$DOCTOR_SKIP" "$probs_json" "${JSON_ITEMS[*]}"
   else
+    doctor_problems_summary
     echo
     printf '%b────────────────────────────────────────────────────%b\n' "$C_DIM" "$C_RESET"
     local total=$((DOCTOR_OK+DOCTOR_WARN+DOCTOR_FAIL+DOCTOR_SKIP))

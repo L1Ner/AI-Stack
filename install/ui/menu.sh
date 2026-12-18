@@ -56,6 +56,20 @@ _clr() { command -v clear >/dev/null 2>&1 && [[ -n "${TERM:-}" ]] && clear 2>/de
 job_running() { pgrep -f "engine.sh" >/dev/null 2>&1; }
 bar() { local p=${1:-0} n=$(( ${1:-0} / 5 )) i o=""; for ((i=0;i<20;i++)); do (( i<n )) && o+="█" || o+="░"; done; printf '%s' "$o"; }
 
+# выравнивание по символам: printf %-Ns считает байты, кириллица «съезжает»
+ctrunc() {  # ctrunc <строка> <ширина> — обрезка по символам
+  local t="$1" w="${2:-30}"
+  if (( ${#t} > w )); then t="${t:0:$((w-1))}…"; fi
+  printf '%s' "$t"
+}
+
+cpad() {  # cpad <строка> <ширина>
+  local t="$1" w="${2:-20}" n
+  n=$(( w - ${#t} ))
+  (( n < 0 )) && n=0
+  printf '%s%*s' "$t" "$n" ''
+}
+
 trunc() { local t="$1"; (( ${#t} > W )) && t="${t:0:$((W-1))}…"; printf '%s' "$t"; }
 pad()   { local t="$1" n=$(( W - ${#1} )); (( n<0 )) && n=0; printf '%s%*s' "$t" "$n" ''; }
 row()   { local t col="${2:-}"; t=$(trunc "$1"); local body; body=$(pad "$t")
@@ -1282,7 +1296,7 @@ settings_section() {  # $1=id раздела $2=название
   done
   while :; do
     _clr
-    local lines=("  ${B}${sname}${R}" "")
+    local lines=("")
     local n=0
     if (( ${#qs[@]} == 0 )); then
       lines+=("  у этого раздела нет параметров")
@@ -1302,7 +1316,7 @@ settings_section() {  # $1=id раздела $2=название
       local shown="${cur:-не задано}"
       # секреты не показываем
       case "$store" in secrets.*) [[ -n "$cur" ]] && shown="•••••";; esac
-      lines+=("  ${mark} $(printf '%2d' $n)) $(printf '%-30.30s' "$prompt") ${shown}")
+      lines+=("  ${mark} $(printf '%2d' $n)) $(cpad "$(ctrunc "$prompt" 30)" 30) ${shown}")
     done
     lines+=("")
     lines+=("  0) Назад")
@@ -1435,9 +1449,11 @@ settings_menu() {
   while :; do
     local lines=("  Все параметры установки. Можно заполнить и нажать S — получится cloud-init.")
     lines+=("")
+    local nsec=0
     while IFS='|' read -r id name filled total mark; do
       [[ -n "$id" ]] || continue
-      lines+=("  $(printf '%-2s' "$mark") $(printf '%-22s' "$name") ${filled} из ${total}")
+      nsec=$((nsec+1))
+      lines+=("  ${nsec}) $(cpad "$mark" 2) $(cpad "$name" 22) ${filled} из ${total}")
     done < <(st_overview)
     lines+=("")
     lines+=("  $(st_summary_line)")

@@ -11,8 +11,10 @@ dist/
 *.key
 *.minisig
 
-# документация — личные заметки, не для публичного репо
-docs/
+# документация — в репо (docs/), приватное вынесено в aistack-private/
+# docs/product/ и docs/interview-questions.md — только локально
+docs/product/
+docs/interview-questions.md
 
 # приватное — никогда не публиковать
 backups/

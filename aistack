@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.14"
+AISTACK_VERSION="0.12.15"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -86,6 +86,8 @@ source "${AISTACK_ROOT}/lib/backup-targets.sh"
 source "${AISTACK_ROOT}/lib/telegram-tuning.sh"
 # shellcheck source=lib/preflight.sh
 source "${AISTACK_ROOT}/lib/preflight.sh"
+# shellcheck source=lib/report.sh
+source "${AISTACK_ROOT}/lib/report.sh"
 
 usage() {
   cat <<'USAGE'
@@ -114,6 +116,8 @@ aistack — обслуживание личного application-сервера
   backup target enable|disable <имя>
   backup target remove <имя>
   backup target test <имя>       проверка таргета (запись/чтение/удаление)
+  report                 что изменилось после установки (--json, --history)
+  update check           есть ли новая версия AI-Stack (GitHub) [--json]
   versions               сверить версии CLI / gateway / конфиг
   models status          состояние моделей
   models key <prov>      сохранить API-ключ провайдера
@@ -210,6 +214,17 @@ case "$cmd" in
       exit $?
     fi
     tasks_backup "$@"
+    exit $?
+    ;;
+  report)
+    rpt_dispatch "$@"
+    exit $? ;;
+  update)
+    sub="${1:-check}"; shift || true
+    case "$sub" in
+      check|update-check|check-update) self_check_update "$@" ;;
+      *) printf 'использование: aistack update check [--json] [--quiet]\n' >&2; exit 1 ;;
+    esac
     exit $?
     ;;
   versions|version-check)

@@ -326,6 +326,7 @@ self_dispatch() {
     verify)      self_verify "${1:-}" ;;
     manifest)    self_manifest "${1:-}" ;;
     update)      self_update "$@" ;;
+    update-check|check-update|check) self_check_update "$@" ;;
     rollback)    self_rollback ;;
     list)        self_list ;;
     *)
@@ -336,10 +337,100 @@ aistack self <подкоманда>
   verify [DIR]      проверить контрольные суммы и подпись
   manifest [DIR]    пересобрать MANIFEST.sha256
   update [--url U]  скачать, проверить, установить
+  update-check      проверить, есть ли новая версия
   rollback          вернуться на предыдущий релиз
   list              список установленных релизов
 USAGE
       return 1
       ;;
   esac
+}
+
+# ---------- R8: проверка новой версии ----------
+# self_check_update [--quiet]
+# Сравнивает установленную версию с последним релизом на GitHub.
+# Возвращает: 0 — есть новая версия, 1 — актуально, 2 — не удалось проверить.
+self_local_version() {
+  local v=""
+  [[ -r "${AISTACK_ROOT}/VERSION" ]] && v=$(head -n1 "${AISTACK_ROOT}/VERSION" 2>/dev/null | tr -d '[:space:]')
+  [[ -n "$v" ]] || v="${AISTACK_VERSION:-0.0.0}"
+  printf '%s' "$v"
+}
+
+# self_latest_version — последний тег с GitHub (пусто при ошибке)
+self_latest_version() {
+  local repo="${AISTACK_REPO:-L1Ner/AI-Stack}"
+  local api="https://api.github.com/repos/${repo}/releases/latest"
+  local out
+  out=$(curl -fsSL --max-time 15 "$api" 2>/dev/null) || out=""
+  if [[ -n "$out" ]]; then
+    python3 -c "
+import json,sys
+try:
+    d=json.loads(sys.stdin.read())
+    print((d.get('tag_name') or '').lstrip('v'))
+except Exception:
+    pass" <<< "$out" 2>/dev/null
+    return 0
+  fi
+  # fallback: redirect редирект /releases/latest → /releases/tag/vX.Y.Z
+  local eff
+  eff=$(curl -sL --max-time 15 -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest" 2>/dev/null) || return 1
+  case "$eff" in
+    */tag/v*) printf '%s' "${eff##*/tag/v}" ;;
+    */tag/*)  printf '%s' "${eff##*/tag/}" ;;
+    *)        return 1 ;;
+  esac
+}
+
+# self_check_update [--quiet] [--json]
+self_check_update() {
+  local quiet=0 json=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --quiet|-q) quiet=1; shift ;;
+      --json) json=1; shift ;;
+      *) printf 'неизвестный аргумент: %s\n' "$1" >&2; return 2 ;;
+    esac
+  done
+
+  local cur latest
+  cur=$(self_local_version)
+  latest=$(self_latest_version 2>/dev/null || true)
+
+  if [[ -z "$latest" ]]; then
+    (( json )) && printf '{"current":"%s","latest":null,"update_available":null,"error":"github unreachable"}\n' "$cur"
+    (( quiet )) || printf '⚠ не удалось проверить обновления (GitHub недоступен)\n'
+    return 2
+  fi
+
+  local newer=0
+  if [[ "$latest" != "$cur" ]]; then
+    newer=$(python3 - "$cur" "$latest" <<'PY' 2>/dev/null
+import sys
+def parts(v):
+    v = v.strip().lstrip('v')
+    out = []
+    for p in v.split('-')[0].split('.'):
+        try: out.append(int(p))
+        except Exception: out.append(0)
+    return out
+a, b = parts(sys.argv[1]), parts(sys.argv[2])
+n = max(len(a), len(b))
+a += [0]*(n-len(a)); b += [0]*(n-len(b))
+print(1 if b > a else 0)
+PY
+)
+  fi
+
+  if (( json )); then
+    printf '{"current":"%s","latest":"%s","update_available":%s}\n' "$cur" "$latest" \
+      "$([[ "$newer" == "1" ]] && echo true || echo false)"
+  elif (( newer )); then
+    (( quiet )) || printf '⬆ доступна новая версия: %s → %s\n' "$cur" "$latest"
+    (( quiet )) || printf '  обновить: aistack self update --url https://github.com/%s/releases/latest/download\n' "${AISTACK_REPO:-L1Ner/AI-Stack}"
+  else
+    (( quiet )) || printf '✓ актуально: %s (последний релиз %s)\n' "$cur" "$latest"
+  fi
+  (( newer )) && return 0 || return 1
 }

@@ -1395,5 +1395,13 @@ main() {
   elif [[ -s "$SKIP" ]]; then status "✓ Завершено, пропущено: $(tr '\n' ' ' < "$SKIP")"
   else status "✓ Установка завершена"; fi
   log "движок завершён"
+  # R9: зафиксировать итог установки (для `aistack report`)
+  local _root; _root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+  if [[ -r "$_root/lib/report.sh" ]]; then
+    # shellcheck disable=SC1091
+    . "$_root/lib/core.sh" 2>/dev/null || true
+    . "$_root/lib/report.sh" 2>/dev/null || true
+    type rpt_save >/dev/null 2>&1 && rpt_save 2>/dev/null || true
+  fi
 }
 main "$@"

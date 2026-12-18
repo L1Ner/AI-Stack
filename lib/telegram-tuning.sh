@@ -17,8 +17,11 @@ TG_CFG="${AISTACK_OC_JSON:-${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.j
 tg_catalog() {
   cat <<'C'
 widgets|channels.telegram.widgets|bool||Виджеты Bot API 10.4 (интерактивные карточки в личке)
-streaming_mode|channels.telegram.streaming.mode|choice|off,partial,block,progress|Стриминг: off — тихо, progress — живой статус-черновик
+streaming_mode|channels.telegram.streaming.mode|choice|off,partial,block,progress|Стриминг: partial — текст ответа в правящемся сообщении; progress — статус-черновик
 streaming_tool_progress|channels.telegram.streaming.progress.toolProgress|bool||Показывать в progress-черновике строки инструментов
+streaming_preview_tool_progress|channels.telegram.streaming.preview.toolProgress|bool||Показывать строки инструментов в partial/block-черновике
+streaming_preview_command_text|channels.telegram.streaming.preview.commandText|choice|status,raw|В строках инструментов: status — только название, raw — сама команда
+streaming_progress_narration|channels.telegram.streaming.progress.narration|bool||Utility-филлер статуса (Discord; на Telegram — только преамбула модели)
 streaming_commentary|channels.telegram.streaming.progress.commentary|bool||Показывать «мысли вслух» модели отдельными строками
 streaming_chunk_mode|channels.telegram.streaming.chunkMode|choice|length,newline|Как резать длинный текст: по символам или по абзацам
 rich_messages|channels.telegram.richMessages|bool||Bot API 10.3: нативные таблицы, details, формулы
@@ -151,13 +154,32 @@ tg_profile_apply() {
       tg_set actions_create_topic true
       tg_set actions_edit_topic true
       ;;
+    partial)
+      # текст ответа стримится в правящемся сообщении + строки инструментов (только название)
+      tg_set widgets true
+      tg_set streaming_mode partial
+      tg_set streaming_preview_tool_progress true
+      tg_set streaming_preview_command_text status
+      tg_set ack_reaction '👀'
+      tg_set ack_scope direct
+      tg_set status_reactions true
+      tg_set reaction_level minimal
+      tg_set reaction_notifications own
+      tg_set actions_reactions true
+      tg_set actions_send_message true
+      tg_set actions_poll true
+      tg_set actions_delete_message true
+      tg_set actions_edit_message true
+      tg_set actions_sticker true
+      tg_set actions_create_topic true
+      tg_set actions_edit_topic true
+      ;;
     full)
-      tg_profile_apply progress
-      tg_set streaming_tool_progress true
+      tg_profile_apply partial
       tg_set commands_native true
       tg_set link_preview true
       ;;
-    *) printf '✗ неизвестный профиль: %s (quiet|progress|full)\n' "$p" >&2; return 1 ;;
+    *) printf '✗ неизвестный профиль: %s (quiet|progress|partial|full)\n' "$p" >&2; return 1 ;;
   esac
   printf '✓ профиль применён: %s\n' "$p"
 }

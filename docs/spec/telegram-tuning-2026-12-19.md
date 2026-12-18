@@ -98,3 +98,47 @@ openclaw config set --batch-file /tmp/tg-tuning.json
 
 - Перенести эти настройки в AI-Stack (экран «Telegram-канал: тонкая настройка»)
 - Следующая итерация: темы = отдельные агенты (`groups.<id>.topics.<id>.agentId`)
+
+---
+
+## Обновление (2026-12-19, 23:30): переход на `partial` + tool-progress
+
+Раньше стоял `streaming.mode: progress` — живой **статус-черновик**,
+финальный ответ приходил отдельным сообщением, а строки инструментов
+не показывались (у `progress.toolProgress` default `false`).
+
+Переключено на **`partial`** — текст ответа стримится прямо в правящемся
+сообщении (final edit in place), плюс включены строки инструментов:
+
+```json
+"streaming": {
+  "mode": "partial",
+  "preview": { "toolProgress": true, "commandText": "status" }
+}
+```
+
+| Ключ | Значение | Что даёт |
+|---|---|---|
+| `streaming.mode` | `partial` | текст ответа в одном редактируемом сообщении |
+| `streaming.preview.toolProgress` | `true` | в черновике — строки инструментов с иконками (🔧 📖 …) |
+| `streaming.preview.commandText` | `status` | только название инструмента, без самой команды |
+
+Применено через `openclaw config set --batch-file` (3 пути, dry-run ok).
+Hot reload: `config source revision 2 accepted (write)`, канал connected.
+Бэкап: `/root/aistack-backups/openclaw.json.pre-partial-streaming-20261218-232928`
+
+### Проверка эмодзи
+
+- `ackReaction: 👀` — в списке поддерживаемых реакций Telegram (73 эмодзи) ✓
+- все 39 вариантов статус-реакций — в списке ✓
+- `agents.entries.main.identity.emoji` = `👨‍💼` — **не входит** в список
+  поддерживаемых реакций, но это только fallback для ack (когда `ackReaction`
+  не задан). Поскольку задан явный `👀`, fallback не используется.
+
+### В AI-Stack (lib/telegram-tuning.sh)
+
+- добавлены ключи `streaming_preview_tool_progress`, `streaming_preview_command_text`,
+  `streaming_progress_narration`
+- новый профиль: `aistack telegram profile partial` — `partial` + toolProgress +
+  commandText=status + реакции + действия
+- профиль `full` теперь стартует с `partial`

@@ -78,5 +78,39 @@ reasoning_quiet() {
   reasoning__oc config set agents.defaults.reasoningDefault off "${args[@]}" 2>&1 | tail -1
   reasoning__oc config set agents.defaults.verboseDefault off "${args[@]}" 2>&1 | tail -1
   reasoning__oc config set agents.defaults.thinkingDefault off "${args[@]}" 2>&1 | tail -1
+
+  # ── Главное для агрегаторов (RouterAI) ────────────────────────────
+  # thinkingDefault=off OpenClaw передаёт как reasoning_effort/enable_thinking,
+  # но RouterAI понимает ТОЛЬКО chat_template_kwargs.enable_thinking=false.
+  # Берётся он из agents.defaults.models["<pid>/<mid>"].params.
+  if (( dry == 0 )); then
+    local _rp
+    _rp=$(python3 - "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json" <<'PYRP'
+import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+skip=('embed','rerank','bge','whisper','asr','tts')
+cur=((d.get('agents') or {}).get('defaults') or {}).get('models') or {}
+out=dict(cur)
+for pid,p in (d.get('models',{}).get('providers') or {}).items():
+    for m in (p.get('models') or []):
+        mid=str(m.get('id',''))
+        if any(k in mid.lower() for k in skip): continue
+        key=f"{pid}/{mid}"
+        e=dict(out.get(key) or {})
+        pp=dict(e.get('params') or {})
+        pp['chat_template_kwargs']={'enable_thinking':False}
+        e['params']=pp
+        out[key]=e
+print(json.dumps({"agents":{"defaults":{"models":out}}},ensure_ascii=False))
+PYRP
+)
+    if [[ -n "$_rp" ]]; then
+      printf '%s\n' "$_rp" > /tmp/oc-reasoning-params.json
+      reasoning__oc config patch --file /tmp/oc-reasoning-params.json 2>&1 | tail -1
+      rm -f /tmp/oc-reasoning-params.json
+      echo "→ chat_template_kwargs.enable_thinking=false для chat-моделей"
+    fi
+  fi
   (( dry )) || echo "→ перезапустить gateway"
 }

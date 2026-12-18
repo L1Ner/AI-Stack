@@ -270,6 +270,30 @@ PY
     return 0
   fi
 
+  # 5b) отключение размышлений на уровне запроса
+  # ПРОВЕРЕНО: RouterAI понимает только chat_template_kwargs.enable_thinking=false;
+  # OpenClaw читает их из agents.defaults.models["<pid>/<mid>"].params.
+  local _rparams
+  _rparams=$(python3 - "$pid" "$models_json" <<'PYR'
+import json,sys
+pid, ms = sys.argv[1], json.loads(sys.argv[2])
+skip=('embed','rerank','bge','whisper','asr','tts')
+out={}
+for m in ms:
+    mid=str(m.get('id',''))
+    if any(k in mid.lower() for k in skip): continue
+    out[f"{pid}/{mid}"]={"params":{"chat_template_kwargs":{"enable_thinking":False}}}
+print(json.dumps({"agents":{"defaults":{"models":out}}},ensure_ascii=False))
+PYR
+)
+  if [[ -n "$_rparams" ]]; then
+    printf '%s\n' "$_rparams" > /tmp/aistack-rparams.json
+    oc_cli config patch --file /tmp/aistack-rparams.json >>/tmp/aistack-engine/engine.log 2>&1 \
+      && ua_log "✓ размышления отключены (chat_template_kwargs.enable_thinking=false)" \
+      || ua_log "⚠ не удалось прописать params размышлений"
+    rm -f /tmp/aistack-rparams.json
+  fi
+
   # 6) роли
   if [[ -n "$m_chat" ]]; then
     oc_cli models set "$pid/$m_chat" >>/tmp/aistack-engine/engine.log 2>&1 && ua_log "✓ основная: $pid/$m_chat" || ua_log "⚠ models set не удался"

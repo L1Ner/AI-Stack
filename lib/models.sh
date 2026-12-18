@@ -88,6 +88,49 @@ PY
   models__oc config set "models.providers.$id" "$json" --strict-json --dry-run 2>&1 | tail -2
   echo "→ применяю"
   models__oc config set "models.providers.$id" "$json" --strict-json 2>&1 | tail -2
+
+  # ── Отключение размышлений на уровне запроса ──────────────────────
+  # ПРОВЕРЕНО НА ПРОДЕ (2026-12-17): RouterAI — агрегатор. Он понимает
+  # только chat_template_kwargs.enable_thinking=false. Верхнеуровневый
+  # enable_thinking игнорирует, reasoning_effort="off" отвергает (400).
+  # OpenClaw берёт extra-параметры из agents.defaults.models["<pid>/<mid>"].params
+  # (функция resolveModelExtraParamSources), а НЕ из models.providers.*.models[].params.
+  # Без этого reasoning приклеивается к ответу и утекает в чат.
+  local _rparams
+  _rparams=$(python3 - "$id" "$models_json" <<'PY2'
+import json,sys
+pid, ms = sys.argv[1], json.loads(sys.argv[2])
+skip = ('embed','rerank','bge','whisper','asr','tts')
+out = {}
+for m in ms:
+    mid = str(m.get('id',''))
+    if any(k in mid.lower() for k in skip): continue
+    out[f"{pid}/{mid}"] = {"params": {"chat_template_kwargs": {"enable_thinking": False}}}
+print(json.dumps(out, ensure_ascii=False))
+PY2
+)
+  if [[ -n "$_rparams" && "$_rparams" != "{}" ]]; then
+    echo "→ отключаю размышления (chat_template_kwargs.enable_thinking=false)"
+    local _merge
+    _merge=$(python3 - "$(oc_state)/openclaw.json" "$_rparams" <<'PY3'
+import json,sys
+cfg = json.load(open(sys.argv[1]))
+cur = ((cfg.get('agents') or {}).get('defaults') or {}).get('models') or {}
+new = json.loads(sys.argv[2])
+out = dict(cur)
+for k, v in new.items():
+    e = dict(out.get(k) or {})
+    p = dict(e.get('params') or {})
+    p.update(v.get('params') or {})
+    e['params'] = p
+    out[k] = e
+print(json.dumps({"agents":{"defaults":{"models":out}}}, ensure_ascii=False))
+PY3
+)
+    printf '%s\n' "$_merge" > /tmp/oc-rparams.json
+    models__oc config patch --file /tmp/oc-rparams.json 2>&1 | tail -1 || true
+    rm -f /tmp/oc-rparams.json
+  fi
 }
 
 # роли: model, fallbacks, utility, image
@@ -309,8 +352,9 @@ PYPROBE
     fi
   fi
 
-  # params НЕ ставим: проверено, что они не доходят до API.
-  # Размышления отключаются через --thinking off (cron/сессия).
+  # ПРОВЕРЕНО (2026-12-17): params до API доходят, но OpenClaw берёт их
+  # из agents.defaults.models["<pid>/<mid>"].params, а не из описания модели.
+  # Ниже (после патча) добавляем chat_template_kwargs.enable_thinking=false.
   local agg=0
 
   # сборка записи и патч
@@ -335,6 +379,32 @@ PYPATCH
     echo "✗ не удалось добавить — см. ошибку выше" >&2
     return 1
   fi
+  # отключение размышлений на уровне запроса (см. models_add_provider)
+  case "$mid" in
+    *embed*|*rerank*|*bge*|*whisper*|*asr*|*tts*) ;;
+    *)
+      local _rp
+      _rp=$(python3 - "$state/openclaw.json" "$pid" "$mid" <<'PYRP'
+import json,sys
+cfg,pid,mid=sys.argv[1:4]
+d=json.load(open(cfg))
+cur=((d.get('agents') or {}).get('defaults') or {}).get('models') or {}
+out=dict(cur)
+key=f"{pid}/{mid}"
+e=dict(out.get(key) or {})
+p=dict(e.get('params') or {})
+p['chat_template_kwargs']={'enable_thinking':False}
+e['params']=p
+out[key]=e
+print(json.dumps({"agents":{"defaults":{"models":out}}},ensure_ascii=False))
+PYRP
+)
+      printf '%s\n' "$_rp" > /tmp/oc-rparams1.json
+      oc_cli config patch --file /tmp/oc-rparams1.json >/dev/null 2>&1 || true
+      rm -f /tmp/oc-rparams1.json
+      echo "✓ размышления отключены (chat_template_kwargs.enable_thinking=false)"
+      ;;
+  esac
 }
 
 # Что настроено и что доступно

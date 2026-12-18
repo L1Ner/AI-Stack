@@ -168,7 +168,7 @@ OAuth: вывести ссылку, пользователь подтвержд�
 | R1 | Мастер первой настройки | ❌ не сделан (решение: «Настройки → Сохранить» вместо мастера — уточнить) | `install/ui/prototype.sh` — прототип, не вызывается |
 | R2 | `aistack export cloud-init` / `export answers` | ✅ сделан (v0.12.8) | `lib/export.sh` |
 | R3 | `aistack import <file>` / `import backup` | ✅ сделан (v0.12.8) | `lib/export.sh` |
-| R4 | Каналы бэкапа кроме S3 (Яндекс.Диск, Google Drive, NAS) | 🔄 в работе (спека 006) | — |
+| R4 | Каналы бэкапа кроме S3 (Яндекс.Диск, Google Drive, NAS) | ✅ сделан (v0.12.9) | `lib/backup-targets.sh` |
 | R5 | Telegram-пульт — отдельный бот | ❌ не сделан | — |
 | R6 | Doctor по расписанию | ✅ сделан | `aistack doctor-schedule`, `lib/doctor-timer.sh` |
 | R7 | Проверка доступности хостов перед установкой | ⚠️ частично (`s3_probe` есть) | `install/ui/menu.sh:1527` |
@@ -182,5 +182,6 @@ OAuth: вывести ссылку, пользователь подтвержд�
 ### Очередь
 
 1. ~~005-config-export-import (R2, R3)~~ — ✅ v0.12.8
-2. **006-backup-channels** (R4) — в работе
+2. ~~006-backup-channels (R4)~~ — ✅ v0.12.9
+3. Следующие: R5 (Telegram-пульт), R7–R10, R12, R13 — см. таблицу
 3. Бэклог: неиспользуемые UI-файлы `prototype.sh`, `frame.sh`, `gum_ui.sh`, `boot.sh`

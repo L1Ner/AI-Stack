@@ -162,6 +162,127 @@ bt_repo() {
   esac
 }
 
+# ── rclone: конфиг из секретов, только на время операции ───────────
+# bt_secret_for <name> <SUFFIX> — секрет таргета (BACKUP_<NAME>_<SUFFIX>)
+bt_secret_for() {
+  local name="$1" suffix="$2" key
+  key="BACKUP_$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')_${suffix}"
+  bt_secret "$key"
+}
+
+# bt_rclone_conf <name> — собрать rclone.conf во временный файл 0600.
+# Печатает путь к файлу. Вызывающий обязан удалить его после использования.
+bt_rclone_conf() {
+  local name="${1:?имя}"
+  local f; f=$(bt_file "$name")
+  [[ -r "$f" ]] || { printf '✗ нет таргета: %s\n' "$name" >&2; return 1; }
+  local kind; kind=$(bt_yaml_get "$f" kind)
+
+  local dir="/run/aistack"
+  mkdir -p "$dir" 2>/dev/null || dir="${TMPDIR:-/tmp}"
+  local conf; conf=$(mktemp "${dir}/rclone.XXXXXX") || return 1
+  chmod 600 "$conf"
+
+  case "$kind" in
+    s3)
+      local ep b ak sk
+      ep=$(bt_yaml_get "$f" endpoint); b=$(bt_yaml_get "$f" bucket)
+      ak=$(bt_secret_for "$name" KEY); sk=$(bt_secret_for "$name" SECRET)
+      {
+        echo "[s3-$name]"
+        echo "type = s3"
+        echo "provider = Other"
+        echo "endpoint = $ep"
+        [[ -n "$ak" ]] && echo "access_key_id = $ak"
+        [[ -n "$sk" ]] && echo "secret_access_key = $sk"
+      } > "$conf" ;;
+    webdav)
+      local url user pass
+      url=$(bt_yaml_get "$f" url); user=$(bt_yaml_get "$f" user)
+      pass=$(bt_secret_for "$name" PASS)
+      [[ -n "$user" ]] || user=$(bt_secret_for "$name" USER)
+      {
+        echo "[webdav-$name]"
+        echo "type = webdav"
+        echo "url = $url"
+        echo "vendor = other"
+        [[ -n "$user" ]] && echo "user = $user"
+        [[ -n "$pass" ]] && echo "pass = $pass"
+      } > "$conf" ;;
+    drive)
+      local tok; tok=$(bt_secret_for "$name" TOKEN)
+      {
+        echo "[drive-$name]"
+        echo "type = drive"
+        echo "scope = drive"
+        [[ -n "$tok" ]] && echo "token = $tok"
+      } > "$conf" ;;
+    *)
+      rm -f "$conf"
+      printf '✗ rclone нужен только для s3/webdav/drive (у %s: %s)\n' "$name" "$kind" >&2
+      return 1 ;;
+  esac
+
+  printf '%s' "$conf"
+}
+
+# bt_remote_spec <name> — "remote:path" для rclone
+bt_remote_spec() {
+  local name="$1" f; f=$(bt_file "$name")
+  local kind; kind=$(bt_yaml_get "$f" kind)
+  local p; p=$(bt_yaml_get "$f" path)
+  case "$kind" in
+    s3)     printf 's3-%s:%s' "$name" "${p:-aistack}" ;;
+    webdav) printf 'webdav-%s:%s' "$name" "${p:-/aistack-backups}" ;;
+    drive)  printf 'drive-%s:%s' "$name" "${p:-/aistack-backups}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# bt_test_rclone <name> — доступность + запись + чтение + удаление через rclone
+bt_test_rclone() {
+  local name="${1:?имя}"
+  command -v rclone >/dev/null 2>&1 || { printf '✗ rclone не установлен (apt-get install -y rclone)\n' >&2; return 1; }
+  local conf; conf=$(bt_rclone_conf "$name") || return 1
+  # shellcheck disable=SC2064
+  trap "rm -f '$conf'" RETURN
+
+  local remote probe tmpin tmpout
+  remote=$(bt_remote_spec "$name")
+  probe=".aistack-probe-$(date +%s)-$$"
+  tmpin=$(mktemp); tmpout=$(mktemp)
+  printf 'probe %s\n' "$probe" > "$tmpin"
+
+  # 1. доступность
+  if ! rclone --config "$conf" lsd "$remote" >/dev/null 2>&1; then
+    printf '✗ нет доступа к %s (проверьте секреты BACKUP_%s_*)\n' "$remote" "$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')" >&2
+    rm -f "$tmpin" "$tmpout"; return 1
+  fi
+  printf '  ✓ доступность\n'
+
+  # 2. запись
+  if ! rclone --config "$conf" copyto "$tmpin" "$remote/$probe" >/dev/null 2>&1; then
+    printf '✗ запись не удалась\n' >&2; rm -f "$tmpin" "$tmpout"; return 1
+  fi
+  printf '  ✓ запись\n'
+
+  # 3. чтение
+  if ! rclone --config "$conf" copyto "$remote/$probe" "$tmpout" >/dev/null 2>&1 \
+     || ! grep -q "$probe" "$tmpout" 2>/dev/null; then
+    printf '✗ чтение не удалось\n' >&2; rclone --config "$conf" deletefile "$remote/$probe" >/dev/null 2>&1 || true
+    rm -f "$tmpin" "$tmpout"; return 1
+  fi
+  printf '  ✓ чтение\n'
+
+  # 4. удаление
+  rclone --config "$conf" deletefile "$remote/$probe" >/dev/null 2>&1 \
+    && printf '  ✓ удаление\n' || printf '  ⚠ удаление не подтверждено\n'
+
+  rm -f "$tmpin" "$tmpout" "$conf"
+  printf '✓ таргет %s доступен: %s\n' "$name" "$remote"
+  return 0
+}
+
 # bt_test <name> — проверка таргета: доступность + запись + чтение + удаление
 bt_test() {
   local name="${1:?имя}"
@@ -193,10 +314,7 @@ bt_test() {
       printf '✓ таргет %s (local) доступен: %s\n' "$name" "$p"
       return 0 ;;
     s3|webdav|drive)
-      command -v rclone >/dev/null 2>&1 || { printf '✗ rclone не установлен (apt-get install -y rclone)\n' >&2; return 1; }
-      printf '⚠ проверка %s через rclone — требуется настроенный rclone remote\n' "$kind"
-      printf '  (rclone.conf собирается из секретов при бэкапе; тест доступен после настройки ключей)\n'
-      return 1 ;;
+      bt_test_rclone "$name" ;;
     *)
       printf '✗ неизвестный тип: %s\n' "$kind" >&2; return 1 ;;
   esac

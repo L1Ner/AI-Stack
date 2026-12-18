@@ -40,7 +40,7 @@ tests/, tools/
 
 | Что | Куда ушло |
 |---|---|
-| `docs/` (99 файлов) | `~/Documents/Projects/aistack-docs/` |
+| `docs/` (99 файлов) | снова в репо: `docs/`; приватное — в `aistack-private/` |
 | `backups/` (бэкап прода) | `~/Documents/Projects/aistack-private/` |
 | `interview/` | `~/Documents/Projects/aistack-private/` |
 | `*.tgz` | `~/Documents/Projects/aistack-private/` |

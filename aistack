@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.7"
+AISTACK_VERSION="0.12.8"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -76,6 +76,10 @@ source "${AISTACK_ROOT}/lib/service-control.sh"
 source "${AISTACK_ROOT}/lib/search.sh"
 # shellcheck source=lib/backup-timer.sh
 source "${AISTACK_ROOT}/lib/backup-timer.sh"
+# shellcheck source=lib/settings.sh
+source "${AISTACK_ROOT}/lib/settings.sh"
+# shellcheck source=lib/export.sh
+source "${AISTACK_ROOT}/lib/export.sh"
 
 usage() {
   cat <<'USAGE'
@@ -131,6 +135,11 @@ aistack — обслуживание личного application-сервера
   unattended                        установка без вопросов (облака, CI)
                                       переменные: AISTACK_PRESET, AISTACK_SERVICES,
                                       AISTACK_DOMAIN, AISTACK_EMAIL, AI_KEY, AISTACK_ANSWERS
+  export cloud-init [-o FILE]       конфигурация → YAML cloud-init (секреты!)
+  export answers [-o FILE]          только переменные AISTACK_* / ключи
+  import <file> [--yes]             применить answers-файл (без установки)
+  import cloud-init <file> [--yes]  извлечь answers из cloud-init и применить
+  import backup [--yes]             восстановить данные из restic
   doctor-schedule [on|off|status]    диагностика по расписанию → Telegram
   restore                           применить восстановленный staging
   restore apply <dir>               применить явно (перезапись данных)
@@ -254,6 +263,53 @@ case "$cmd" in
     esac
     exit $?
     ;;
+  export)
+    sub="${1:-}"; shift || true
+    case "$sub" in
+      cloud-init) ex_export_cloud_init "$@" ;;
+      answers)    ex_export_answers "$@" ;;
+      *) printf 'использование: aistack export cloud-init [-o FILE]\n' >&2
+         printf '              aistack export answers [-o FILE]\n' >&2
+         exit 1 ;;
+    esac
+    exit $? ;;
+  import)
+    require_root
+    sub="${1:-}"; shift || true
+    yes=0
+    args=()
+    for a in "$@"; do
+      case "$a" in
+        --yes|-y) yes=1 ;;
+        *) args+=("$a") ;;
+      esac
+    done
+    set -- "${args[@]}"
+    case "$sub" in
+      cloud-init)
+        f="${1:?укажи файл cloud-init}"
+        if ex_is_working && ! ex_confirm "на сервере уже есть конфигурация — перезаписать?" "$yes"; then
+          printf 'отменено\n'; exit 1
+        fi
+        ex_import_cloud_init "$f" ;;
+      backup)
+        if ex_is_working && ! ex_confirm "сервер рабочий — восстановление только в staging. Продолжить?" "$yes"; then
+          printf 'отменено\n'; exit 1
+        fi
+        ex_import_backup ;;
+      "")
+        printf 'использование: aistack import <file> [--yes]\n' >&2
+        printf '              aistack import cloud-init <file> [--yes]\n' >&2
+        printf '              aistack import backup [--yes]\n' >&2
+        exit 1 ;;
+      *)
+        f="$sub"
+        if ex_is_working && ! ex_confirm "на сервере уже есть конфигурация — перезаписать?" "$yes"; then
+          printf 'отменено\n'; exit 1
+        fi
+        ex_import_answers "$f" ;;
+    esac
+    exit $? ;;
   restore)
     require_root
     sub="${1:-status}"; shift || true

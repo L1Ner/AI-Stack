@@ -67,15 +67,40 @@ ua_apply_preset() {
 }
 
 # Записывает профиль (домен, email) из переменных.
+# ВАЖНО: движок и st_profile читают acme_email (не email), структура —
+# плоская server: без обёртки profile:. Существующие ключи сохраняем.
 ua_write_profile() {
-  local f=/etc/aistack/profile.yaml
-  mkdir -p /etc/aistack
-  {
-    echo "profile:"
-    echo "  server:"
-    echo "    domain: ${AISTACK_DOMAIN:-}"
-    echo "    email: ${AISTACK_EMAIL:-}"
-  } > "$f"
+  local f="${AISTACK_PROFILE_FILE:-/etc/aistack/profile.yaml}"
+  mkdir -p "$(dirname "$f")"
+  if [[ -s "$f" ]]; then
+    python3 - "$f" "${AISTACK_DOMAIN:-}" "${AISTACK_EMAIL:-}" <<'PYEOF'
+import sys, re
+f, domain, email = sys.argv[1], sys.argv[2], sys.argv[3]
+lines = open(f).read().splitlines()
+out = []
+has_srv = False
+for l in lines:
+    if re.match(r'^server:\s*$', l):
+        if not has_srv:
+            has_srv = True
+            out.append('server:')
+            out.append('  domain: ' + domain)
+            out.append('  acme_email: ' + email)
+        continue          # дубль блока server: — выбрасываем
+    if re.match(r'^\s+(domain|acme_email):', l):
+        continue          # старые значения заменяем на вставленные выше
+    out.append(l)
+if not has_srv:
+    out = ['server:', '  domain: ' + domain, '  acme_email: ' + email] + out
+open(f, 'w').write('\n'.join(out) + '\n')
+PYEOF
+  else
+    {
+      echo "server:"
+      echo "  domain: ${AISTACK_DOMAIN:-}"
+      echo "  acme_email: ${AISTACK_EMAIL:-}"
+    } > "$f"
+  fi
   chmod 600 "$f"
 }
 

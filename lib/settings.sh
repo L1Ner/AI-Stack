@@ -8,7 +8,7 @@
 #   write_files → /etc/aistack/answers.env (все ответы)
 #   runcmd      → curl install.sh с GitHub + AISTACK_ANSWERS=...
 
-SET_DIR=/etc/aistack
+SET_DIR="${AISTACK_ETC:-/etc/aistack}"
 SET_PROFILE=$SET_DIR/profile.yaml
 SET_SECRETS=$SET_DIR/secrets.yaml
 SET_CLOUD="$SET_DIR/cloud-init.yaml"
@@ -23,8 +23,8 @@ st_profile() {  # st_profile <ключ после server.>
 st_secret() {
   local k="$1"
   # restic-пароль хранится отдельным файлом (0600), не в secrets.yaml
-  if [[ "$k" == "RESTIC_PASSWORD" && -r /etc/aistack/restic-password.txt ]]; then
-    head -1 /etc/aistack/restic-password.txt
+  if [[ "$k" == "RESTIC_PASSWORD" && -r "$SET_DIR/restic-password.txt" ]]; then
+    head -1 "$SET_DIR/restic-password.txt"
     return 0
   fi
   [[ -r "$SET_SECRETS" ]] || return 1

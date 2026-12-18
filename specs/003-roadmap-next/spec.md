@@ -158,3 +158,29 @@ OAuth: вывести ссылку, пользователь подтвержд�
 | `008-observability` | R7–R10 | P2 |
 | `009-network-services` | R12 | P3 |
 | `010-service-roles` | R13 | P3 |
+
+---
+
+## Статус реализации (обновлено 2026-12-19)
+
+| # | Пункт | Статус | Где |
+|---|---|---|---|
+| R1 | Мастер первой настройки | ❌ не сделан (решение: «Настройки → Сохранить» вместо мастера — уточнить) | `install/ui/prototype.sh` — прототип, не вызывается |
+| R2 | `aistack export cloud-init` / `export answers` | 🔄 в работе (спека 005) | `specs/005-config-export-import/` |
+| R3 | `aistack import <file>` / `import backup` | 🔄 в работе (спека 005) | `specs/005-config-export-import/` |
+| R4 | Каналы бэкапа кроме S3 (Яндекс.Диск, Google Drive, NAS) | ❌ не сделан | rclone — только упоминание в `lib/doctor.sh` |
+| R5 | Telegram-пульт — отдельный бот | ❌ не сделан | — |
+| R6 | Doctor по расписанию | ✅ сделан | `aistack doctor-schedule`, `lib/doctor-timer.sh` |
+| R7 | Проверка доступности хостов перед установкой | ⚠️ частично (`s3_probe` есть) | `install/ui/menu.sh:1527` |
+| R8 | Плановая проверка обновлений | ❌ не сделан | `self update` требует `--url` вручную |
+| R9 | Отчёт «что изменилось» | ❌ не сделан | — |
+| R10 | Приоритизация doctor | ⚠️ частично (`rep ok/warn/err/skip`) | `lib/core.sh:36` |
+| R11 | Заморозка версий | ❌ не сделан (Q5 открыт) | — |
+| R12 | Раздел «Сеть» (Tailscale, VPN-клиент, панель) | ❌ не сделан | Tailscale — только в проверке `lib/doctor.sh:295` |
+| R13 | Роли сервисов | ⚠️ частично (`roles.d/` есть, `menu_roles` нет) | `roles.d/*.yaml`, `ROLE_SEL` в `menu.sh:151` |
+
+### Очередь
+
+1. **005-config-export-import** (R2, R3) — в работе
+2. **006-backup-channels** (R4) — следующая
+3. Бэклог: неиспользуемые UI-файлы `prototype.sh`, `frame.sh`, `gum_ui.sh`, `boot.sh`

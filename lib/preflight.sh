@@ -25,9 +25,13 @@ pf_dns() {  # pf_dns <host> → 0 если резолвится
   python3 -c "import socket,sys; socket.getaddrinfo(sys.argv[1],443)" "$h" >/dev/null 2>&1
 }
 
-pf_tcp() {  # pf_tcp <host> [port] → 0 если TCP открыт
-  local h="$1" p="${2:-443}"
-  timeout "$PF_TIMEOUT" bash -c "cat < /dev/null > /dev/tcp/$h/$p" 2>/dev/null
+pf_tcp() {  # pf_tcp <host> [port] → 0 если TCP открыт (IPv4 first)
+  local h="$1" p="${2:-443}" ip
+  # getent hosts может отдать IPv6 первым — /dev/tcp по нему виснет.
+  # Берём IPv4 через getent ahostsv4, иначе — хост как есть.
+  ip=$(getent ahostsv4 "$h" 2>/dev/null | awk '{print $1; exit}')
+  [[ -n "$ip" ]] || ip="$h"
+  timeout "$PF_TIMEOUT" bash -c "cat < /dev/null > /dev/tcp/$ip/$p" 2>/dev/null
 }
 
 # pf_http <url> — HTTP-код (000 при ошибке)
@@ -118,18 +122,22 @@ pf_need() {  # pf_need <сервис> → 0 если сервис выбран/�
 pf_detect_provider() {
   local cfg="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"
   [[ -r "$cfg" ]] || return 1
-  python3 - "$cfg" <<'PY' 2>/dev/null
+  python3 - "$cfg" <<'PYEOF' 2>/dev/null
 import json, sys
 try:
     d = json.load(open(sys.argv[1]))
+    a = d.get('agents', {}).get('defaults', {}) or {}
+    primary = ((a.get('model') or {}).get('primary') or '')
+    if primary:
+        print(primary.split('/')[0]); sys.exit(0)
     p = d.get('models', {}).get('providers') or {}
     for pid in p:
-        if pid in ('ollama-fallback', 'rerank'):
+        if pid in ('ollama-fallback', 'rerank', 'groq'):
             continue
         print(pid); break
 except Exception:
     pass
-PY
+PYEOF
 }
 
 pf_detect_s3() {
@@ -189,9 +197,9 @@ pf_run() {
     # определяем ОС
     local osid=""; [[ -r /etc/os-release ]] && osid=$(. /etc/os-release 2>/dev/null; echo "${ID:-}")
     case "$osid" in
-      debian) pf_check deb.debian.org "репозиторий Debian" 1 443 ;;
-      ubuntu) pf_check archive.ubuntu.com "репозиторий Ubuntu" 1 443 ;;
-      *)      pf_check deb.debian.org "репозиторий Debian" 0 443 ;;
+      debian) pf_check deb.debian.org "репозиторий Debian" 1 80 ;;
+      ubuntu) pf_check archive.ubuntu.com "репозиторий Ubuntu" 1 80 ;;
+      *)      pf_check deb.debian.org "репозиторий Debian" 0 80 ;;
     esac
   fi
 

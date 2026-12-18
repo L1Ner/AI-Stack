@@ -16,6 +16,12 @@ for _c in "$HERE" "$HERE/../.." /opt/aistack /root/ui; do
 done
 ROOT="${ROOT:-$HERE}"
 for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$lib" ]] && . "$HERE/$lib"; done
+# Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
+# Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
+# молча не работали: команды не находились.
+for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh; do
+  [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
+done
 registry_load 2>/dev/null || true
 prov_load 2>/dev/null || true
 
@@ -98,6 +104,12 @@ for i in "${!REG_IDS[@]}"; do
   PARENT_OF[$id]="${REG_PARENT[$i]}"
   CHOSEN[$id]=0
 done
+# Восстанавливаем сохранённый выбор сервисов (если есть).
+if [[ -r "$SET_SELECTED" ]]; then
+  while IFS= read -r _id; do
+    [[ -n "$_id" && -n "${CHOSEN[$_id]+x}" ]] && CHOSEN[$_id]=1
+  done < "$SET_SELECTED"
+fi
 # В сервис-центричной модели ничего не выбирается заранее:
 # пользователь заходит в сервис и устанавливает его из карточки.
 
@@ -1255,6 +1267,208 @@ menu_setup() {
 }
 
 
+# ── раздел настроек: список вопросов сервисов раздела ──────────────
+settings_section() {  # $1=id раздела $2=название
+  local sid="$1" sname="$2"
+  local svcs; svcs=$(st_sections | awk -F'|' -v id="$sid" '$1==id{print $3}')
+  local -a ids; IFS=',' read -r -a ids <<< "$svcs"
+  local a id line key type store prompt why
+  local -a qs=()
+  for id in "${ids[@]}"; do
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      qs+=("$id|$line")
+    done < <(st_questions_for "$id")
+  done
+  while :; do
+    _clr
+    local lines=("  ${B}${sname}${R}" "")
+    local n=0
+    if (( ${#qs[@]} == 0 )); then
+      lines+=("  у этого раздела нет параметров")
+    fi
+    for line in "${qs[@]}"; do
+      id="${line%%|*}"; local rest="${line#*|}"
+      IFS='|' read -r key type store prompt why <<< "$rest"
+      n=$((n+1))
+      local cur="" mark="○"
+      case "$store" in
+        secrets.*) cur=$(st_secret "${store#secrets.}" 2>/dev/null || true) ;;
+        profile.*) cur=$(st_profile "${store#profile.}" 2>/dev/null || true) ;;
+        none|"")   [[ "$type" == "action" ]] && { st_action_filled "$id" "$key" && mark="✓"; } ;;
+      esac
+      [[ -n "$cur" ]] && mark="✓"
+      [[ "$type" == "action" ]] && cur="(выбор варианта)"
+      local shown="${cur:-не задано}"
+      # секреты не показываем
+      case "$store" in secrets.*) [[ -n "$cur" ]] && shown="•••••";; esac
+      lines+=("  ${mark} $(printf '%2d' $n)) $(printf '%-30.30s' "$prompt") ${shown}")
+    done
+    lines+=("")
+    lines+=("  0) Назад")
+    box "$sname" "${lines[@]}"
+    ask_num "Выбор [0-$n]: " || continue
+    a="$REPLY"
+    [[ "$a" == "0" ]] && return 0
+    [[ "$a" =~ ^[0-9]+$ ]] || continue
+    local idx=0 target=""
+    for line in "${qs[@]}"; do
+      idx=$((idx+1))
+      (( idx == a )) && { target="$line"; break; }
+    done
+    [[ -n "$target" ]] || continue
+    id="${target%%|*}"; local rest="${target#*|}"
+    IFS='|' read -r key type store prompt why <<< "$rest"
+
+    _clr
+    if [[ "$type" == "action" ]]; then
+      # «действие» = простой выбор варианта, без проверок
+      settings_action_choose "$id" "$key" "$prompt"
+    else
+      # обычный вопрос — переиспользуем ask_question из menu.sh
+      ask_question "$key" "$type" "$store" "$prompt" "$why" "" "" ""
+    fi
+  done
+}
+
+# выбор варианта для action-вопроса (сохраняется в settings.actions)
+settings_action_choose() {  # $1=сервис $2=ключ $3=prompt
+  local svc="$1" key="$2" prompt="$3" cur a
+  cur=$(st_actions_get "${svc}:${key}" 2>/dev/null || true)
+  local -a opts=()
+  case "${svc}:${key}" in
+    agent-browser:browser_mode) opts=("встроенный браузер" "obscura" "ghostdesk") ;;
+    hermes:hermes_edition)      opts=("обычный (stable)" "с рабочим столом (stable-desktop)") ;;
+    models:providers)           opts=("настроить в разделе «Провайдер и модели»") ;;
+    models:models_slots)        opts=("настроить роли моделей") ;;
+    stt:stt_provider)           opts=("groq" "routerai") ;;
+    tts:tts_setup)              opts=("не озвучивать" "локальный CLI" "Timeweb" "RouterAI") ;;
+    web-search:search_provider) opts=("tavily" "searxng") ;;
+    *)                          opts=("включено" "выключено") ;;
+  esac
+  local -a lines=("  ${B}${prompt}${R}" "")
+  [[ -n "$cur" ]] && lines+=("  сейчас: ${cur}" "")
+  local i=0
+  for a in "${opts[@]}"; do i=$((i+1)); lines+=("  $i) $a"); done
+  lines+=("" "  0) Назад")
+  _clr; box "Выбор" "${lines[@]}"
+  ask_num "Выбор [0-$i]: " || return 0
+  a="$REPLY"
+  [[ "$a" == "0" ]] && return 0
+  [[ "$a" =~ ^[0-9]+$ ]] && (( a >= 1 && a <= ${#opts[@]} )) || return 0
+  local chosen="${opts[$((a-1))]}"
+  st_actions_set "${svc}:${key}" "$chosen"
+  # применяем сразу, если это известный переключатель
+  case "${svc}:${key}" in
+    agent-browser:browser_mode)
+      case "$chosen" in
+        *встроенный*) bm_set builtin >/dev/null 2>&1 || true ;;
+        obscura)      bm_set obscura >/dev/null 2>&1 || true ;;
+        ghostdesk)    bm_set ghostdesk >/dev/null 2>&1 || true ;;
+      esac ;;
+    web-search:search_provider) search_switch "$chosen" >/dev/null 2>&1 || true ;;
+  esac
+  printf '\n   %s✓ выбрано: %s%s\n' "$OK" "$chosen" "$R"; sleep 1
+}
+
+# S) Сохранить → cloud-init.yaml
+settings_save() {
+  local out
+  out=$(st_write_cloud_init 2>/dev/null) || { printf '\n   %s✗ не удалось сохранить%s\n' "$NO" "$R"; pause; return 1; }
+  _clr
+  local lines=("  ${OK}✓ Сохранено: ${out}${R}" "")
+  lines+=("  $(st_summary_line)")
+  local miss; miss=$(st_missing | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+  if [[ -n "$miss" ]]; then
+    lines+=("" "  ${WARN}⚠ не хватает: ${miss}${R}")
+    lines+=("  ${WARN}⚠ с такими настройками unattended-установка не пройдёт${R}")
+  fi
+  lines+=("")
+  lines+=("  Скопируйте файл и вставьте в поле Cloud-init у хостинга.")
+  lines+=("" "  Enter — назад")
+  box "Сохранено" "${lines[@]}"
+  pause
+}
+
+# P) Показать cloud-init
+settings_show() {
+  local f="$SET_CLOUD"
+  [[ -r "$f" ]] || { _clr; box "cloud-init" "  файла нет — сначала нажмите S (Сохранить)"; pause; return 0; }
+  _clr
+  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  row "cloud-init.yaml" "$B"; hr
+  sed -E 's/(API_KEY|TOKEN|PASSWORD|SECRET|_KEY)=.*/\1=••••••/' "$f" | head -80 | colored_log
+  printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
+  read -r _ || true
+}
+
+# I) Установить сейчас
+settings_install_now() {
+  local f="$SET_CLOUD"
+  _clr
+  if [[ ! -r "$f" ]]; then
+    box "Установить сейчас" "  сначала нажмите S (Сохранить) — нужен cloud-init.yaml"
+    pause; return 0
+  fi
+  if ! job_running; then
+    local ans
+    box "Установить сейчас" \
+      "  Будет применён cloud-init.yaml:" \
+      "  $(st_summary_line)" "" \
+      "  Установка пойдёт в фоне. Продолжить? (y/n)"
+    printf '   > '; IFS= read -r ans
+    [[ "$ans" == "y" || "$ans" == "Y" ]] || return 0
+    local sel; sel=$(st_selected)
+    mkdir -p "$ST"
+    printf '%s\n' $sel > "$ST/selected"
+    setsid bash "$HERE/engine.sh" >"$ST/engine.log" 2>&1 </dev/null &
+    printf '   %s✓ установка запущена в фоне%s\n' "$OK" "$R"; sleep 2
+  else
+    box "Установить сейчас" "  установка уже идёт"
+    pause
+  fi
+}
+
+# ── «Настройки»: разделы параметров + Сохранить → cloud-init ─────────
+settings_menu() {
+  local a id name filled total mark svcs
+  while :; do
+    local lines=("  Все параметры установки. Можно заполнить и нажать S — получится cloud-init.")
+    lines+=("")
+    while IFS='|' read -r id name filled total mark; do
+      [[ -n "$id" ]] || continue
+      lines+=("  $(printf '%-2s' "$mark") $(printf '%-22s' "$name") ${filled} из ${total}")
+    done < <(st_overview)
+    lines+=("")
+    lines+=("  $(st_summary_line)")
+    local miss; miss=$(st_missing | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+    [[ -n "$miss" ]] && lines+=("  ${WARN}не хватает: ${miss}${R}")
+    lines+=("")
+    lines+=("  S) ${B}Сохранить → cloud-init.yaml${R}")
+    lines+=("  P) Показать cloud-init")
+    lines+=("  I) Установить сейчас")
+    lines+=("  0) Назад")
+    _clr
+    box "Настройки" "${lines[@]}"
+    printf '%s> %s' "$C2" "$R"
+    IFS= read -r a || return 0
+    case "$a" in
+      0|q|Q) return 0 ;;
+      s|S) settings_save ;;
+      p|P) settings_show ;;
+      i|I) settings_install_now ;;
+      [1-8])
+        local nth=0
+        while IFS='|' read -r id name filled total mark; do
+          [[ -n "$id" ]] || continue
+          nth=$((nth+1))
+          (( nth == a )) && { settings_section "$id" "$name"; break; }
+        done < <(st_overview) ;;
+      "") : ;;
+    esac
+  done
+}
+
 # ─────────────── главное меню ───────────────
 diag_caddy() {
   command -v caddy >/dev/null 2>&1 || { printf 'нет'; return; }
@@ -2198,15 +2412,16 @@ except Exception: sys.exit(1)" 2>/dev/null; then
 
   row ""
   row "  1) Сервисы"
-  row "  2) Система"
-  row "  3) Диагностика"
-  row "  4) Ссылки"
+  row "  2) Настройки"
+  row "  3) Система"
+  row "  4) Диагностика"
+  row "  5) Ссылки"
   row "  0) Выход"
   printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
 
   printf '\n'
   if job_running; then
-    printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 5 лог · 6 выход%s\n' "$WARN" "$R"
+    printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 6 лог · 0 выход%s\n' "$WARN" "$R"
   else
     printf '   %sномер + Enter · пустой Enter — обновить%s\n' "$DIM" "$R"
   fi
@@ -2365,6 +2580,7 @@ first_run_input() {  # $1 = ввод
           i=$((i+1))
           if (( a == i )); then
             if [[ "${CHOSEN[$id]:-0}" == 1 ]]; then CHOSEN[$id]=0; else add_with_deps "$id"; fi
+            type st_save_selected >/dev/null 2>&1 && st_save_selected $(sel_ids)
             break
           fi
         done
@@ -2405,8 +2621,9 @@ while :; do
            sel_ids > "$ST/queue" 2>/dev/null || true
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
          fi ;;
-      2) menu_baza ;;
-      3) menu_service
+      2) settings_menu ;;
+      3) menu_baza ;;
+      4) menu_service
          if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else
            ids=$(sel_ids)
@@ -2426,7 +2643,7 @@ while :; do
          tail -n 14 "$ST/engine.log" 2>/dev/null | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      4) menu_open ;;
+      5) menu_open ;;
       6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"

@@ -19,7 +19,7 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh; do
+for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
 registry_load 2>/dev/null || true
@@ -1443,6 +1443,79 @@ settings_install_now() {
   fi
 }
 
+# ── «Telegram-канал: тонкая настройка» ──────────────────────────────
+tg_menu() {
+  local a key path type enum why cur
+  while :; do
+    local lines=("  Настройки канала Telegram в OpenClaw. Применяются сразу (hot reload)." "")
+    lines+=("  $(printf '%-2s' 'КЛЮЧ') $(printf '%-20s' 'ЗНАЧЕНИЕ') ЧТО ДЕЛАЕТ")
+    lines+=("  ${DIM}─────────────────────────────────────────────────────────────────────${R}")
+    local n=0
+    local -a keys=() paths=() types=() enums=() whys=()
+    while IFS='|' read -r key path type enum why; do
+      [[ -n "$key" ]] || continue
+      n=$((n+1))
+      keys+=("$key"); paths+=("$path"); types+=("$type"); enums+=("$enum"); whys+=("$why")
+      cur=$(tg_show_val "$path")
+      [[ "$cur" == "—" ]] && cur="·"
+      lines+=("  $(printf '%2d' $n)) $(printf '%-20s' "$key") $(printf '%-12s' "$(ctrunc "$cur" 12)") $(ctrunc "$why" 30)")
+    done < <(tg_catalog)
+    lines+=("")
+    lines+=("  P) профиль: progress — виджеты + стриминг + реакции + действия")
+    lines+=("  K) профиль: quiet — тихо, без стриминга и реакций")
+    lines+=("  0) Назад")
+    _clr
+    box "Telegram-канал" "${lines[@]}"
+    printf '%s> %s' "$C2" "$R"
+    IFS= read -r a || return 0
+    case "$a" in
+      0) return 0 ;;
+      p|P) tg_profile_apply progress; pause ;;
+      k|K) tg_profile_apply quiet; pause ;;
+      *)
+        if [[ "$a" =~ ^[0-9]+$ ]] && (( a >= 1 && a <= n )); then
+          local i=$((a-1))
+          tg_menu_edit "${keys[$i]}" "${paths[$i]}" "${types[$i]}" "${enums[$i]}" "${whys[$i]}"
+        fi ;;
+    esac
+  done
+}
+
+# tg_menu_edit <key> <path> <type> <enum> <why> — изменить одну настройку
+tg_menu_edit() {
+  local key="$1" path="$2" type="$3" enum="$4" why="$5"
+  local cur; cur=$(tg_show_val "$path")
+  _clr
+  local lines=("  ${B}${key}${R}" "  $why" "" "  путь: ${path}" "  сейчас: ${cur}" "")
+  case "$type" in
+    bool)
+      lines+=("  1) true (вкл)" "  2) false (выкл)" "" "  0) Назад")
+      box "$key" "${lines[@]}"
+      ask_num "Выбор [0-2]: " || return 0
+      case "$REPLY" in
+        1) tg_set "$key" true && printf '   ✓ %s = true\n' "$key" ;;
+        2) tg_set "$key" false && printf '   ✓ %s = false\n' "$key" ;;
+        *) return 0 ;;
+      esac ;;
+    choice)
+      local -a vals; IFS=',' read -r -a vals <<< "$enum"
+      local i=0 v
+      for v in "${vals[@]}"; do i=$((i+1)); lines+=("  $i) $v"); done
+      lines+=("" "  0) Назад")
+      box "$key" "${lines[@]}"
+      ask_num "Выбор [0-$i]: " || return 0
+      if [[ "$REPLY" =~ ^[0-9]+$ ]] && (( REPLY >= 1 && REPLY <= i )); then
+        tg_set "$key" "${vals[$((REPLY-1))]}" && printf '   ✓ %s = %s\n' "$key" "${vals[$((REPLY-1))]}"
+      fi ;;
+    int|text|"")
+      lines+=("  введите значение (Enter — оставить как есть):")
+      box "$key" "${lines[@]}"
+      printf '   > '; local val; IFS= read -r val || val=""
+      [[ -n "$val" ]] && tg_set "$key" "$val" && printf '   ✓ %s = %s\n' "$key" "$val" ;;
+  esac
+  sleep 1
+}
+
 # ── «Настройки»: разделы параметров + Сохранить → cloud-init ─────────
 settings_menu() {
   local a id name filled total mark svcs
@@ -1463,6 +1536,7 @@ settings_menu() {
     lines+=("  S) ${B}Сохранить → cloud-init.yaml${R}")
     lines+=("  P) Показать cloud-init")
     lines+=("  I) Установить сейчас")
+    lines+=("  T) ${B}Telegram-канал: тонкая настройка${R}")
     lines+=("  0) Назад")
     _clr
     box "Настройки" "${lines[@]}"
@@ -1473,6 +1547,7 @@ settings_menu() {
       s|S) settings_save ;;
       p|P) settings_show ;;
       i|I) settings_install_now ;;
+      t|T) tg_menu ;;
       [1-8])
         local nth=0
         while IFS='|' read -r id name filled total mark; do

@@ -1,0 +1,100 @@
+# Тонкая настройка Telegram-канала (2026-12-19)
+
+**Сервер:** прод. Применено через `openclaw config set --batch-file` (15 путей).
+Hot reload: Telegram-канал перезапущен, polling активен, ошибок нет.
+
+## Что изменено
+
+| # | Ключ | Было | Стало |
+|---|---|---|---|
+| 1 | `channels.telegram.widgets` | не задано (off) | `true` |
+| 2 | `channels.telegram.streaming.mode` | `off` | `progress` |
+| 3 | `channels.telegram.ackReaction` | не задано | `👀` |
+| 4 | `messages.ackReactionScope` | не задано (`group-mentions`) | `direct` |
+| 5 | `messages.statusReactions.enabled` | не задано | `true` |
+| 6 | `channels.telegram.reactionLevel` | не задано (`minimal`) | `minimal` (явно) |
+| 7 | `channels.telegram.reactionNotifications` | не задано (`own`) | `own` (явно) |
+| 8 | `channels.telegram.actions.reactions` | не задано (true) | `true` |
+| 9 | `channels.telegram.actions.sendMessage` | не задано (true) | `true` |
+| 10 | `channels.telegram.actions.poll` | не задано (true) | `true` |
+| 11 | `channels.telegram.actions.deleteMessage` | не задано (true) | `true` |
+| 12 | `channels.telegram.actions.editMessage` | не задано (true) | `true` |
+| 13 | `channels.telegram.actions.sticker` | не задано (true) | `true` |
+| 14 | `channels.telegram.actions.createForumTopic` | не задано (true) | `true` |
+| 15 | `channels.telegram.actions.editForumTopic` | не задано (true) | `true` |
+
+Не трогали: `commands.native: false`, `richMessages: true`, `dmPolicy: allowlist`,
+`allowFrom`, `groups`, `textChunkLimit: 3500`, `network.autoSelectFamily: false`.
+
+Бэкап: `/root/aistack-backups/openclaw.json.pre-telegram-tuning-20261218-223205`
+
+## Важные находки при разборе
+
+### 1. Эмодзи агента не подходит для реакций Telegram
+
+`agents.entries.main.identity.emoji` = `👨‍💼` — его **нет** в списке
+`TELEGRAM_SUPPORTED_REACTION_EMOJIS` (70 эмодзи: ❤ 👍 👎 🔥 🥰 👏 😁 🤔 🤯 😱
+🤬 😢 🎉 🤩 🤮 💩 🙏 👌 🕊 🤡 🥱 🥴 😍 🐳 ❤‍🔥 🌚 🌭 💯 🤣 ⚡ 🍌 🏆 💔 🤨 😐 🍓 🍾 💋
+🖕 😈 😴 😭 🤓 👻 👨‍💻 👀 🎃 🙈 😇 😨 🤝 ✍ 🤗 🫡 🎅 🎄 ☃ 💅 🤪 🗿 🆒 💘 🙉 🦄 😘 💊 🙊 😎 👾
+🤷‍♂ 🤷 🤷‍♀ 😡).
+
+`resolveTelegramReactionEmoji()` вернул бы `undefined` → ack-реакция молча
+не отправилась бы. Поэтому задан явный `channels.telegram.ackReaction: "👀"`.
+
+### 2. ack-реакция в личке требует `messages.ackReactionScope`
+
+Дефолт `group-mentions` — **в личке ack не ставится**. Для DM нужен
+`direct` или `all`. Поставлено `direct`.
+
+### 3. `reactionLevel` и ack — разные вещи
+
+- `reactionLevel: minimal` (дефолт) → `agentReactionsEnabled: true`
+  (агент может ставить реакции через tool `react`), `ackEnabled: false`
+- `reactionLevel: ack` → `agentReactionsEnabled: false` (агент НЕ может),
+  `ackEnabled: true`
+- `reactionLevel: off` → ничего
+
+То есть `ack`-реакция управляется `ackReaction` + `ackReactionScope`, а не
+`reactionLevel`. `reactionLevel` оставлен `minimal` — агент может ставить
+реакции сам.
+
+### 4. `actions.*` по умолчанию = true
+
+`createAccountActionGate` возвращает `accountActions?.[t] ?? baseActions?.[t] ?? true`.
+То есть все действия были разрешены и без явных ключей. Явные `true` —
+фиксация намерения, чтобы не зависеть от дефолтов.
+
+### 5. `statusReactions` требует ack
+
+`statusReactions.enabled: true` работает только если ack-реакция реально
+отправляется (`be === true`). То есть связка:
+`ackReaction` + `messages.ackReactionScope: direct` + `statusReactions.enabled: true`.
+
+## Что теперь видно в чате
+
+- **Стриминг `progress`**: один редактируемый статус-черновик, пока агент
+  думает; финальный ответ — отдельным сообщением
+- **Ack-реакция 👀** на входящее сообщение в личке
+- **Lifecycle-реакции**: 👀 → 🤔 → 🔥/⚡ → 👍 / 😱
+- **Виджеты** (`show_widget`) — интерактивные карточки в личке
+- **Агент может**: ставить реакции, создавать опросы, редактировать и удалять
+  сообщения, отправлять стикеры, создавать/править темы
+
+## Как применено
+
+```bash
+# dry-run (batch валидирует схему, value-режим — нет)
+openclaw config set --batch-file /tmp/tg-tuning.json --dry-run
+# → Dry run successful: 15 update(s) validated
+
+openclaw config set --batch-file /tmp/tg-tuning.json
+# → Updated 15 config paths. Change will apply without restarting the gateway.
+
+# лог: [reload] config change requires channel reload (telegram) —
+#      deferring until active turn finished; then restarting telegram channel
+```
+
+## Следующее
+
+- Перенести эти настройки в AI-Stack (экран «Telegram-канал: тонкая настройка»)
+- Следующая итерация: темы = отдельные агенты (`groups.<id>.topics.<id>.agentId`)

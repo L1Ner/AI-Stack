@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.9"
+AISTACK_VERSION="0.12.10"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -82,6 +82,8 @@ source "${AISTACK_ROOT}/lib/settings.sh"
 source "${AISTACK_ROOT}/lib/export.sh"
 # shellcheck source=lib/backup-targets.sh
 source "${AISTACK_ROOT}/lib/backup-targets.sh"
+# shellcheck source=lib/telegram-tuning.sh
+source "${AISTACK_ROOT}/lib/telegram-tuning.sh"
 
 usage() {
   cat <<'USAGE'
@@ -265,6 +267,15 @@ case "$cmd" in
     ua_run
     exit $?
     ;;
+  telegram)
+    sub="${1:-status}"; shift || true
+    case "$sub" in
+      status|"") tg_status ;;
+      set)       tg_set "${1:?ключ}" "${2:?значение}" && printf '✓ %s = %s\n' "$1" "$2" ;;
+      profile)   tg_profile_apply "${1:?профиль}" ;;
+      *) printf 'использование: aistack telegram status|set <ключ> <значение>|profile <quiet|progress|full>\n' >&2; exit 1 ;;
+    esac
+    exit $? ;;
   doctor-schedule)
     require_root
     sub="${1:-status}"; shift || true

@@ -19,7 +19,7 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh; do
+for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh preflight.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
 registry_load 2>/dev/null || true
@@ -1435,6 +1435,7 @@ settings_install_now() {
     local sel; sel=$(st_selected)
     mkdir -p "$ST"
     printf '%s\n' $sel > "$ST/selected"
+    if type pf_gate >/dev/null 2>&1; then pf_gate || return 0; fi
     setsid bash "$HERE/engine.sh" >"$ST/engine.log" 2>&1 </dev/null &
     printf '   %s✓ установка запущена в фоне%s\n' "$OK" "$R"; sleep 2
   else
@@ -2658,6 +2659,11 @@ first_run_input() {  # $1 = ввод
       echo "   ${WARN}ничего не выбрано — отметьте хотя бы OpenClaw${R}"; sleep 1; return 1
     fi
     printf '%s\n' $ids > "$ST/selected" 2>/dev/null || { mkdir -p "$ST"; printf '%s\n' $ids > "$ST/selected"; }
+    # R7: preflight — проверить критичные хосты до старта установки
+    if type pf_gate >/dev/null 2>&1; then
+      _clr
+      pf_gate || return 1
+    fi
     setsid bash "$HERE/engine.sh" >"$ST/engine.log" 2>&1 </dev/null &
     echo "   ${OK}Установка запущена: $ids${R}"; sleep 2
     return 0

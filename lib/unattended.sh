@@ -126,6 +126,24 @@ ua_run() {
   mkdir -p /tmp/aistack-engine
   ua_load_answers "${AISTACK_ANSWERS:-}"
   ua_apply_preset
+  # R7: preflight — проверить критичные хосты до установки
+  if [[ -r "${AISTACK_ROOT:-.}/lib/preflight.sh" ]]; then
+    # shellcheck disable=SC1091
+    . "${AISTACK_ROOT:-.}/lib/preflight.sh"
+    local _pf_args=()
+    [[ -n "${AISTACK_PROVIDER:-}" ]] && _pf_args+=(--provider "$AISTACK_PROVIDER")
+    local _s3e=""
+    [[ -r /etc/aistack/secrets.yaml ]] && _s3e=$(sed -n 's/^S3_ENDPOINT:[[:space:]]*//p' /etc/aistack/secrets.yaml 2>/dev/null | head -1 | tr -d '"')
+    [[ -z "$_s3e" ]] && _s3e="${S3_ENDPOINT:-}"
+    [[ -n "$_s3e" ]] && _pf_args+=(--s3 "$_s3e")
+    if ! pf_run "${_pf_args[@]}" --quiet >/dev/null 2>&1; then
+      ua_log "⚠ preflight: часть хостов недоступна"
+      pf_run "${_pf_args[@]}" 2>/dev/null | grep -E '✗|⚠' | while IFS= read -r _l; do ua_log "  $_l"; done
+      if [[ "${AISTACK_PF_FORCE:-0}" != "1" ]]; then
+        ua_die "preflight не пройден. Продолжить всё равно: AISTACK_PF_FORCE=1"
+      fi
+    fi
+  fi
   ua_write_profile
   ua_write_secrets
   ua_log "профиль: ${AISTACK_PRESET:-custom}"

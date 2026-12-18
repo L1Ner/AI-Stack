@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.10"
+AISTACK_VERSION="0.12.11"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -84,6 +84,8 @@ source "${AISTACK_ROOT}/lib/export.sh"
 source "${AISTACK_ROOT}/lib/backup-targets.sh"
 # shellcheck source=lib/telegram-tuning.sh
 source "${AISTACK_ROOT}/lib/telegram-tuning.sh"
+# shellcheck source=lib/preflight.sh
+source "${AISTACK_ROOT}/lib/preflight.sh"
 
 usage() {
   cat <<'USAGE'
@@ -267,6 +269,9 @@ case "$cmd" in
     ua_run
     exit $?
     ;;
+  preflight)
+    pf_run "$@"
+    exit $? ;;
   telegram)
     sub="${1:-status}"; shift || true
     case "$sub" in

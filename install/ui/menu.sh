@@ -1444,6 +1444,150 @@ settings_install_now() {
   fi
 }
 
+# ── R13: «Назначение сервера» — выбор ролей ─────────────────────────
+# Роль = набор сервисов (roles.d/*.yaml). Выбор роли отмечает её сервисы
+# в CHOSEN; дальше обычный экран «Сервисы» показывает состав.
+role_opt_includes() {  # role_opt_includes <файл роли> <id опции>
+  local f="$1" opt="$2"
+  python3 - "$f" "$opt" <<'PYEOF' 2>/dev/null
+import sys, re
+f, opt = sys.argv[1], sys.argv[2]
+cur = None
+for l in open(f, encoding='utf-8'):
+    m = re.match(r'^\s*-\s*id:\s*(\S+)', l)
+    if m:
+        cur = m.group(1).strip('"'); continue
+    if cur == opt:
+        m2 = re.search(r'includes:\s*\[([^\]]*)\]', l)
+        if m2:
+            print(' '.join(x.strip() for x in m2.group(1).split(',') if x.strip()))
+            break
+PYEOF
+}
+
+role_read() {  # role_read <файл> <ключ> — простое поле верхнего уровня
+  sed -n "s/^${2}:[[:space:]]*//p" "$1" 2>/dev/null | head -1 | tr -d '"'
+}
+
+role_options() {  # role_options <файл> — строки "id|name"
+  python3 - "$1" <<'PYEOF' 2>/dev/null
+import sys, re
+cur = None
+for l in open(sys.argv[1], encoding='utf-8'):
+    m = re.match(r'^\s*-\s*id:\s*(\S+)', l)
+    if m: cur = m.group(1).strip('"'); continue
+    if cur:
+        m2 = re.match(r'^\s*name:\s*(.+)$', l)
+        if m2:
+            print(f"{cur}|{m2.group(1).strip().strip(chr(34))}")
+            cur = None
+PYEOF
+}
+
+menu_roles() {
+  local a i=0 f rid rname rwhy ropt rlabel cur
+  local -a rfiles=()
+  while IFS= read -r f; do [[ -n "$f" ]] && rfiles+=("$f"); done < <(role_files)
+  if (( ${#rfiles[@]} == 0 )); then
+    _clr; box "Назначение сервера" "  роли не найдены (roles.d/)"; pause; return 0
+  fi
+  while :; do
+    local lines=("  Что должен делать сервер. Выбор роли отметит нужные сервисы." "")
+    i=0
+    for f in "${rfiles[@]}"; do
+      i=$((i+1))
+      rid=$(role_read "$f" id); rname=$(role_read "$f" name); rwhy=$(role_read "$f" why)
+      lines+=("  $(printf '%2d' $i)) $(cpad "$rname" 22) $(ctrunc "$rwhy" 36)")
+    done
+    lines+=("")
+    lines+=("  отмечено сервисов: $(sel_ids | wc -w | tr -d ' ')")
+    lines+=("  0) Назад")
+    _clr
+    box "Назначение сервера" "${lines[@]}"
+    ask_num "Выбор [0-$i]: " || continue
+    a="$REPLY"
+    [[ "$a" == "0" ]] && return 0
+    if [[ "$a" =~ ^[0-9]+$ ]] && (( a >= 1 && a <= i )); then
+      f="${rfiles[$((a-1))]}"
+      role_choose "$f"
+    fi
+  done
+}
+
+# role_choose <файл роли> — выбрать вариант(ы) роли
+role_choose() {
+  local f="$1" rid rname rwhy multi a i=0 opt oname
+  rid=$(role_read "$f" id); rname=$(role_read "$f" name); rwhy=$(role_read "$f" why)
+  multi=$(role_read "$f" multi)
+  local -a opts=() onames=()
+  while IFS='|' read -r opt oname; do
+    [[ -n "$opt" ]] || continue
+    opts+=("$opt"); onames+=("$oname")
+  done < <(role_options "$f")
+  if (( ${#opts[@]} == 0 )); then
+    _clr; box "$rname" "  у роли нет вариантов"; pause; return 0
+  fi
+  while :; do
+    local lines=("  ${DIM}${rwhy}${R}" "")
+    i=0
+    for opt in "${opts[@]}"; do
+      i=$((i+1))
+      local mark=" "; [[ "${ROLE_SEL[$rid:$opt]:-0}" == "1" ]] && mark="x"
+      lines+=("  [$mark] $i) ${onames[$((i-1))]}")
+    done
+    lines+=("")
+    if [[ "$multi" == "true" ]]; then
+      lines+=("  можно выбрать несколько · Enter — применить · 0) Назад")
+    else
+      lines+=("  0) Назад")
+    fi
+    _clr
+    box "$rname" "${lines[@]}"
+    ask_num "Выбор [0-$i]: " || continue
+    a="$REPLY"
+    [[ "$a" == "0" ]] && return 0
+    if [[ "$a" =~ ^[0-9]+$ ]] && (( a >= 1 && a <= i )); then
+      opt="${opts[$((a-1))]}"
+      if [[ "$multi" == "true" ]]; then
+        if [[ "${ROLE_SEL[$rid:$opt]:-0}" == "1" ]]; then
+          ROLE_SEL[$rid:$opt]=0
+          role_apply "$rid:$opt" 0
+        else
+          ROLE_SEL[$rid:$opt]=1
+          role_apply "$rid:$opt" 1
+        fi
+      else
+        # одиночный выбор: снять остальные варианты этой роли
+        local o2
+        for o2 in "${opts[@]}"; do
+          [[ "${ROLE_SEL[$rid:$o2]:-0}" == "1" ]] && { ROLE_SEL[$rid:$o2]=0; role_apply "$rid:$o2" 0; }
+        done
+        ROLE_SEL[$rid:$opt]=1
+        role_apply "$rid:$opt" 1
+        return 0
+      fi
+    fi
+  done
+}
+
+# role_apply <role:opt> <1|0> — отметить/снять сервисы роли в CHOSEN
+role_apply() {
+  local key="$1" on="$2" rid="${1%%:*}" opt="${1#*:}" f inc s
+  for f in $(role_files); do
+    [[ "$(role_read "$f" id)" == "$rid" ]] && break
+  done
+  inc=$(role_opt_includes "$f" "$opt")
+  for s in $inc; do
+    if [[ "$on" == "1" ]]; then
+      add_with_deps "$s"
+    else
+      CHOSEN[$s]=0
+    fi
+  done
+  type st_save_selected >/dev/null 2>&1 && st_save_selected $(sel_ids) 2>/dev/null || true
+}
+
+
 # ── «Telegram-канал: тонкая настройка» ──────────────────────────────
 tg_menu() {
   local a key path type enum why cur
@@ -2504,16 +2648,17 @@ except Exception: sys.exit(1)" 2>/dev/null; then
 
   row ""
   row "  1) Сервисы"
-  row "  2) Настройки"
-  row "  3) Система"
-  row "  4) Диагностика"
-  row "  5) Ссылки"
+  row "  2) Назначение сервера"
+  row "  3) Настройки"
+  row "  4) Система"
+  row "  5) Диагностика"
+  row "  6) Ссылки"
   row "  0) Выход"
   printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
 
   printf '\n'
   if job_running; then
-    printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 6 лог · 0 выход%s\n' "$WARN" "$R"
+    printf '   %sУстановка идёт — можно менять выбор (попадёт в очередь) · Enter обновить · 7 лог · 0 выход%s\n' "$WARN" "$R"
   else
     printf '   %sномер + Enter · пустой Enter — обновить%s\n' "$DIM" "$R"
   fi
@@ -2718,9 +2863,10 @@ while :; do
            sel_ids > "$ST/queue" 2>/dev/null || true
            echo "   ${OK}Добавлено в очередь: $(sel_ids)${R}"; sleep 1
          fi ;;
-      2) settings_menu ;;
-      3) menu_baza ;;
-      4) menu_service
+      2) menu_roles ;;
+      3) settings_menu ;;
+      4) menu_baza ;;
+      5) menu_service
          if job_running; then echo "   ${WARN}установка уже идёт${R}"; sleep 1
          else
            ids=$(sel_ids)
@@ -2740,8 +2886,8 @@ while :; do
          tail -n 14 "$ST/engine.log" 2>/dev/null | colored_log
          printf '%s╚%s╝%s\n\n   Enter — назад' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          read -r _ ;;
-      5) menu_open ;;
-      6) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
+      6) menu_open ;;
+      7) clear; printf '%sЛог установки (q — назад)%s\n\n' "$B" "$R"
          tail -n 40 "$ST/engine.log" 2>/dev/null | colored_log | less -R ;;
       e|E) clear; printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
          row "Ошибка — последние строки" "$NO"; hr

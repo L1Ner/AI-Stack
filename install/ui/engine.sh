@@ -623,15 +623,29 @@ JSON
           rp="s3:https://${_e}/${_b}/aistack/restic-${HOSTNAME}"
         fi
       fi
+      # R4: если S3 не настроен — берём первый включённый таргет из backup.d/
+      if [[ -z "$rp" && -r "${AISTACK_ROOT}/lib/backup-targets.sh" ]]; then
+        source "${AISTACK_ROOT}/lib/backup-targets.sh" 2>/dev/null || true
+        local _tn _tp
+        while IFS='|' read -r _tn _tk _te _tp; do
+          [[ "$_te" == "true" ]] || continue
+          rp=$(bt_repo "$_tn" 2>/dev/null) || rp=""
+          [[ -n "$rp" ]] && { log "таргет бэкапа: $_tn ($_tk) → $rp"; break; }
+        done < <(bt_list 2>/dev/null)
+      fi
       if [[ -z "$rp" ]]; then log "⚠ RESTIC_REPOSITORY не задан — только установка restic"; return 0; fi
       export RESTIC_REPOSITORY="$rp"
       export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-$(_secret S3_ACCESS_KEY)}"
       export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-$(_secret S3_SECRET_KEY)}"
       export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/aistack/restic-password.txt}"
       if [[ ! -s "$RESTIC_PASSWORD_FILE" ]]; then log "✗ нет файла пароля restic"; return 1; fi
-      if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
-        log "✗ нет S3-ключей (S3_ACCESS_KEY / S3_SECRET_KEY)"; return 1
-      fi
+      # S3-ключи нужны только для s3-репозитория (local/rclone — без них)
+      case "$rp" in
+        s3:*)
+          if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
+            log "✗ нет S3-ключей (S3_ACCESS_KEY / S3_SECRET_KEY)"; return 1
+          fi ;;
+      esac
 
       # ── Docker-тома: дамп с краткой остановкой (консистентно) ────────
       local voldir=/var/backups/aistack
@@ -799,11 +813,24 @@ else: print('')" 2>/dev/null)
           rp="s3:https://${_e}/${_b}/aistack/restic-${HOSTNAME}"
         fi
       fi
+      # R4: таргет из backup.d/ (если S3-переменные не заданы)
+      if [[ -z "$rp" && -r "${AISTACK_ROOT}/lib/backup-targets.sh" ]]; then
+        source "${AISTACK_ROOT}/lib/backup-targets.sh" 2>/dev/null || true
+        local _tn _tk _te _tp
+        while IFS='|' read -r _tn _tk _te _tp; do
+          [[ "$_te" == "true" ]] || continue
+          rp=$(bt_repo "$_tn" 2>/dev/null) || rp=""
+          [[ -n "$rp" ]] && { log "таргет восстановления: $_tn ($_tk) → $rp"; break; }
+        done < <(bt_list 2>/dev/null)
+      fi
       [[ -n "$rp" ]] || { log "✗ RESTIC_REPOSITORY не задан"; return 1; }
       export RESTIC_REPOSITORY="$rp"
       export AWS_ACCESS_KEY_ID="${S3_ACCESS_KEY:-$(_secret S3_ACCESS_KEY)}"
       export AWS_SECRET_ACCESS_KEY="${S3_SECRET_KEY:-$(_secret S3_SECRET_KEY)}"
-      [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]] || { log "✗ нет S3-ключей"; return 1; }
+      case "$rp" in
+        s3:*)
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]] || { log "✗ нет S3-ключей"; return 1; } ;;
+      esac
       export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/aistack/restic-password.txt}"
       local dst="${RESTORE_TARGET:-/var/restore/$(date +%Y%m%d-%H%M%S)}"
       mkdir -p "$dst"

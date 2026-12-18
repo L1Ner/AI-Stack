@@ -166,9 +166,9 @@ OAuth: вывести ссылку, пользователь подтвержд�
 | # | Пункт | Статус | Где |
 |---|---|---|---|
 | R1 | Мастер первой настройки | ❌ не сделан (решение: «Настройки → Сохранить» вместо мастера — уточнить) | `install/ui/prototype.sh` — прототип, не вызывается |
-| R2 | `aistack export cloud-init` / `export answers` | 🔄 в работе (спека 005) | `specs/005-config-export-import/` |
-| R3 | `aistack import <file>` / `import backup` | 🔄 в работе (спека 005) | `specs/005-config-export-import/` |
-| R4 | Каналы бэкапа кроме S3 (Яндекс.Диск, Google Drive, NAS) | ❌ не сделан | rclone — только упоминание в `lib/doctor.sh` |
+| R2 | `aistack export cloud-init` / `export answers` | ✅ сделан (v0.12.8) | `lib/export.sh` |
+| R3 | `aistack import <file>` / `import backup` | ✅ сделан (v0.12.8) | `lib/export.sh` |
+| R4 | Каналы бэкапа кроме S3 (Яндекс.Диск, Google Drive, NAS) | 🔄 в работе (спека 006) | — |
 | R5 | Telegram-пульт — отдельный бот | ❌ не сделан | — |
 | R6 | Doctor по расписанию | ✅ сделан | `aistack doctor-schedule`, `lib/doctor-timer.sh` |
 | R7 | Проверка доступности хостов перед установкой | ⚠️ частично (`s3_probe` есть) | `install/ui/menu.sh:1527` |
@@ -181,6 +181,6 @@ OAuth: вывести ссылку, пользователь подтвержд�
 
 ### Очередь
 
-1. **005-config-export-import** (R2, R3) — в работе
-2. **006-backup-channels** (R4) — следующая
+1. ~~005-config-export-import (R2, R3)~~ — ✅ v0.12.8
+2. **006-backup-channels** (R4) — в работе
 3. Бэклог: неиспользуемые UI-файлы `prototype.sh`, `frame.sh`, `gum_ui.sh`, `boot.sh`

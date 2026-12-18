@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.8"
+AISTACK_VERSION="0.12.9"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -80,6 +80,8 @@ source "${AISTACK_ROOT}/lib/backup-timer.sh"
 source "${AISTACK_ROOT}/lib/settings.sh"
 # shellcheck source=lib/export.sh
 source "${AISTACK_ROOT}/lib/export.sh"
+# shellcheck source=lib/backup-targets.sh
+source "${AISTACK_ROOT}/lib/backup-targets.sh"
 
 usage() {
   cat <<'USAGE'
@@ -103,6 +105,11 @@ aistack — обслуживание личного application-сервера
   doctor --notify        отправить итог в Telegram
   backup                 запустить резервное копирование
   backup schedule on|off|status   бэкап по расписанию (systemd timer)
+  backup target list             каналы бэкапа: список таргетов
+  backup target add <имя> <тип>  добавить (s3|webdav|drive|local)
+  backup target enable|disable <имя>
+  backup target remove <имя>
+  backup target test <имя>       проверка таргета (запись/чтение/удаление)
   versions               сверить версии CLI / gateway / конфиг
   models status          состояние моделей
   models key <prov>      сохранить API-ключ провайдера
@@ -191,6 +198,11 @@ case "$cmd" in
     if [[ "${1:-}" == "schedule" ]]; then
       shift
       backup_schedule "$@"
+      exit $?
+    fi
+    if [[ "${1:-}" == "target" ]]; then
+      shift
+      bt_dispatch "$@"
       exit $?
     fi
     tasks_backup "$@"

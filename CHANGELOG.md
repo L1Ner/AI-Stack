@@ -3,6 +3,20 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.19] — 2026-12-19
+
+### Добавлено
+- Документ `docs/spec/subagent-delegation-2026-12-19.md`: почему `main`
+  не делегировал субагентам (0 вызовов `sessions_spawn` за всю историю)
+  и что включено.
+
+### Изменено (прод)
+- `agents.defaults.subagents.delegationMode: "prefer"`, `maxConcurrent: 4`
+- `workspace/SOUL.md`: правило «большую задачу — параллельно субагентам»
+  + cron-рецепт `collect=true` + `agents_wait`
+- `workspace/AGENTS.md`: блок `office` переписан — убран дубль Инбокса,
+  добавлены «Когда делегировать» и «Ожидание результата»
+
 ## [0.12.18] — 2026-12-19
 
 ### Добавлено

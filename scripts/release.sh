@@ -39,6 +39,13 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/aistack-release.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
 echo "версия: ${VERSION}"
+
+# CHANGELOG: предупредить, если секции для версии нет (релиз всё равно собираем).
+if [[ -r "${ROOT}/CHANGELOG.md" ]] && ! CHANGELOG_FILE="${ROOT}/CHANGELOG.md" \
+     bash "${ROOT}/scripts/changelog-extract.sh" "${VERSION}" >/dev/null 2>&1; then
+  echo "⚠ в CHANGELOG.md нет секции для ${VERSION} — заметки релиза будут неполными" >&2
+fi
+
 echo "сборка: ${WORK}"
 
 STAGE="${WORK}/aistack"

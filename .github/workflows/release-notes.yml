@@ -1,0 +1,50 @@
+name: release-notes
+
+# Заполняет заметки GitHub Releases из CHANGELOG.md.
+# Запуск вручную: Actions → release-notes → Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег (пусто — все релизы)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Обновить заметки релизов
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tags=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          for tag in $tags; do
+            if [ -n "$ONLY_TAG" ] && [ "$tag" != "$ONLY_TAG" ]; then continue; fi
+            ver="${tag#v}"
+            if ! bash scripts/changelog-extract.sh "$ver" > /tmp/section.md 2>/dev/null; then
+              echo "пропуск $tag — нет секции в CHANGELOG.md"
+              continue
+            fi
+            {
+              echo "## aistack ${ver}"
+              echo
+              cat /tmp/section.md
+              echo
+              echo "### Установка"
+              echo
+              echo '```bash'
+              echo "bash <(curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh) \\"
+              echo "  --url https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
+              echo '```'
+            } > /tmp/notes.md
+            gh release edit "$tag" --notes-file /tmp/notes.md
+            echo "✓ $tag"
+          done

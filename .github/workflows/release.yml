@@ -85,6 +85,31 @@ jobs:
           bash -n /tmp/x/aistack/aistack
           /tmp/x/aistack/aistack version
 
+      - name: Заметки к релизу (CHANGELOG)
+        id: notes
+        run: |
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          VER="${{ steps.ver.outputs.version }}"
+          {
+            echo "## aistack ${VER}"
+            echo
+            if bash scripts/changelog-extract.sh "$VER" > "$RUNNER_TEMP/changelog-section.md" 2>/dev/null; then
+              cat "$RUNNER_TEMP/changelog-section.md"
+            else
+              echo "_Секция CHANGELOG для версии ${VER} не найдена._"
+            fi
+            echo
+            echo "### Установка"
+            echo
+            echo '```bash'
+            echo "bash <(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh) \\"
+            echo "  --url https://github.com/${{ github.repository }}/releases/download/v${VER}"
+            echo '```'
+            echo
+            echo "SHA-256: \`${{ steps.build.outputs.sha }}\`"
+          } > "$NOTES"
+          echo "path=$NOTES" >> "$GITHUB_OUTPUT"
+
       - name: Публикация релиза
         uses: softprops/action-gh-release@v2
         with:
@@ -96,14 +121,4 @@ jobs:
             dist/SHA256SUMS
             dist/SHA256SUMS.minisig
           fail_on_unmatched_files: false
-          body: |
-            ## aistack ${{ steps.ver.outputs.version }}
-
-            Установка:
-
-            ```bash
-            bash <(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh) \
-              --url https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}
-            ```
-
-            SHA-256: `${{ steps.build.outputs.sha }}`
+          body_path: ${{ steps.notes.outputs.path }}

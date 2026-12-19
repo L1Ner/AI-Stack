@@ -1,0 +1,183 @@
+# История изменений AI-Stack
+
+Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
+версии — [SemVer](https://semver.org/lang/ru/).
+
+## [0.12.17] — 2026-12-19
+
+### Добавлено
+- **`CHANGELOG.md`** в корне репозитория — история всех версий в формате
+  Keep a Changelog: 0.12.0 → 0.12.17.
+- `scripts/changelog-extract.sh <версия>` — печатает секцию для версии
+  (используется в CI и в `release.sh`).
+- GitHub Releases теперь получают **заметки из CHANGELOG** (`body_path`
+  в `release.yml` вместо статичного текста).
+- `.github/workflows/release-notes.yml` — ручной запуск, заполняет заметки
+  у уже существующих релизов (v0.12.3 … v0.12.16).
+- `release.sh` предупреждает, если для версии нет секции в CHANGELOG.
+
+## [0.12.16] — 2026-12-19
+
+### Добавлено
+- **R13: экран «Назначение сервера»** — выбор роли (VPN-сервер, AI-агент, служебные,
+  дополнительные) отмечает связанные сервисы в `CHOSEN` и сохраняет выбор.
+  Главное меню: `2) Назначение сервера`, нумерация сдвинута (`3) Настройки`,
+  `4) Система`, `5) Диагностика`, `6) Ссылки`, `7) Лог установки`).
+- Роли читаются из `roles.d/*.yaml`: `multi: true` — несколько вариантов,
+  `multi: false` — одиночный выбор.
+
+### Удалено
+- Мёртвые UI-файлы: `install/ui/boot.sh`, `frame.sh`, `gum_ui.sh`, `prototype.sh`
+  (42 КБ, ссылок в коде не было).
+
+## [0.12.15] — 2026-12-19
+
+### Добавлено
+- **R8: `aistack update check`** — проверка новой версии на GitHub
+  (`--json`, `--quiet`). Коды возврата: 0 — есть новая, 1 — актуально,
+  2 — GitHub недоступен. Сравнение версий по числам (`0.9.0 < 0.10.0`).
+- **R9: `aistack report`** — отчёт «что изменилось» после установки:
+  установлено / не вышло / пропущено, человеческие имена из `services.d`.
+  Флаги `--json`, `--history` (последние 10 установок).
+- `engine.sh` в конце установки пишет итог в `/var/lib/aistack/install-history.log`.
+
+## [0.12.14] — 2026-12-19
+
+### Добавлено
+- **R10: приоритизация doctor** — сводка «Что сломано и почему» в конце отчёта:
+  `✗ КРИТИЧНО` (err) → `⚠ ВАЖНО` (warn) → `○ МЕЛОЧЬ`.
+- В `aistack doctor --json` добавлено поле `problems` с `priority`.
+- `rep()` принимает 5-й аргумент для ручного переопределения приоритета.
+
+## [0.12.13] — 2026-12-19
+
+### Добавлено
+- Telegram-профиль **`partial`**: текст ответа стримится в правящемся сообщении,
+  строки инструментов с иконками (`streaming.preview.toolProgress: true`,
+  `commandText: status` — только название инструмента).
+- Ключи каталога `aistack telegram`: `streaming_preview_tool_progress`,
+  `streaming_preview_command_text`, `streaming_progress_narration`.
+- Профиль `full` теперь стартует с `partial`.
+
+## [0.12.12] — 2026-12-19
+
+### Исправлено
+- `preflight`: `pf_tcp` резолвит IPv4 через `getent ahostsv4` — `/dev/tcp`
+  по IPv6 зависал.
+- `preflight`: apt-репозитории проверяются по порту 80, а не 443.
+- `preflight`: провайдер определяется по основной модели
+  (`agents.defaults.model.primary`), а не первый из `models.providers`.
+
+## [0.12.11] — 2026-12-19
+
+### Добавлено
+- **R7: `aistack preflight`** — проверка критичного минимума хостов до установки:
+  GitHub, репозитории пакетов, Docker Hub, API провайдера, Telegram, S3.
+  Флаги: `--provider`, `--s3`, `--profile`, `--json`, `--quiet`.
+- Preflight встроен перед установкой из меню (гейт `pf_gate` с вопросом
+  «продолжить?») и в `unattended` (обход: `AISTACK_PF_FORCE=1`).
+- Спека `specs/007-preflight/spec.md`.
+
+## [0.12.10] — 2026-12-19
+
+### Добавлено
+- **Тонкая настройка Telegram-канала**: `aistack telegram status|set|profile`
+  и экран `T) Telegram-канал` в «Настройках» — 32 ключа с описаниями.
+- Профили `quiet`, `progress`, `full`.
+
+## [0.12.9] — 2026-12-19
+
+### Добавлено
+- **R4 / 006: каналы бэкапа** — `aistack backup target add|list|enable|disable|remove|test`,
+  виды `s3 | webdav | drive | local` (лимит 2 активных).
+- `rclone.conf` собирается из секретов во временный файл `0600` и удаляется.
+- Тест канала: доступность → запись → чтение → удаление.
+
+## [0.12.8] — 2026-12-19
+
+### Добавлено
+- **R2/R3 / 005: экспорт и импорт конфигурации**:
+  `aistack export cloud-init`, `export answers`, `import <file>`,
+  `import cloud-init`, `import backup` (`--yes`).
+- Исправлено: `ua_write_profile` писал `email:` вместо `acme_email:`.
+
+### Изменено
+- Документация и спеки консолидированы в репозитории (`docs/`, `specs/`,
+  `.specify/`, `.dsh/`); приватное вынесено.
+
+## [0.12.7] — 2026-12-18
+
+### Исправлено
+- TUI «Настройки»: выравнивание по символам (кириллица), номера разделов,
+  убран дубль заголовка.
+
+## [0.12.6] — 2026-12-18
+
+### Добавлено
+- **Экран «Настройки»** (8 разделов) + «Сохранить → cloud-init.yaml».
+- `lib/settings.sh`: `st_sections`, `st_collect_answers`, `st_write_cloud_init`.
+- `menu.sh` подключает `lib/*.sh` (исправлено: 6 функций не находились).
+
+## [0.12.5] — 2026-12-18
+
+### Исправлено
+- Reasoning RouterAI: `params` в `agents.defaults.models`
+  (`chat_template_kwargs.enable_thinking: false`) для 5 моделей.
+
+## [0.12.4] — 2026-12-18
+
+### Добавлено
+- Бэкап покрывает `/root/.hermes` и `/opt/ghostdesk`.
+- `restore` применяется на пустом сервере; doctor по расписанию; `wizard.sh` удалён.
+- Сайт проекта (GitHub Pages) и новый README.
+
+## [0.12.3] — 2026-12-17
+
+### Изменено
+- Чистый публичный релиз: `docs/`, `backups/`, `interview/`, `.minisign`, `*.tgz`
+  исключены из tarball.
+- npm-пакет `@l1ner/aistack`.
+
+## [0.12.2] — 2026-12-17
+
+### Добавлено
+- `unattended` выбирает провайдера моделей (`AISTACK_PROVIDER` + `AI_KEY`),
+  роли и каталог.
+- `recommended` + роли для RouterAI; README про переменные моделей.
+
+### Исправлено
+- `unattended`-провайдер передавал только одну модель (`${want[@]}`).
+
+## [0.12.1] — 2026-12-17
+
+### Добавлено
+- `unattended`-требования по сервисам; npm-обёртка; README one-click.
+- minisign-подпись релиза (Ed25519), `install.sh` сам ставит `minisign`.
+- URL релиза по умолчанию — GitHub `releases/latest`.
+
+### Исправлено
+- Устойчивый разбор `MINISIGN_SECRET_KEY` (2 строки / base64 / CRLF).
+- `unattended` возвращал `rc=1` из `ua_write_secrets` (`set -e` убивал установку).
+
+## [0.12.0] — 2026-12-13
+
+### Добавлено
+- Версия в CLI; пункт «Обновить AI-Stack» в диагностике.
+- TTS (8 провайдеров) и веб-поиск (Tavily / SearXNG) как настройки OpenClaw
+  и задачи движка; `tts.providers.<id>`, `tools.web.search`.
+- SearXNG в Docker; n8n / ollama / ghostdesk — группа «Дополнительные».
+- `aistack` как точка входа CLI (`aistack menu`).
+- `audit-constitution.sh` — проверка 10 принципов; `doctor` в меню.
+
+### Изменено
+- Переименование appstack → AI-Stack (команда `aistack`, пути `/opt/aistack`,
+  `/etc/aistack`).
+- UI переведён на `box` / `ask_num` / `pause`; удалены 6 мёртвых функций.
+
+## [0.11.0] и ранее — 2026-12-06…12-12
+
+- Установщик: профили `minimal` / `ai` / `full`, `unattended`, cloud-init.
+- Меню: сервисы, настройки, система, диагностика, база, ссылки.
+- Сервисы: OpenClaw, Hermes, GhostDesk, Ollama, SearXNG, N8N, WPP, Caddy.
+- Бэкап и восстановление, doctor, reasoning RouterAI, desktop-выбор.
+- Подпись релизов minisign; первый публичный репозиторий.

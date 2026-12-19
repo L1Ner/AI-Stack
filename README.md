@@ -222,5 +222,6 @@ Debian 13, 4 vCPU, 8 ГБ RAM, 60 ГБ SSD:
 
 - Сайт: [l1ner.github.io/AI-Stack](https://l1ner.github.io/AI-Stack/)
 - Релизы: [github.com/L1Ner/AI-Stack/releases](https://github.com/L1Ner/AI-Stack/releases)
+- История изменений: [CHANGELOG.md](CHANGELOG.md)
 - npm: [@l1ner/aistack](https://www.npmjs.com/package/@l1ner/aistack)
 - Безопасность: [SECURITY.md](SECURITY.md)

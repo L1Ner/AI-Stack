@@ -142,3 +142,31 @@ Hot reload: `config source revision 2 accepted (write)`, канал connected.
 - новый профиль: `aistack telegram profile partial` — `partial` + toolProgress +
   commandText=status + реакции + действия
 - профиль `full` теперь стартует с `partial`
+
+---
+
+## Инцидент 2026-12-19 00:30: голосовое из Telegram «отвечало в сессии»
+
+**Симптом:** пользователь прислал голосовое в Telegram (23:58:20 UTC),
+а ответ (00:00:54) появился только в Control UI / сессии `agent:main:main`,
+в Telegram ничего не пришло.
+
+**Причина:** в OpenClaw `session.dmScope` по умолчанию `main` — все личные
+чаты (Telegram и Control UI) сведены в одну сессию `agent:main:main`.
+`messages.queue.mode` по умолчанию `steer`: сообщение из Telegram пришло
+в момент, когда в этой же сессии шёл ход из Control UI (начат 23:53:27),
+и было **вклеено в активный ход** (`injection-outcome: consumed`).
+Ответ ушёл по маршруту исходного хода — в Control UI, а не в Telegram.
+
+**Исправление:**
+
+```json
+"messages": { "queue": { "byChannel": { "telegram": "followup" } } }
+```
+
+Теперь сообщения из Telegram не вклиниваются в чужой активный ход,
+а ставятся в очередь отдельным ходом — и ответ приходит в Telegram.
+Общая сессия (один контекст между каналами) сохраняется.
+
+Применено: `openclaw config set --batch-file` → `config source revision 11 accepted`.
+Бэкап: `/root/aistack-backups/openclaw.json.pre-telegram-followup-20261219-003028`.

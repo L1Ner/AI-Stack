@@ -3,6 +3,17 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.18] — 2026-12-19
+
+### Добавлено
+- Каталог `aistack telegram`: ключи `streaming_max_lines`
+  (`channels.telegram.streaming.progress.maxLines`) и `streaming_max_line_chars`
+  (`...maxLineChars`) — тип `int`.
+
+### Изменено
+- На проде `maxLines` = **16** (было по умолчанию 8): строк «бегущего лога»
+  в черновике вдвое больше. `maxLineChars` не меняли (дефолт 120).
+
 ## [0.12.17] — 2026-12-19
 
 ### Добавлено

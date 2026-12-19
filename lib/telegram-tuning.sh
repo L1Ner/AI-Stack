@@ -21,6 +21,8 @@ streaming_mode|channels.telegram.streaming.mode|choice|off,partial,block,progres
 streaming_tool_progress|channels.telegram.streaming.progress.toolProgress|bool||Показывать в progress-черновике строки инструментов
 streaming_preview_tool_progress|channels.telegram.streaming.preview.toolProgress|bool||Показывать строки инструментов в partial/block-черновике
 streaming_preview_command_text|channels.telegram.streaming.preview.commandText|choice|status,raw|В строках инструментов: status — только название, raw — сама команда
+streaming_max_lines|channels.telegram.streaming.progress.maxLines|int||Сколько строк «бегущего лога» держать в черновике (дефолт 8; 16 — с запасом до лимита Telegram 4096)
+streaming_max_line_chars|channels.telegram.streaming.progress.maxLineChars|int||Сколько символов в одной строке лога (дефолт 120; длинные пути режутся с …)
 streaming_progress_narration|channels.telegram.streaming.progress.narration|bool||Utility-филлер статуса (Discord; на Telegram — только преамбула модели)
 streaming_commentary|channels.telegram.streaming.progress.commentary|bool||Показывать «мысли вслух» модели отдельными строками
 streaming_chunk_mode|channels.telegram.streaming.chunkMode|choice|length,newline|Как резать длинный текст: по символам или по абзацам

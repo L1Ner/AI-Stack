@@ -170,3 +170,27 @@ Hot reload: `config source revision 2 accepted (write)`, канал connected.
 
 Применено: `openclaw config set --batch-file` → `config source revision 11 accepted`.
 Бэкап: `/root/aistack-backups/openclaw.json.pre-telegram-followup-20261219-003028`.
+
+---
+
+## 2026-12-19 04:52: `streaming.progress.maxLines` = 16
+
+Параметр `channels.telegram.streaming.progress.maxLines` — сколько строк
+«бегущего лога» держать в черновике. Несмотря на имя `progress`, применяется
+**и в `partial`** (один и тот же `renderTelegramProgressDraftPreview`).
+
+| | |
+|---|---|
+| Было | не задан → дефолт **8** |
+| Стало | **16** |
+| `maxLineChars` | не задан → дефолт 120 |
+| Лимит Telegram | 4096 символов на сообщение/правку; `textChunkLimit` 3500 |
+
+Запас: 16 × (120 + 1) ≈ 1936 символов + заголовок/план — далеко до 4096.
+Выше 16 не поднимали (решение владельца).
+
+Применено: `openclaw config set --batch-file` → `config source revision 28 accepted`.
+Бэкап: `/root/aistack-backups/openclaw.json.pre-maxlines-20261219-045224`.
+
+В каталог `aistack telegram` добавлены ключи `streaming_max_lines` и
+`streaming_max_line_chars` (тип `int`).

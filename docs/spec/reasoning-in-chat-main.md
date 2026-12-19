@@ -81,3 +81,39 @@ SOUL.md загружается в каждой сессии; правка под
 
 Свои SOUL.md есть у: automator, researcher, channels, youtube, inbox,
 mailwatch, reminder. Правило добавлено только main — по запросу.
+
+---
+
+## Расширение на всех агентов (2026-12-19)
+
+Проверка транскриптов показала реальные утечки «мыслей вслух» не только у main:
+
+| Агент | Финальных | Утечек | Пример |
+|---|---|---|---|
+| inbox | 54 | 5 (9.3%) | `Done. Now reply concisely. Key facts: …` |
+| automator | 4 | 1 (25%) | `The openclaw automations tool isn't directly available…` |
+| main | 158 | 1 (0.6%) | — (правило уже было) |
+| остальные | — | 0 | — |
+
+### Что сделано
+
+**Вариант B — правило в SOUL.md всех 8 агентов** (одинаковый короткий текст):
+
+```
+- Мысли вслух — максимум одна короткая фраза. Финал — только результат: без монолога, плана и цитат инструкций.
+```
+
+Файлы: `workspace/SOUL.md` (main) + `workspace-{automator,channels,inbox,mailwatch,reminder,researcher,youtube}/SOUL.md`.
+Бэкапы: `/root/aistack-backups/soul-pre-rule-20261219-013454/`.
+
+**Вариант C — страховка на уровне конфига**:
+
+```json
+"agents": { "defaults": { "params": { "chat_template_kwargs": { "enable_thinking": false } } } }
+```
+
+Применено через `openclaw config set --batch-file` → hot reload
+(`config source revision 17 accepted`). Бэкап: `openclaw.json.pre-params-20261219-013454`.
+
+Теперь `enable_thinking: false` уходит в запрос для **любой** модели любого агента
+(включая будущие), а не только для 5 перечисленных в `agents.defaults.models`.

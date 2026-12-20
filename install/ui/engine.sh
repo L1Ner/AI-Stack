@@ -13,7 +13,7 @@ oc_env_put() {
   local f=/home/openclaw/.openclaw/gateway.systemd.env
   mkdir -p "$(dirname "$f")"
   touch "$f"
-  grep -q "^$1=" "$f" 2>/dev/null && sed -i "s|^$1=.*|$1=$2|" "$f" || printf '%s=%s\n' "$1" "$2" >> "$f"
+  grep -q "^$1=" "$f" 2>/dev/null && sed_i "s|^$1=.*|$1=$2|" "$f" || printf '%s=%s\n' "$1" "$2" >> "$f"
   chown openclaw:openclaw "$f" 2>/dev/null || true
   chmod 600 "$f" 2>/dev/null || true
 }
@@ -1222,7 +1222,7 @@ JSON
         local days
         days=$(echo | timeout 10 openssl s_client -servername "$d" -connect "$d:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
         if [[ -n "$days" ]]; then
-          local left=$(( ( $(date -d "$days" +%s) - $(date +%s) ) / 86400 ))
+          local left=$(( ( $(date_to_epoch "$days" 2>/dev/null || date +%s) - $(date +%s) ) / 86400 ))
           (( left > 7 )) && log "✓ TLS $d — $left дней" || log "⚠ TLS $d — $left дней"
         fi
       fi
@@ -1313,13 +1313,13 @@ run_task() {
     else
       status "⚠ $desc — ошибка, продолжаю"
     fi
-    sed -i "/^$name\$/d" "$RUNNING" 2>/dev/null || true
+    sed_i "/^$name\$/d" "$RUNNING" 2>/dev/null || true
     return 1
   fi
   echo "$name" >> "$DONE"
   local qn; qn=$(head -n1 "$QUEUE" 2>/dev/null || true)
-  if [[ -n "$qn" ]]; then sed -i '1d' "$QUEUE"; echo "$qn" >> "$SEL"; fi
-  sed -i "/^$name\$/d" "$RUNNING" 2>/dev/null || true
+  if [[ -n "$qn" ]]; then sed_i '1d' "$QUEUE"; echo "$qn" >> "$SEL"; fi
+  sed_i "/^$name\$/d" "$RUNNING" 2>/dev/null || true
   echo "$(wc -l < "$DONE")/${#TASKS[@]}" > "$PROG"
   log "✓ $desc — готово"
 }

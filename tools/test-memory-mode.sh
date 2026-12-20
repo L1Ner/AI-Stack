@@ -8,6 +8,10 @@ cd "$ROOT/install/ui" || exit 1
 # shellcheck disable=SC1091
 source ./menu.sh >/dev/null 2>&1 || true
 
+if [[ $# -lt 2 ]]; then
+  echo "использование: test-memory-mode.sh <1|2|3> <cloud|cloud+local|local>" >&2
+  exit 2
+fi
 mode="$1"     # 1|2|3
 expect="$2"   # cloud|cloud+local|local
 

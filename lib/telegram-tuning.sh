@@ -9,7 +9,7 @@
 # Ключи — короткие имена (см. tg_catalog), значения пишутся через
 # официальный `openclaw config set <path> <json> --strict-json`.
 
-TG_CFG="${AISTACK_OC_JSON:-${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json}"
+TG_CFG="${AISTACK_OC_JSON:-$(oc_json_path 2>/dev/null || echo /home/openclaw/.openclaw/openclaw.json)}"
 
 # ── каталог настроек ───────────────────────────────────────────────
 # Формат: key|путь в openclaw.json|тип|значения|пояснение

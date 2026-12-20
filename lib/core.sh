@@ -28,6 +28,63 @@ JSON_ITEMS=()
 #   minor — ○ МЕЛОЧЬ    (skip/info)
 DOCTOR_PROBLEMS=()
 
+# ---------- переносимые утилиты (GNU vs BSD/macOS) ----------
+# mtime файла (epoch): GNU stat -c %Y, BSD stat -f %m
+file_mtime() {
+  local f="$1"
+  stat -c %Y "$f" 2>/dev/null && return 0
+  stat -f %m "$f" 2>/dev/null && return 0
+  echo 0
+}
+# размер файла в байтах: GNU stat -c%s, BSD stat -f%z
+file_size() {
+  local f="$1"
+  stat -c%s "$f" 2>/dev/null && return 0
+  stat -f%z "$f" 2>/dev/null && return 0
+  echo 0
+}
+# sed -i переносимо: GNU `sed -i`, BSD `sed -i ''`
+sed_i() {
+  local expr="$1" file="$2"
+  if sed --version >/dev/null 2>&1; then sed -i "$expr" "$file"; else sed -i '' "$expr" "$file"; fi
+}
+
+# ---------- переносимые «ассоциативные массивы» (bash 3.2 не знает declare -A) ----------
+# Имена переменных: <массив>__<ключ с заменой не-алфанумерики на _>.
+#   aa_set CHOSEN web-search 1
+#   aa_get CHOSEN web-search 0      → значение или default
+#   aa_has CHOSEN web-search        → 0 если ключ есть
+_aa_var() { printf '%s__%s' "$1" "$(printf '%s' "$2" | sed 's/[^A-Za-z0-9_]/_/g')"; }
+aa_set() { local _v; _v=$(_aa_var "$1" "$2"); printf -v "$_v" '%s' "$3"; }
+aa_has() { local _v; _v=$(_aa_var "$1" "$2"); [[ -n "${!_v+x}" ]]; }
+aa_get() { local _v; _v=$(_aa_var "$1" "$2"); local _d="${3:-}"; printf '%s' "${!_v:-$_d}"; }
+aa_del() { local _v; _v=$(_aa_var "$1" "$2"); unset "$_v" 2>/dev/null || true; }
+
+# ---------- платформа и путь к конфигу OpenClaw ----------
+is_macos() { [[ "$(uname -s 2>/dev/null)" == "Darwin" ]]; }
+
+# Путь к openclaw.json: AISTACK_OC_JSON → OPENCLAW_HOME → /home/openclaw (Linux)
+# → $HOME/.openclaw (macOS / локальный запуск).
+oc_json_path() {
+  if [[ -n "${AISTACK_OC_JSON:-}" ]]; then printf '%s' "$AISTACK_OC_JSON"; return 0; fi
+  if [[ -n "${OPENCLAW_HOME:-}" ]]; then printf '%s/.openclaw/openclaw.json' "$OPENCLAW_HOME"; return 0; fi
+  if [[ -r /home/openclaw/.openclaw/openclaw.json ]]; then
+    printf '%s' /home/openclaw/.openclaw/openclaw.json; return 0
+  fi
+  printf '%s/.openclaw/openclaw.json' "${HOME:-$PWD}"
+}
+
+# Каталог состояния OpenClaw (где state/openclaw.sqlite)
+oc_state_dir() {
+  if [[ -n "${OPENCLAW_HOME:-}" ]]; then printf '%s/.openclaw/state' "$OPENCLAW_HOME"; return 0; fi
+  if [[ -d /home/openclaw/.openclaw/state ]]; then printf '%s' /home/openclaw/.openclaw/state; return 0; fi
+  printf '%s/.openclaw/state' "${HOME:-$PWD}"
+}
+
+# ---------- регистр строк (переносимо: bash 3.2 не знает ${x^^} / ${x,,}) ----------
+up() { printf '%s' "${1:-}" | tr '[:lower:]' '[:upper:]'; }
+lo() { printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]'; }
+
 json_escape() {
   local s="$1"
   s=${s//\\/\\\\}
@@ -114,8 +171,14 @@ CADDYFILE="${CADDYFILE:-/etc/caddy/Caddyfile}"
 OPENCLAW_PORT="${OPENCLAW_PORT:-18789}"
 OPENCLAW_USER_DEFAULT="openclaw"
 oc_user() { printf '%s' "${OPENCLAW_USER:-$OPENCLAW_USER_DEFAULT}"; }
-oc_home() { printf '/home/%s' "$(oc_user)"; }
-oc_state() { printf '/home/%s/.openclaw' "$(oc_user)"; }
+oc_home() {
+  local d; d=$(oc_state); printf '%s' "${d%/.openclaw}"
+}
+oc_state() {
+  # Linux: /home/openclaw/.openclaw · macOS: $HOME/.openclaw
+  local d; d=$(oc_state_dir 2>/dev/null || printf '/home/openclaw/.openclaw/state')
+  printf '%s' "${d%/state}"
+}
 # oc_cli определён в lib/oc.sh — он запускает ИМЕННО ту версию OpenClaw,
 # которой пользуется пользователь (git-install), а не root-овскую /opt/openclaw.
 # Здесь оставляем только проверку доступности.

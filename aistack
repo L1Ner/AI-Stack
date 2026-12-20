@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.24"
+AISTACK_VERSION="0.12.25"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -200,6 +200,8 @@ USAGE
 }
 
 require_root() {
+  # На macOS AI-Stack — локальный инструмент: root не нужен.
+  if [[ "$(uname -s 2>/dev/null)" == "Darwin" ]]; then return 0; fi
   [[ "$(id -u)" -eq 0 ]] || { echo "нужен root" >&2; exit 1; }
 }
 
@@ -250,8 +252,12 @@ case "$cmd" in
     exit $?
     ;;
   models)
-    require_root
     sub="${1:-status}"; shift || true
+    # read-only подкоманды не требуют root и на Linux
+    case "$sub" in
+      list|overview|status|agents|catalogs|providers|refs|reasoning-status) : ;;
+      *) require_root ;;
+    esac
     case "$sub" in
       list|overview) models_overview ;;
       add)      models_add_one "$@" ;;
@@ -450,8 +456,11 @@ case "$cmd" in
     exit $?
     ;;
   reasoning)
-    require_root
     sub="${1:-status}"; shift || true
+    case "$sub" in
+      status|"") : ;;
+      *) require_root ;;
+    esac
     case "$sub" in
       status) reasoning_status "$@" ;;
       quiet)  reasoning_quiet "$@" ;;

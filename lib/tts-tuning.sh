@@ -11,7 +11,7 @@
 # GET /api/v1/generation?id=... → total_cost. Один и тот же текст,
 # ~95 символов, ~6 с аудио. Единицы — как в биллинге RouterAI.
 
-TT_CFG="${AISTACK_OC_JSON:-${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json}"
+TT_CFG="${AISTACK_OC_JSON:-$(oc_json_path 2>/dev/null || echo /home/openclaw/.openclaw/openclaw.json)}"
 TT_EP="https://routerai.ru/api/v1"
 
 # ── каталог моделей ────────────────────────────────────────────────
@@ -48,7 +48,7 @@ TT_CACHE_TTL="${AISTACK_TTS_CACHE_TTL:-604800}"
 tt_fetch_catalog() {
   local key now mtime
   if [[ -s "$TT_CACHE" ]]; then
-    now=$(date +%s); mtime=$(stat -c %Y "$TT_CACHE" 2>/dev/null || echo 0)
+    now=$(date +%s); mtime=$(file_mtime "$TT_CACHE")
     (( now - mtime < TT_CACHE_TTL )) && return 0
   fi
   # каталог нужен только для списка голосов; без ключа — пробуем старый кэш
@@ -86,10 +86,12 @@ tt_key() {
   type keys_get >/dev/null 2>&1 && k=$(keys_get LLM_ROUTERAI_KEY 2>/dev/null)
   if [[ -z "$k" ]]; then
     # secret-kind: openclaw secrets store get не отдаёт, читаем из sqlite (root)
-    k=$(python3 - <<'PY' 2>/dev/null
+    k=$(AISTACK_STATE_DIR="$(oc_state_dir 2>/dev/null || echo /home/openclaw/.openclaw/state)" python3 - <<'PY' 2>/dev/null
 import sqlite3
 try:
-    con = sqlite3.connect('file:/home/openclaw/.openclaw/state/openclaw.sqlite?mode=ro', uri=True)
+    import os
+    db = os.environ.get('AISTACK_STATE_DIR', '/home/openclaw/.openclaw/state') + '/openclaw.sqlite'
+    con = sqlite3.connect('file:' + db + '?mode=ro', uri=True)
     r = con.execute("select value from secret_store_entries where name='LLM_ROUTERAI_KEY' and deleted_at_ms is null").fetchone()
     print(r[0] if r and r[0] else '')
 except Exception:
@@ -146,7 +148,7 @@ tt_probe() {
     -X POST "$TT_EP/audio/speech" \
     -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
     -d "$(python3 -c "import json,sys; print(json.dumps({'model':sys.argv[1],'input':'Проверка синтеза речи','voice':sys.argv[2],'response_format':'mp3'}))" "$model" "$voice")" 2>/dev/null)
-  sz=$(stat -c%s "$out" 2>/dev/null || echo 0)
+  sz=$(file_size "$out")
   ct=$(grep -i '^content-type' "${out}.hdr" 2>/dev/null | tr -d '\r' | awk '{print $2}')
   rm -f "$out" "${out}.hdr"
   if [[ "$code" == "200" ]] && (( sz > 3000 )); then

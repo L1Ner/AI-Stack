@@ -4,12 +4,13 @@
 set -o pipefail
 ROOT="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # shellcheck disable=SC1091
+source "$ROOT/lib/core.sh"
 source "$ROOT/lib/oc.sh"
 
-CFG="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"
+CFG="${AISTACK_OC_JSON:-$(oc_json_path 2>/dev/null || echo /home/openclaw/.openclaw/openclaw.json)}"
 [[ -r "$CFG" ]] || { echo "нет конфига $CFG" >&2; exit 1; }
 
-mapfile -t AGENTS < <(python3 -c "
+AGENTS=(); while IFS= read -r _al; do [[ -n "$_al" ]] && AGENTS+=("$_al"); done < <(python3 -c "
 import json
 d=json.load(open('$CFG'))
 a=d.get('agents',{})
@@ -27,7 +28,7 @@ for a in "${AGENTS[@]}"; do
           kill -TERM "$watcher" 2>/dev/null
           exit $rc )
   # ответ может прийти с rc=0, но содержать ошибку провайдера
-  if printf '%s' "$out" | grep -qiE 'billing error|\| 40[0-9]|insufficient|quota exceeded|provider.*error'; then
+  if grep -qiE 'billing error|\| 40[0-9]|insufficient|quota exceeded|provider.*error' <<< "$out"; then
     printf '\033[31m✗\033[0m ошибка провайдера: %s\n' "$(printf '%s' "$out" | tr '\n' ' ' | tail -c 110)"
     FAIL=$((FAIL+1))
   elif (( rc == 0 )) && [[ -n "$out" ]]; then

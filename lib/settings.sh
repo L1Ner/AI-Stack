@@ -35,7 +35,7 @@ st_llm_key() {
   local pid="${1:?provider}"
   local db=/home/openclaw/.openclaw/state/openclaw.sqlite
   [[ -r "$db" ]] || return 1
-  sqlite3 "$db" "select value from secret_store_entries where name='LLM_${pid^^}_KEY' and deleted_at_ms is null;" 2>/dev/null | head -1
+  sqlite3 "$db" "select value from secret_store_entries where name='LLM_$(up "$pid")_KEY' and deleted_at_ms is null;" 2>/dev/null | head -1
 }
 st_provider() {
   local cfg=/home/openclaw/.openclaw/openclaw.json

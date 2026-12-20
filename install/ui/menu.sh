@@ -29,6 +29,9 @@ if ! declare -F box >/dev/null 2>&1; then
   done
 fi
 
+# Путь к конфигу OpenClaw: Linux /home/openclaw, macOS $HOME/.openclaw
+OC_JSON="${AISTACK_OC_JSON:-$(oc_json_path 2>/dev/null || echo /home/openclaw/.openclaw/openclaw.json)}"
+
 registry_load 2>/dev/null || true
 prov_load 2>/dev/null || true
 
@@ -39,12 +42,22 @@ ST=/tmp/aistack-engine
 W=74
 
 preflight() {
-  [[ $EUID -eq 0 ]] || { echo "нужен root"; exit 1; }
+  # На Linux AI-Stack управляет системой — нужен root.
+  # На macOS это локальный инструмент: root не нужен, ставим только подсказку.
+  if ! is_macos; then
+    [[ $EUID -eq 0 ]] || { echo "нужен root"; exit 1; }
+  fi
   local miss=() c
-  for c in curl jq gum; do command -v "$c" >/dev/null || miss+=("$c"); done
+  for c in curl jq; do command -v "$c" >/dev/null || miss+=("$c"); done
   if (( ${#miss[@]} )); then
-    echo "${WARN}Устанавливаю минимум: ${miss[*]}${R}"
-    command -v apt-get >/dev/null && apt-get install -y -qq curl jq gum >/dev/null 2>&1
+    if command -v apt-get >/dev/null 2>&1; then
+      echo "${WARN}Устанавливаю минимум: ${miss[*]}${R}"
+      apt-get install -y -qq curl jq >/dev/null 2>&1 || true
+    elif command -v brew >/dev/null 2>&1; then
+      echo "${WARN}Не хватает: ${miss[*]} — установите: brew install ${miss[*]}${R}"
+    else
+      echo "${WARN}Не хватает: ${miss[*]}${R}"
+    fi
   fi
 }
 
@@ -94,28 +107,28 @@ ORDER=(); while read -r _k; do ORDER+=("$_k"); done < <(
     printf '%s\t%s\n' "${REG_ORDER[$i]:-999}" "$i"
   done | sort -n | cut -f2)
 
-declare -A CHOSEN NAME_OF GROUP_OF PARENT_OF
+# CHOSEN / NAME_OF / GROUP_OF / PARENT_OF — через aa_set/aa_get (bash 3.2)
 for i in "${!REG_IDS[@]}"; do
-  id="${REG_IDS[$i]}"; NAME_OF[$id]="${REG_NAME[$i]}"; GROUP_OF[$id]="${REG_GROUP[$i]}"
-  PARENT_OF[$id]="${REG_PARENT[$i]}"
-  CHOSEN[$id]=0
+  id="${REG_IDS[$i]}"; aa_set NAME_OF "$id" "${REG_NAME[$i]}"; aa_set GROUP_OF "$id" "${REG_GROUP[$i]}"
+  aa_set PARENT_OF "$id" "${REG_PARENT[$i]}"
+  aa_set CHOSEN "$id" 0
 done
 # Восстанавливаем сохранённый выбор сервисов (если есть).
 if [[ -r "$SET_SELECTED" ]]; then
   while IFS= read -r _id; do
-    [[ -n "$_id" && -n "${CHOSEN[$_id]+x}" ]] && CHOSEN[$_id]=1
+    if [[ -n "$_id" ]] && aa_has CHOSEN "$_id"; then aa_set CHOSEN "$_id" 1; fi
   done < "$SET_SELECTED"
 fi
 # В сервис-центричной модели ничего не выбирается заранее:
 # пользователь заходит в сервис и устанавливает его из карточки.
 
-sel_ids() { local i id o=""; for i in "${ORDER[@]}"; do id="${REG_IDS[$i]}"; [[ "${CHOSEN[$id]:-0}" == 1 ]] && o+="$id "; done; printf '%s' "$o"; }
+sel_ids() { local i id o=""; for i in "${ORDER[@]}"; do id="${REG_IDS[$i]}"; [[ "$(aa_get CHOSEN "$id" 0)" == 1 ]] && o+="$id "; done; printf '%s' "$o"; }
 cascade_off() {
   local pid="$1" i id c
   for i in "${ORDER[@]}"; do
     id="${REG_IDS[$i]}"
     for c in $(reg_children "$pid" 2>/dev/null); do
-      [[ "$id" == "$c" ]] && CHOSEN[$id]=0
+      [[ "$id" == "$c" ]] && aa_set CHOSEN "$id" 0
     done
   done
 }
@@ -130,13 +143,13 @@ role_files() {
   done | sort -n | cut -f2
 }
 
-declare -A ROLE_SEL      # "role:opt" = 1
-ROLE_SEL["vpn:none"]=1
+# ROLE_SEL — через aa_set/aa_get (bash 3.2)
+aa_set ROLE_SEL "vpn:none" 1
 
 add_with_deps() {
   local id="$1" f="$ROOT/services.d/$1.yaml" deps d
-  [[ "${CHOSEN[$id]:-0}" == 1 ]] && return 0
-  CHOSEN[$id]=1
+  [[ "$(aa_get CHOSEN "$id" 0)" == 1 ]] && return 0
+  aa_set CHOSEN "$id" 1
   [[ -r "$f" ]] || return 0
   deps=$(sed -n 's/^deps:[[:space:]]*//p' "$f" | head -1 | tr -d '[]"')
   for d in ${deps//,/ }; do [[ -n "$d" ]] && add_with_deps "$d"; done
@@ -387,7 +400,7 @@ open(f,'w').write(s)
 PY
   else
     [[ -s "$PROVYAML" ]] || echo "providers:" > "$PROVYAML"
-    printf '  - id: %s\n    endpoint: %s\n    key: LLM_%s_KEY\n' "$id" "$ep" "${id^^}" >> "$PROVYAML"
+    printf '  - id: %s\n    endpoint: %s\n    key: LLM_%s_KEY\n' "$id" "$ep" "$(up "$id")" >> "$PROVYAML"
   fi
 }
 prov_del() { local id="$1"; [[ -r "$PROVYAML" ]] || return 0
@@ -409,7 +422,9 @@ prov_pick_models() {   # $1=id $2=endpoint -> файл со списком мо�
     printf '%s' "[]" > "/tmp/models-$id.json"; return 0
   fi
   # рекомендации: первая chat-модель, первая embedding, первая vision
-  mapfile -t rec < <(python3 - "$catalog" <<'PY'
+  # bash 3.2: без mapfile — читаем строки в массив через while read
+  rec=()
+  while IFS= read -r _rl; do [[ -n "$_rl" ]] && rec+=("$_rl"); done < <(python3 - "$catalog" <<'PY'
 import json,sys,re
 d=json.load(open(sys.argv[1]))
 rows=d.get('models') or d.get('data') or (d if isinstance(d,list) else [])
@@ -467,7 +482,7 @@ print('\n'.join(m['id'] for m in d.get('data',[]) if m.get('id')))
     lines=("  поиск: ${q:-*} · номера через пробел · Enter — готово" "")
     n=0; sel=()
     for mid in "${ids[@]}"; do
-      ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+      ok=1; for w in $q; do [[ "$(lo "$mid")" == *"$(lo "$w")"* ]] || { ok=0; break; }; done
       (( ok )) || continue
       n=$((n+1)); (( n > 20 )) && continue
       lines+=("  $(printf '%2d' $n)) $mid")
@@ -482,7 +497,7 @@ print('\n'.join(m['id'] for m in d.get('data',[]) if m.get('id')))
     if [[ "$a" =~ ^[0-9\ ]+$ ]]; then
       local nn=0
       for mid in "${ids[@]}"; do
-        ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+        ok=1; for w in $q; do [[ "$(lo "$mid")" == *"$(lo "$w")"* ]] || { ok=0; break; }; done
         (( ok )) || continue; nn=$((nn+1)); sel+=("$nn:$mid")
       done
       printf '%s\n' "${sel[@]}" > "/tmp/models-$id.json"
@@ -499,10 +514,10 @@ print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))
 }
 
 
-materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_${id^^}_KEY" 2>/dev/null)
+materialize() { local id="$1" ep="$2"; local k; k=$(keys_get "LLM_$(up "$id")_KEY" 2>/dev/null)
   # ключ передаётся в имя, указанное в providers.yaml (по умолчанию LLM_<ID>_KEY)
   local keyname; keyname=$(awk -v p="$id" '$0 ~ "- id: "p"$"{f=1} f&&/key:/{print $2;exit}' "$PROVYAML" 2>/dev/null)
-  keyname=${keyname:-LLM_${id^^}_KEY}
+  keyname=${keyname:-LLM_$(up "$id")_KEY}
   [[ -n "$k" && -n "$ep" ]] || { echo "   ${WARN}нет ключа для $id${R}"; return 1; }
   # дублируем в secret store — это OFFLINE-операция, gateway нужно остановить
   local ocb; ocb=$(command -v openclaw 2>/dev/null || echo /opt/openclaw/bin/openclaw)
@@ -626,7 +641,7 @@ menu_providers() {
            fi
            printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
            if [[ -z "$k" ]]; then echo "   ${WARN}без ключа провайдер останется черновиком${R}"; continue; fi
-           keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1
+           keys_set "LLM_$(up "$id")_KEY" "$k" >/dev/null 2>&1
            prov_add "$id" "$ep" "$k"
            # скачиваем каталог моделей
            code=$(timeout 20 curl -s -o "/tmp/cat-$id.json" -w '%{http_code}' -H "Authorization: Bearer $k" "${ep%/}/models" 2>/dev/null)
@@ -671,7 +686,7 @@ menu_providers() {
              pause
            else
              printf '   API-ключ (скрыто): '; IFS= read -rs k; echo
-             [[ -n "$k" ]] && keys_set "LLM_${id^^}_KEY" "$k" >/dev/null 2>&1 && echo "   ✓ ключ сохранён"
+             [[ -n "$k" ]] && keys_set "LLM_$(up "$id")_KEY" "$k" >/dev/null 2>&1 && echo "   ✓ ключ сохранён"
              sleep 1
            fi ;;
       d|D) clear; box "Удаление провайдера" "  id провайдера (пусто — отмена):"
@@ -697,8 +712,8 @@ menu_providers() {
            IFS= read -r a
            [[ "$a" != "YES" ]] && continue
            prov_del "$id"
-           keys_unset "LLM_${id^^}_KEY" 2>/dev/null || true
-           oc secrets store rm "LLM_${id^^}_KEY" >/dev/null 2>&1 || true
+           keys_unset "LLM_$(up "$id")_KEY" 2>/dev/null || true
+           oc secrets store rm "LLM_$(up "$id")_KEY" >/dev/null 2>&1 || true
            oc config unset "models.providers.$id" >>"$ST/engine.log" 2>&1 || true
            echo "   ✓ удалён: $id"; pause ;;
       c|C) echo "   обновление каталогов — в карточке провайдера"; sleep 1 ;;
@@ -817,7 +832,7 @@ embed_mode_menu() {
         pause; return 0
       fi
       # модель должна быть эмбеддингом, а не чатом
-      case "${cloud_model,,}" in
+      case "$(lo "$cloud_model")" in
         *bge*|*embed*|*e5*|*gte*|*nomic*|*mxbai*|*jina*) : ;;
         *) echo "   ${NO}✗ «$cloud_model» не похожа на модель эмбеддингов${R}"
            echo "   ${DIM}нужна модель с bge/embed/e5/gte/nomic в имени${R}"
@@ -878,7 +893,7 @@ embed_mode_menu() {
 
 sync_profile_from_oc() {
   # подтягивает назначения моделей из конфига OpenClaw в profile.yaml
-  local cfg=/home/openclaw/.openclaw/openclaw.json
+  local cfg="$OC_JSON"
   [[ -r "$cfg" ]] || return 0
   command -v oc >/dev/null 2>&1 || return 0
   local j
@@ -947,7 +962,7 @@ menu_slots() {
     [[ "$a" =~ ^[0-9]+$ ]] || continue
     slot=$(echo $SLOTS | cut -d' ' -f"$a")
     [[ -n "$slot" ]] || continue
-    mapfile -t ids < <(all_models)
+    ids=(); while IFS= read -r _ml; do [[ -n "$_ml" ]] && ids+=("$_ml"); done < <(all_models)
     if (( ${#ids[@]} == 0 )); then
       echo "   ${WARN}каталогов нет — сначала подключите провайдера и скачайте каталог${R}"; sleep 2; continue
     fi
@@ -955,7 +970,7 @@ menu_slots() {
     if [[ "$slot" == "embedModel" ]]; then
       local _emb=() _m
       for _m in "${ids[@]}"; do
-        case "${_m,,}" in
+        case "$(lo "$_m")" in
           *bge*|*embed*|*e5/*|*gte*|*nomic*|*mxbai*|*jina*) _emb+=("$_m") ;;
         esac
       done
@@ -988,7 +1003,7 @@ menu_slots() {
         _ordered+=("$_mid"); _seen+=" $_mid"
       done
       for mid in "${_ordered[@]}"; do
-        ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+        ok=1; for w in $q; do [[ "$(lo "$mid")" == *"$(lo "$w")"* ]] || { ok=0; break; }; done
         (( ok )) || continue
         n=$((n+1)); (( n > 15 )) && continue
         if [[ " $recs " == *" $mid "* ]]; then row "  $(printf '%2d' $n)) ★ $mid"; continue; fi
@@ -1009,7 +1024,7 @@ menu_slots() {
         n=0
         # перебираем _ordered — тот же список, что показан на экране
         for mid in "${_ordered[@]}"; do
-          ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+          ok=1; for w in $q; do [[ "$(lo "$mid")" == *"$(lo "$w")"* ]] || { ok=0; break; }; done
           (( ok )) || continue; n=$((n+1))
           if (( n==a )); then
             if [[ "$slot" == "fallbacks" ]]; then
@@ -1068,7 +1083,7 @@ provider_setup() {
     mkdir -p /etc/aistack/model-catalogs
     local h; h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
     cp /tmp/oc-models.json "/etc/aistack/model-catalogs/$h.json"
-    mapfile -t ids < <(python3 -c "
+    ids=(); while IFS= read -r _ml; do [[ -n "$_ml" ]] && ids+=("$_ml"); done < <(python3 -c "
 import json;d=json.load(open('/tmp/oc-models.json'));rows=d.get('data',d if isinstance(d,list) else [])
 print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     if (( ${#ids[@]} == 0 )); then
@@ -1098,21 +1113,21 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
     for mid in "${ids[@]}"; do
       ok=1
       for w in $q; do
-        [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }
+        [[ "$(lo "$mid")" == *"$(lo "$w")"* ]] || { ok=0; break; }
       done
       (( ok )) || continue
       # для чата скрываем чистые эмбеддинги; для эмбеддингов — только они
       case "$purpose" in
-        chat)  [[ "${mid,,}" =~ $EMB_RE || "${mid,,}" =~ $GEN_RE ]] && continue ;;
-        embed) [[ "${mid,,}" =~ $EMB_RE ]] || continue ;;
-        vision) [[ "${mid,,}" =~ $VIS_RE ]] || continue ;;
+        chat)  [[ "$(lo "$mid")" =~ $EMB_RE || "$(lo "$mid")" =~ $GEN_RE ]] && continue ;;
+        embed) [[ "$(lo "$mid")" =~ $EMB_RE ]] || continue ;;
+        vision) [[ "$(lo "$mid")" =~ $VIS_RE ]] || continue ;;
       esac
       n=$((n+1))
       (( n > 20 )) && continue          # ограничение вывода
       tag=""
-      if [[ "${mid,,}" =~ $EMB_RE ]]; then tag=" ${C2}[E]${R}"
-      elif [[ "${mid,,}" =~ $GEN_RE ]]; then tag=" ${NO}[G]${R}"
-      elif [[ "${mid,,}" =~ $VIS_RE ]]; then tag=" ${WARN}[V]${R}"
+      if [[ "$(lo "$mid")" =~ $EMB_RE ]]; then tag=" ${C2}[E]${R}"
+      elif [[ "$(lo "$mid")" =~ $GEN_RE ]]; then tag=" ${NO}[G]${R}"
+      elif [[ "$(lo "$mid")" =~ $VIS_RE ]]; then tag=" ${WARN}[V]${R}"
       fi
       mlines+=("  $(printf '%2d' $n)) $mid$tag")
       shown=$((shown+1))
@@ -1133,12 +1148,12 @@ print('\n'.join([m.get('id','') for m in rows if m.get('id')]))" 2>/dev/null)
       n=0
       # перебираем ids с тем же фильтром, что и показ выше
       for mid in "${ids[@]}"; do
-        ok=1; for w in $q; do [[ "${mid,,}" == *"${w,,}"* ]] || { ok=0; break; }; done
+        ok=1; for w in $q; do [[ "$(lo "$mid")" == *"$(lo "$w")"* ]] || { ok=0; break; }; done
         (( ok )) || continue
         case "$purpose" in
-          chat)   [[ "${mid,,}" =~ $EMB_RE || "${mid,,}" =~ $GEN_RE ]] && continue ;;
-          embed)  [[ "${mid,,}" =~ $EMB_RE ]] || continue ;;
-          vision) [[ "${mid,,}" =~ $VIS_RE ]] || continue ;;
+          chat)   [[ "$(lo "$mid")" =~ $EMB_RE || "$(lo "$mid")" =~ $GEN_RE ]] && continue ;;
+          embed)  [[ "$(lo "$mid")" =~ $EMB_RE ]] || continue ;;
+          vision) [[ "$(lo "$mid")" =~ $VIS_RE ]] || continue ;;
         esac
         n=$((n+1)); (( n==a )) && MODELS_PRIMARY="$mid"
       done
@@ -1199,7 +1214,7 @@ menu_setup() {
           local nd; nd=$(sed -n 's/^needs:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1)
           [[ -n "$nd" ]] && note="  ⚠ без настроек не заработает"
         fi
-        lines+=(""); lines+=("  ${NAME_OF[$id]:-$id}$note"); cursvc="$id"
+        lines+=(""); lines+=("  $(aa_get NAME_OF "$id" "$id")$note"); cursvc="$id"
       fi
       n=$((n+1))
       v2=""
@@ -1514,7 +1529,7 @@ role_choose() {
     i=0
     for opt in "${opts[@]}"; do
       i=$((i+1))
-      local mark=" "; [[ "${ROLE_SEL[$rid:$opt]:-0}" == "1" ]] && mark="x"
+      local mark=" "; [[ "$(aa_get ROLE_SEL "$rid:$opt" 0)" == "1" ]] && mark="x"
       lines+=("  [$mark] $i) ${onames[$((i-1))]}")
     done
     lines+=("")
@@ -1531,20 +1546,20 @@ role_choose() {
     if [[ "$a" =~ ^[0-9]+$ ]] && (( a >= 1 && a <= i )); then
       opt="${opts[$((a-1))]}"
       if [[ "$multi" == "true" ]]; then
-        if [[ "${ROLE_SEL[$rid:$opt]:-0}" == "1" ]]; then
-          ROLE_SEL[$rid:$opt]=0
+        if [[ "$(aa_get ROLE_SEL "$rid:$opt" 0)" == "1" ]]; then
+          aa_set ROLE_SEL "$rid:$opt" 0
           role_apply "$rid:$opt" 0
         else
-          ROLE_SEL[$rid:$opt]=1
+          aa_set ROLE_SEL "$rid:$opt" 1
           role_apply "$rid:$opt" 1
         fi
       else
         # одиночный выбор: снять остальные варианты этой роли
         local o2
         for o2 in "${opts[@]}"; do
-          [[ "${ROLE_SEL[$rid:$o2]:-0}" == "1" ]] && { ROLE_SEL[$rid:$o2]=0; role_apply "$rid:$o2" 0; }
+          [[ "$(aa_get ROLE_SEL "$rid:$o2" 0)" == "1" ]] && { aa_set ROLE_SEL "$rid:$o2" 0; role_apply "$rid:$o2" 0; }
         done
-        ROLE_SEL[$rid:$opt]=1
+        aa_set ROLE_SEL "$rid:$opt" 1
         role_apply "$rid:$opt" 1
         return 0
       fi
@@ -1563,7 +1578,7 @@ role_apply() {
     if [[ "$on" == "1" ]]; then
       add_with_deps "$s"
     else
-      CHOSEN[$s]=0
+      aa_set CHOSEN "$s" 0
     fi
   done
   type st_save_selected >/dev/null 2>&1 && st_save_selected $(sel_ids) 2>/dev/null || true
@@ -1713,7 +1728,7 @@ tts_probe() {   # $1=provider-label $2=profile-ai-tts_model $3=voice -> 0 есл
       command -v espeak-ng >/dev/null 2>&1 || return 1
       out=$(mktemp --suffix=.wav)
       espeak-ng -v ru -w "$out" "Проверка синтеза речи" >/dev/null 2>&1 || { rm -f "$out"; return 1; }
-      sz=$(stat -c%s "$out" 2>/dev/null || echo 0); rm -f "$out"
+      sz=$(file_size "$out"); rm -f "$out"
       (( sz > 1000 )) && return 0 || return 1 ;;
     "Timeweb (gpt-4o-mini-tts)")
       ep="https://api.timeweb.ai/v1"; key=$(keys_get TIMEWEB_AI_KEY 2>/dev/null)
@@ -1728,7 +1743,7 @@ tts_probe() {   # $1=provider-label $2=profile-ai-tts_model $3=voice -> 0 есл
     -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
     -d "{\"model\":\"$model\",\"input\":\"Проверка синтеза речи\",\"voice\":\"${voice:-alloy}\",\"response_format\":\"mp3\"}" \
     "${ep%/}/audio/speech" 2>/dev/null)
-  sz=$(stat -c%s "$out" 2>/dev/null || echo 0); rm -f "$out"
+  sz=$(file_size "$out"); rm -f "$out"
   [[ "$code" == "200" ]] && (( sz > 3000 )) && return 0
   return 1
 }
@@ -1739,9 +1754,9 @@ search_setup() {
   local a
   while :; do
     _clr
-    local cur; cur=$(grep '^  *provider:' /home/openclaw/.openclaw/openclaw.json 2>/dev/null | head -1 | awk '{print $2}' | tr -d '",')
+    local cur; cur=$(grep '^  *provider:' "$OC_JSON" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '",')
     local tav="○ не настроен" sea="○ не запущен"
-    grep -q '"tavily"' /home/openclaw/.openclaw/openclaw.json 2>/dev/null && tav="✓ ключ есть"
+    grep -q '"tavily"' "$OC_JSON" 2>/dev/null && tav="✓ ключ есть"
     [[ "$(docker inspect searxng --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] && sea="✓ работает"
     box "Веб-поиск агента" \
       "  сейчас: ${cur:-не задан}" \
@@ -1845,7 +1860,7 @@ tts_choose_fallback() {
   res=$(curl -s -m 60 -o /tmp/tts-fb.bin -w '%{http_code}' -X POST "$TT_EP/audio/speech" \
     -H "Authorization: Bearer $rkey" -H "Content-Type: application/json" \
     -d "$(python3 -c "import json,sys; print(json.dumps({'model':sys.argv[1],'input':'Проверка резерва','voice':sys.argv[2],'response_format':'mp3'}))" "$m" "$v")" 2>/dev/null)
-  local sz; sz=$(stat -c%s /tmp/tts-fb.bin 2>/dev/null || echo 0); rm -f /tmp/tts-fb.bin
+  local sz; sz=$(file_size /tmp/tts-fb.bin); rm -f /tmp/tts-fb.bin
   if [[ "$res" != "200" ]] || (( sz < 3000 )); then
     _clr; box "Резервная модель" "  ${NO}✗ синтез не удался (http=$res, $sz Б)${R}" "" "  конфиг не изменён"; pause; return 1
   fi
@@ -2138,7 +2153,7 @@ menu_baza() {
 svc_status() {
   local id="${1:-}" name chk mm
   [[ -z "$id" ]] && { printf '—'; return 0; }
-  name="${NAME_OF[$id]:-$id}"
+  name="$(aa_get NAME_OF "$id" "$id")"
   chk=$(sed -n 's/^check:[[:space:]]*//p' "$ROOT/services.d/$id.yaml" 2>/dev/null | head -1 | sed 's/^"//; s/"$//')
   if [[ -n "$chk" ]] && timeout 6 bash -c "$chk" >/dev/null 2>&1; then
     if mm=$(req_missing "$id"); then printf '◔ не настроен: %s' "$mm"; else printf '✓ работает'; fi
@@ -2173,7 +2188,7 @@ menu_services_list() {
       case "$grp" in vpn) grp="VPN";; ai) grp="AI-АГЕНТЫ";; *) grp="ДОПОЛНИТЕЛЬНЫЕ";; esac
       if [[ "$grp" != "$curg" ]]; then lines+=(""); lines+=("  $grp"); curg="$grp"; fi
       n=$((n+1))
-      lines+=("  $(printf '%2d' $n)) $(printf '%-22s' "${NAME_OF[$id]:-$id}") $(svc_status "$id")")
+      lines+=("  $(printf '%2d' $n)) $(printf '%-22s' "$(aa_get NAME_OF "$id" "$id")") $(svc_status "$id")")
     done
     lines+=("" \
       "  база: caddy $(systemctl is-active caddy 2>/dev/null) · docker $(systemctl is-active docker 2>/dev/null) · ssh $(systemctl is-active ssh 2>/dev/null)" \
@@ -2271,7 +2286,7 @@ menu_card() {
     fi
     lines+=("  8) Удалить сервис" "" "  0) Назад")
     _clr
-    box "${NAME_OF[$id]:-$id} · $(svc_status "$id")" "${lines[@]}"
+    box "$(aa_get NAME_OF "$id" "$id") · $(svc_status "$id")" "${lines[@]}"
     ask_num "Выбор: " || continue
     a="$REPLY"
     case "$a" in
@@ -2294,7 +2309,7 @@ menu_card() {
            2) printf 'restore\n' > "$ST/selected"; bash "$HERE/engine.sh" >/dev/null 2>&1; clear; box "Восстановление" "$(grep -aE '✓|⚠|✗' "$ST/engine.log" | tail -4)"; pause ;;
          esac ;;
       5) rel=$(sed -n '/^relations:/,/^[a-z]/p' "$ROOT/services.d/$id.yaml" 2>/dev/null | grep -oE 'service: [a-z0-9-]+' | awk '{print $2}')
-         local rl=(); if [[ -z "$rel" ]]; then rl+=("  нет связей"); else for r in $rel; do rl+=("  • ${NAME_OF[$r]:-$r} ($(svc_status "$r"))"); done; fi
+         local rl=(); if [[ -z "$rel" ]]; then rl+=("  нет связей"); else for r in $rel; do rl+=("  • $(aa_get NAME_OF "$r" "$r") ($(svc_status "$r"))"); done; fi
          _clr; box "Связанные сервисы" "${rl[@]}"; pause ;;
       6) local cur; cur=$(awk -v k="$id" '$1==k":"{print $2}' /etc/aistack/web.yaml 2>/dev/null | tr -d '"')
          _clr; box "Домен" "  сейчас: ${cur:-не задан}" "" \
@@ -2335,13 +2350,13 @@ PY
              "  с полем variant_of, указывающим на этот." "" "  0) Назад"
            pause; continue
          fi
-         local vl=() _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); vl+=("  $_k) ${NAME_OF[$_i2]:-$_i2}"); done
+         local vl=() _k=0; for _i2 in "${alts[@]}"; do _k=$((_k+1)); vl+=("  $_k) $(aa_get NAME_OF "$_i2" "$_i2")"); done
          _clr; box "Реализация" "${vl[@]}"; ask_num "Выбор: " || continue
          (( REPLY>=1 && REPLY<=${#alts[@]} )) && id="${alts[$((REPLY-1))]}" ;;
       8) clear
          local has_data="нет"
          docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$id" && has_data="да (контейнер)"
-         box "Удалить ${NAME_OF[$id]:-$id}?" \
+         box "Удалить $(aa_get NAME_OF "$id" "$id")?" \
            "  Будет удалено:" \
            "    · контейнер и том (если есть): $has_data" \
            "    · запись в web.yaml" \
@@ -2443,7 +2458,7 @@ main_label() {
     searxng)    printf 'SearXNG — поиск' ;;
     n8n)        printf 'N8N — автоматизация' ;;
     wpp)        printf 'Web Panel Proxy' ;;
-    *)          printf '%s' "${NAME_OF[$1]:-$1}" ;;
+    *)          printf '%s' "$(aa_get NAME_OF "$1" "$1")" ;;
   esac
 }
 
@@ -2541,13 +2556,13 @@ draw_main() {
           models)    python3 -c "
 import json,sys
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open("$OC_JSON"))
     sys.exit(0 if (d.get('agents',{}).get('defaults',{}).get('model') or {}).get('primary') else 1)
 except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
           memory)    python3 -c "
 import json,sys
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open("$OC_JSON"))
     sys.exit(0 if (d.get('memory',{}).get('search',{}) or {}).get('model') else 1)
 except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
           stt|tts|web-search|channels)
@@ -2555,7 +2570,7 @@ except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
 import json,sys
 k='$k'
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open("$OC_JSON"))
 except Exception: sys.exit(1)
 if k=='stt': sys.exit(0 if (d.get('tools',{}).get('media',{}) or {}).get('models') else 1)
 if k=='tts':
@@ -2577,7 +2592,7 @@ sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
   elif ! python3 -c "
 import json,sys
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open("$OC_JSON"))
     sys.exit(0 if (d.get('agents',{}).get('defaults',{}).get('model') or {}).get('primary') else 1)
 except Exception: sys.exit(1)" 2>/dev/null; then
     hint="Модель агента не выбрана — 1) Сервисы → OpenClaw → Настройки"
@@ -2715,7 +2730,7 @@ draw_first_run() {
   for id in $(main_services); do
     [[ "$id" == "wpp" ]] && continue
     i=$((i+1))
-    mark=" "; [[ "${CHOSEN[$id]:-0}" == 1 ]] && mark="x"
+    mark=" "; [[ "$(aa_get CHOSEN "$id" 0)" == 1 ]] && mark="x"
     extra=""
     [[ "$id" == "openclaw" ]] && extra="   основа"
     row "   [$mark] $i) $(printf '%-26s' "$(main_label "$id")")$extra" 
@@ -2762,7 +2777,7 @@ first_run_input() {  # $1 = ввод
           [[ "$id" == "wpp" ]] && continue
           i=$((i+1))
           if (( a == i )); then
-            if [[ "${CHOSEN[$id]:-0}" == 1 ]]; then CHOSEN[$id]=0; else add_with_deps "$id"; fi
+            if [[ "$(aa_get CHOSEN "$id" 0)" == 1 ]]; then aa_set CHOSEN "$id" 0; else add_with_deps "$id"; fi
             type st_save_selected >/dev/null 2>&1 && st_save_selected $(sel_ids)
             break
           fi

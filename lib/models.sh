@@ -6,7 +6,7 @@ models__oc() { oc_cli "$@"; }
 
 # показать все места, где упомянут провайдер
 models_refs() {
-  local from="${1:?провайдер}" cfg=/home/openclaw/.openclaw/openclaw.json
+  local from="${1:?провайдер}" cfg="$(oc_json_path)"
   python3 - "$cfg" "$from" <<'PY'
 import json,sys
 cfg,src=sys.argv[1],sys.argv[2]
@@ -217,7 +217,7 @@ models_reset_agent() {
 
 # показать модели всех агентов
 models_agents() {
-  python3 - "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json" <<'PY'
+  python3 - "$(oc_json_path)" <<'PY'
 import json,sys
 try: d=json.load(open(sys.argv[1]))
 except Exception as e: print('нет конфига:',e); sys.exit(1)
@@ -238,7 +238,7 @@ PY
 models_set_reasoning() {
   local pid="${1:?провайдер}" dry=0
   [[ "${2:-}" == "--dry-run" ]] && dry=1
-  local cfg="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"
+  local cfg="$(oc_json_path)"
   local args=(); (( dry )) && args+=(--dry-run)
 
   local json
@@ -267,7 +267,7 @@ PY
 
 # какие модели без флага reasoning
 models_reasoning_status() {
-  local cfg="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"
+  local cfg="$(oc_json_path)"
   python3 - "$cfg" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
@@ -328,7 +328,7 @@ print('1' if '$mid' in ids else '0')" 2>/dev/null)
   # reasoning-проба
   local reasoning="null"
   if (( probe )); then
-    local key; key=$(mp__key "LLM_${pid^^}_KEY" 2>/dev/null)
+    local key; key=$(mp__key "LLM_$(up "$pid")_KEY" 2>/dev/null)
     if [[ -n "$key" ]]; then
       echo "→ проба reasoning…"
       reasoning=$(python3 - "$base" "$key" "$mid" <<'PYPROBE'

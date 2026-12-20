@@ -4,7 +4,11 @@
 # которая реально работает (git-install), а не root-овской из /opt/openclaw.
 # На проде встретились: /opt/openclaw/bin = 2026.12.7, git-install = 2026.12.10.
 
-oc_user_home() { printf '%s' "${OPENCLAW_HOME:-/home/openclaw}"; }
+oc_user_home() {
+  if [[ -n "${OPENCLAW_HOME:-}" ]]; then printf '%s' "$OPENCLAW_HOME"; return 0; fi
+  # macOS / не-root: OpenClaw живёт в ~/.openclaw текущего пользователя
+  if [[ -d /home/openclaw/.openclaw ]]; then printf '%s' /home/openclaw; else printf '%s' "${HOME:-$PWD}"; fi
+}
 
 # каталог установки OpenClaw пользователя (git-install/releases/<uuid>/openclaw)
 oc_user_prefix() {
@@ -37,7 +41,17 @@ oc_node() {
 # запуск CLI от пользователя openclaw, версией пользователя
 oc_cli() {
   local h u prefix node tok
-  h=$(oc_user_home); u=$(id -u openclaw 2>/dev/null) || { echo "нет пользователя openclaw" >&2; return 1; }
+  h=$(oc_user_home)
+  # ── macOS / локальный запуск: нет пользователя openclaw и runuser.
+  #    Запускаем openclaw от текущего пользователя (его ~/.openclaw).
+  if ! id -u openclaw >/dev/null 2>&1; then
+    if command -v openclaw >/dev/null 2>&1; then
+      OPENCLAW_HOME="$h" openclaw "$@"
+      return $?
+    fi
+    echo "openclaw не найден в PATH" >&2; return 1
+  fi
+  u=$(id -u openclaw 2>/dev/null) || { echo "нет пользователя openclaw" >&2; return 1; }
   prefix=$(oc_user_prefix) || { echo "не найден OpenClaw пользователя" >&2; return 1; }
   node=$(oc_node) || { echo "не найден node" >&2; return 1; }
   # токен: env-файл → конфиг gateway.auth.token (на проде он только в конфиге)

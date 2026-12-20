@@ -10,7 +10,7 @@
 #
 # Значения пишутся через официальный `openclaw config set <path> <json> --strict-json`.
 
-OCT_CFG="${AISTACK_OC_JSON:-${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json}"
+OCT_CFG="${AISTACK_OC_JSON:-$(oc_json_path 2>/dev/null || echo /home/openclaw/.openclaw/openclaw.json)}"
 
 # ── каталог ────────────────────────────────────────────────────────
 # Формат: группа|ключ|путь в openclaw.json|тип|значения|пояснение
@@ -290,7 +290,7 @@ oct_profile_apply() {
 # ── статус ─────────────────────────────────────────────────────────
 oct_status() {
   local only="${1:-}" grp key path type enum why cur sub lastgrp="" first=1
-  local -a seen=()
+  local seen_str=""
   printf '  %s%s%s\n' "$B" "$(cpad "ЧТО МЕНЯЕМ" 34)$(cpad "СЕЙЧАС" 24)КЛЮЧ" "$R"
   while IFS='|' read -r grp key path type enum why; do
     [[ -n "$key" ]] || continue
@@ -300,10 +300,10 @@ oct_status() {
       (( first )) || printf '\n'
       first=0
       printf '\n  %s── %s ──%s\n' "$B" "$grp" "$R"
-      lastgrp="$grp"; seen=()
+      lastgrp="$grp"; seen_str=" "
     fi
-    if [[ " ${seen[*]} " != *" $sub "* ]]; then
-      seen+=("$sub")
+    if [[ "$seen_str" != *" $sub "* ]]; then
+      seen_str="$seen_str$sub "
       printf '  %s%s%s\n' "$DIM" "$sub" "$R"
     fi
     cur=$(oct_show_val "$path")
@@ -368,12 +368,13 @@ oct_menu() {
 # Экран группы: ключи, сгруппированные по подгруппам
 oct_menu_group() {
   local grp="${1:?группа}" a i sub key path type enum why cur n
-  local -a rows=() subs=() order=()
+  local -a rows=() order=()
+  local subs_str=" "
   # порядок подгрупп — по первому появлению в каталоге
   while IFS='|' read -r g key path type enum why; do
     [[ "$g" == "$grp" ]] || continue
     sub=$(oct_subgroup "$key")
-    [[ " ${subs[*]} " == *" $sub "* ]] || { subs+=("$sub"); order+=("$sub"); }
+    if [[ "$subs_str" != *" $sub "* ]]; then subs_str="$subs_str$sub "; order+=("$sub"); fi
   done < <(oct_catalog)
   while :; do
     local lines=("  ${DIM}значение меняется сразу · 0 — назад${R}")

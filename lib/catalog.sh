@@ -62,7 +62,7 @@ catalog_status() {
   for f in "$CATALOG_DIR"/*.json; do
     any=1
     pid=$(basename "$f" .json)
-    age=$(( ($(date +%s) - $(stat -c %Y "$f")) / 3600 ))
+    age=$(( ($(date +%s) - $(file_mtime "$f")) / 3600 ))
     local n; n=$(python3 -c "
 import json
 d=json.load(open('$f'))

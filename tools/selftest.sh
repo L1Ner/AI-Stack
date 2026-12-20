@@ -11,14 +11,17 @@ sk(){ printf '  \033[33m○\033[0m %s\n' "$1"; SKIP=$((SKIP+1)); }
 has(){ command -v "$1" >/dev/null 2>&1; }
 
 echo "=== 1. Точка входа ==="
+# systemd есть только на Linux; на macOS проверки пропускаем
+has_systemctl() { command -v systemctl >/dev/null 2>&1; }
+
 has aistack || [[ -x $AISTACK_BIN ]] && ok "aistack найден" || no "aistack не найден"
 $AISTACK_BIN version >/dev/null 2>&1 && ok "aistack version работает" || no "version не работает"
 $AISTACK_BIN help >/dev/null 2>&1 && ok "aistack help работает" || no "help не работает"
 
 echo "=== 2. База ==="
-systemctl is-active --quiet caddy && ok "Caddy активен" || no "Caddy не активен"
-systemctl is-active --quiet docker && ok "Docker активен" || no "Docker не активен"
-systemctl is-active --quiet chrony && ok "chrony активен" || sk "chrony не установлен"
+if has_systemctl; then systemctl is-active --quiet caddy && ok "Caddy активен" || no "Caddy не активен"; else sk "systemctl недоступен (macOS) — Caddy"; fi
+if has_systemctl; then systemctl is-active --quiet docker && ok "Docker активен" || no "Docker не активен"; else sk "systemctl недоступен (macOS) — Docker"; fi
+if has_systemctl; then systemctl is-active --quiet chrony && ok "chrony активен" || no "chrony не установлен"; else sk "systemctl недоступен (macOS) — chrony"; fi
 timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes && ok "время синхронизировано" || no "время не синхронизировано"
 [[ -f /etc/apt/preferences.d/aistack ]] && ok "apt pinning применён" || no "apt pinning отсутствует"
 swapon --show 2>/dev/null | grep -q . && ok "swap есть" || sk "swap отсутствует"
@@ -78,7 +81,7 @@ echo "=== 4. Сервисы ==="
 for c in ghostdesk n8n searxng; do
   docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$c" && ok "контейнер $c работает" || sk "$c не запущен"
 done
-systemctl is-active --quiet ollama && ok "Ollama активна" || sk "Ollama не активна"
+if has_systemctl; then systemctl is-active --quiet ollama && ok "Ollama активна" || no "Ollama не активна"; else sk "systemctl недоступен (macOS) — ollama"; fi
 curl -sf --max-time 3 http://127.0.0.1:3000/health/ready >/dev/null 2>&1 && ok "GhostDesk health" || sk "GhostDesk health недоступен"
 curl -sf --max-time 3 http://127.0.0.1:5678 >/dev/null 2>&1 && ok "N8N отвечает" || sk "N8N не отвечает"
 curl -sf --max-time 5 "http://127.0.0.1:8888/search?q=t&format=json" >/dev/null 2>&1 && ok "SearXNG JSON" || sk "SearXNG не отвечает"

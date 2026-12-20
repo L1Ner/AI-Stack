@@ -6,7 +6,7 @@
 pr__oc() { oc_cli "$@"; }
 # агент по умолчанию — main (индекс памяти лежит в его БД)
 pr__agent() { printf 'main'; }
-pr__cfg() { printf '%s' "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json"; }
+pr__cfg() { printf '%s' "$(oc_json_path)"; }
 
 # список всех ссылок на провайдера в конфиге
 provider_refs() {
@@ -128,7 +128,7 @@ except Exception: print('')" 2>/dev/null)
 # cron-задания, где зашита модель провайдера
 provider_cron_refs() {
   local pid="${1:?провайдер}"
-  local db="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite"
+  local db="$(oc_state_dir)/openclaw.sqlite"
   [[ -r "$db" ]] || { echo "нет $db"; return 1; }
   sqlite3 "$db" "select job_id, name from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null | while IFS='|' read -r id name; do
     echo "  $name  ($id)"
@@ -139,7 +139,7 @@ provider_cron_refs() {
 provider_cron_fix() {
   local pid="${1:?провайдер}" model="${2:?новая модель}" dry=0
   [[ "${3:-}" == "--dry-run" ]] && dry=1
-  local db="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite"
+  local db="$(oc_state_dir)/openclaw.sqlite"
   [[ -r "$db" ]] || { echo "нет $db" >&2; return 1; }
 
   local ids
@@ -251,7 +251,7 @@ PY
 # cron-задания, где зашита модель провайдера
 provider_cron_refs() {
   local pid="${1:?провайдер}"
-  local db="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite"
+  local db="$(oc_state_dir)/openclaw.sqlite"
   [[ -r "$db" ]] || { echo "нет $db"; return 1; }
   sqlite3 "$db" "select job_id, name from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null | while IFS='|' read -r id name; do
     echo "  $name  ($id)"
@@ -262,7 +262,7 @@ provider_cron_refs() {
 provider_cron_fix() {
   local pid="${1:?провайдер}" model="${2:?новая модель}" dry=0
   [[ "${3:-}" == "--dry-run" ]] && dry=1
-  local db="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite"
+  local db="$(oc_state_dir)/openclaw.sqlite"
   local u; u=$(id -u openclaw 2>/dev/null) || return 1
   local n=0
   sqlite3 "$db" "select job_id, name, job_json from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null \
@@ -315,7 +315,7 @@ except Exception: pass" 2>/dev/null)
 
   if (( dry )); then
     local cnt
-    cnt=$(sqlite3 "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/state/openclaw.sqlite" \
+    cnt=$(sqlite3 "$(oc_state_dir)/openclaw.sqlite" \
       "select count(*) from cron_jobs where job_json like '%${pid}/%';" 2>/dev/null || echo "?")
     echo "план удаления $pid:"
     echo "  1) cron-задания: $cnt → перевести на ${newmodel:-(не определена)}"
@@ -371,8 +371,8 @@ PY
   echo "→ секреты в store"
   pr__oc secrets store list 2>/dev/null | awk '{print $1}' | while read -r sname; do
     [[ -z "$sname" ]] && continue
-    case "${sname^^}" in
-      *"${pid^^}"*) 
+    case "$(up "$sname")" in
+      *"$(up "$pid")"*) 
         if pr__oc secrets store rm "$sname" --yes >/dev/null 2>&1; then
           echo "   удалён секрет: $sname"
         else

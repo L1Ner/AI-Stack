@@ -383,8 +383,8 @@ for k in ('lastTouchedVersion','writtenBy','writtenByVersion','version','configV
 " 2>/dev/null)
     _cliver=$(oc_user_version 2>/dev/null)
     # версия процесса: ищем package.json рядом с запущенным gateway
-    _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw/(dist/index\.js|package\.json)' | head -1)
-    [[ -z "$_procpath" ]] && _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*git-install[^ ]*' | head -1)
+    _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*openclaw/(dist/index\.js|package\.json)' | head -1 || true)
+    [[ -z "$_procpath" ]] && _procpath=$(ps -eo args 2>/dev/null | grep -oE '/[^ ]*git-install[^ ]*' | head -1 || true)
     _procver=""
     if [[ -n "$_procpath" ]]; then
       local _pkgdir
@@ -1001,7 +1001,7 @@ doctor_data() {
   ts=$(printf '%s' "$last" | awk '{print $1}')
   sid=$(printf '%s' "$last" | awk '{print $3}')
   now=$(date +%s)
-  rt=$(date -d "$ts" +%s 2>/dev/null || echo "$now")
+  rt=$(date_to_epoch "$ts" 2>/dev/null || echo "$now")
   age_h=$(( (now - rt) / 3600 ))
   if (( age_h > 48 )); then
     rep err DATA "последний бэкап ${age_h}ч назад" "aistack backup"

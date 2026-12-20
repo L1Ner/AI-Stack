@@ -3,6 +3,51 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.25] — 2026-12-21
+
+### macOS: полноценная работа (bash 3.2 + BSD-утилиты)
+
+Раньше на маке работали только `version`, `help`, `doctor --json` и `tools/*`.
+Главное меню вообще не запускалось: `/bin/bash` на macOS — **3.2.57**, а код
+использовал bash 4+. Исправлено:
+
+- **`lib/tui.sh` + `lib/core.sh`** — переносимые примитивы:
+  `aa_set/aa_get/aa_has` (эмуляция `declare -A`), `up`/`lo` (вместо `${x^^}`/`${x,,}`),
+  `file_mtime`/`file_size` (`stat -c` → `stat -f`), `sed_i` (GNU/BSD), `date_to_epoch`.
+- **`install/ui/menu.sh`** — убраны `declare -A` (2), `mapfile` (3), `${x^^}`/`${x,,}` (32);
+  меню запускается на macOS.
+- **Пути** — `oc_json_path()` / `oc_state_dir()` / `oc_home()` / `oc_state()`:
+  Linux → `/home/openclaw/.openclaw`, macOS → `$HOME/.openclaw`; заменены жёсткие
+  пути в `oc-tuning`, `tts-tuning`, `telegram-tuning`, `models`, `reasoning`,
+  `provider-remove`, `menu.sh`.
+- **`oc_cli`** — на macOS без пользователя `openclaw`/`runuser`: запуск от текущего.
+- **`require_root`** — на macOS не требуется; read-only команды (`models list`,
+  `reasoning status`) не требуют root и на Linux.
+- **`preflight`** — на macOS не ставит пакеты через apt, подсказывает `brew install`.
+- **`selftest.sh`** — проверки `systemctl` пропускаются, если systemd нет.
+- **`doctor.sh`** — `ps | grep | head` под `pipefail` (SIGPIPE) → `|| true`.
+- **`test-agents.sh`** — путь к конфигу + без `mapfile`; `grep -q` по here-string.
+- **`test-memory-mode.sh`** — понятная ошибка при отсутствии аргументов.
+- **`engine.sh`** — `sed -i` → `sed_i`, `date -d` → `date_to_epoch`.
+
+### Проверено на macOS 27.3 (arm64, bash 3.2.57)
+
+- `bash -n` всех файлов — 0 ошибок; `tests/smoke.sh` 5/5.
+- `tools/audit-constitution.sh` — 0 нарушений; `audit-menu.sh` — 0 проблем.
+- Меню: главный экран, «Настройки», `U) OpenClaw`, `T) Telegram`, `aistack tuning menu`,
+  `aistack tts menu`, «Голос (STT и TTS)» — открываются.
+- CLI: `tuning status voice`, `tts status`, `telegram status`, `models list`,
+  `reasoning status`, `doctor --json`, `report`, `preflight`, `self list` — rc=0 без
+  bash-ошибок.
+- Профиль `prod` на копии прод-конфига — по-прежнему 0 отличий.
+
+### Ограничения macOS
+
+- Mac — **remote-клиент** прод-gateway (`gateway.mode: remote`), локального
+  secret store нет: TTS-ключ RouterAI на маке не читается, поэтому `aistack tts
+  probe/set` требует ключ (на проде работает).
+- systemd/apt/docker-проверки на macOS пропускаются (Linux-only).
+
 ## [0.12.24] — 2026-12-20
 
 ### Исправлено

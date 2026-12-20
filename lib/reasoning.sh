@@ -8,7 +8,7 @@
 reasoning__oc() { oc_cli "$@"; }
 
 reasoning_status() {
-  python3 - "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json" <<'PY'
+  python3 - "$(oc_json_path)" <<'PY'
 import json,sys
 try: d=json.load(open(sys.argv[1]))
 except Exception as e: print('нет конфига:',e); sys.exit(1)
@@ -56,7 +56,7 @@ reasoning_set() {
     python3 -c "
 import json
 try:
-    d=json.load(open('${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json'))
+    d=json.load(open('$(oc_json_path)'))
     for k in (d.get('agents',{}).get('entries') or {}): print(k)
 except Exception: pass" 2>/dev/null | while read -r ag; do
       [[ -z "$ag" ]] && continue
@@ -85,7 +85,7 @@ reasoning_quiet() {
   # Берётся он из agents.defaults.models["<pid>/<mid>"].params.
   if (( dry == 0 )); then
     local _rp
-    _rp=$(python3 - "${OPENCLAW_HOME:-/home/openclaw}/.openclaw/openclaw.json" <<'PYRP'
+    _rp=$(python3 - "$(oc_json_path)" <<'PYRP'
 import json,sys
 try: d=json.load(open(sys.argv[1]))
 except Exception: raise SystemExit

@@ -2556,13 +2556,13 @@ draw_main() {
           models)    python3 -c "
 import json,sys
 try:
-    d=json.load(open("$OC_JSON"))
+    d=json.load(open('$OC_JSON'))
     sys.exit(0 if (d.get('agents',{}).get('defaults',{}).get('model') or {}).get('primary') else 1)
 except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
           memory)    python3 -c "
 import json,sys
 try:
-    d=json.load(open("$OC_JSON"))
+    d=json.load(open('$OC_JSON'))
     sys.exit(0 if (d.get('memory',{}).get('search',{}) or {}).get('model') else 1)
 except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
           stt|tts|web-search|channels)
@@ -2570,7 +2570,7 @@ except Exception: sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
 import json,sys
 k='$k'
 try:
-    d=json.load(open("$OC_JSON"))
+    d=json.load(open('$OC_JSON'))
 except Exception: sys.exit(1)
 if k=='stt': sys.exit(0 if (d.get('tools',{}).get('media',{}) or {}).get('models') else 1)
 if k=='tts':
@@ -2592,7 +2592,7 @@ sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;
   elif ! python3 -c "
 import json,sys
 try:
-    d=json.load(open("$OC_JSON"))
+    d=json.load(open('$OC_JSON'))
     sys.exit(0 if (d.get('agents',{}).get('defaults',{}).get('model') or {}).get('primary') else 1)
 except Exception: sys.exit(1)" 2>/dev/null; then
     hint="Модель агента не выбрана — 1) Сервисы → OpenClaw → Настройки"

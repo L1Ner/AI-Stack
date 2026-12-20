@@ -67,7 +67,7 @@ voice|tts_max_text|tts.maxTextLength|int||Максимум символов на
 voice|tts_fallback_base_url|tts.providers.openai.baseUrl|text||Base URL резервного провайдера openai (routerai: https://routerai.ru/api/v1)
 voice|tts_fallback_api_key|tts.providers.openai.apiKey|json||Ключ резервного провайдера (SecretRef LLM_ROUTERAI_KEY)
 voice|tts_fallback_model|tts.providers.openai.model|text||Резервная TTS-модель (например fish-audio/s3-pro) — провайдер openai с baseUrl RouterAI
-voice|tts_fallback_voice|tts.providers.openai.voice|text||Голос резервной модели (например alloy)
+voice|tts_fallback_voice|tts.providers.openai.speakerVoice|text||Голос резервной модели (например alloy)
 voice|tts_local_command|tts.providers.tts-local-cli.command|text||Команда локального TTS (Piper) — последний резерв
 voice|tts_local_args|tts.providers.tts-local-cli.args|json||Аргументы локального TTS (модель голоса и {{OutputPath}})
 voice|tts_local_format|tts.providers.tts-local-cli.outputFormat|choice|mp3,opus,wav|Формат локального TTS
@@ -83,6 +83,10 @@ reasoning|reason_default|agents.defaults.reasoningDefault|choice|off,on,stream|�
 reasoning|verbose_default|agents.defaults.verboseDefault|choice|off,on,full|Подробный вывод инструментов
 reasoning|params_thinking|agents.defaults.params.chat_template_kwargs.enable_thinking|bool||Передавать enable_thinking=false всем моделям
 session|session_dm_scope|session.dmScope|choice|main,per-peer,per-channel-peer,per-account-channel-peer|Изоляция личных чатов
+talk|talk_provider|talk.provider|text||Провайдер голоса Talk (openrouter = RouterAI)
+talk|talk_mode|talk.realtime.mode|choice|realtime,stt-tts,transcription|Режим Talk: stt-tts — речь→текст→агент→голос
+talk|talk_silence|talk.silenceTimeoutMs|int||Сколько тишины ждать перед отправкой фразы (мс; дефолт 900)
+talk|talk_interrupt|talk.interruptOnSpeech|bool||Прерывать ответ, когда пользователь заговорил
 C
 }
 
@@ -156,6 +160,10 @@ reason_default|Thinking|Показывать reasoning
 verbose_default|Thinking|Подробный вывод инструментов
 params_thinking|Thinking|enable_thinking=false всем моделям
 session_dm_scope|Сессии|Изоляция личных чатов
+talk_provider|Talk|Провайдер голоса
+talk_mode|Talk|Режим (stt-tts)
+talk_silence|Talk|Тишина до отправки, мс
+talk_interrupt|Talk|Прерывать ответ при речи
 M
 }
 
@@ -233,7 +241,7 @@ oct_profiles() {
   cat <<'P'
 prod      всё как на проде: Telegram partial + maxLines 16, TTS inbound +
           Grok eve + Fish Audio резерв, очередь telegram=followup,
-          субагенты prefer/4, thinking выключен
+          субагенты prefer/4, thinking выключен, Talk stt-tts
 telegram  только Telegram-тюнинг (стриминг, реакции, виджеты)
 voice     только голос (TTS inbound + провайдер RouterAI + резерв Fish + экономия)
 agents    только субагенты и reasoning
@@ -291,6 +299,12 @@ oct_profile_apply() {
     queue)
       oct_set queue_telegram followup
       ;;
+    talk)
+      oct_set talk_provider openrouter
+      oct_set talk_mode stt-tts
+      oct_set talk_silence 2000
+      oct_set talk_interrupt true
+      ;;
     *) printf '✗ неизвестный профиль: %s (см. aistack tuning profiles)\n' "$p" >&2; return 1 ;;
   esac
   return 0
@@ -330,6 +344,7 @@ oct_group_name() {
     queue)    printf 'Очередь сообщений' ;;
     reasoning) printf 'Reasoning — thinking и verbose' ;;
     session)  printf 'Сессии — изоляция чатов' ;;
+    talk)     printf 'Talk — голосовой чат в браузере' ;;
     *)        printf '%s' "$1" ;;
   esac
 }
@@ -345,7 +360,7 @@ oct_menu() {
       "  через официальный openclaw config set (hot reload)." "" \
       "  ${B}РАЗДЕЛ${R}")
     i=0; gs=()
-    for g in telegram voice agents queue reasoning session; do
+    for g in telegram voice agents queue reasoning session talk; do
       i=$((i+1)); gs+=("$g")
       n=$(oct_catalog | awk -F'|' -v G="$g" '$1==G{c++} END{print c+0}')
       lines+=("  $(printf '%2d' $i)) $(cpad "$g" 11)$(cpad "$(oct_group_name "$g")" 44)${n} кл.")

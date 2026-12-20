@@ -3,6 +3,32 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.29] — 2026-12-21
+
+### Добавлено
+- **Скорость TTS-моделей** в каталоге: `aistack tts models` и `tts menu`
+  показывают цену **и** среднее время синтеза (замер: один текст ~60 симв.,
+  3 прогона). Каталог отсортирован по скорости:
+  Grok 1.17 с · Fish 1.18 с · Microsoft 1.93 с · ElevenLabs v4 2.09 с ·
+  Gemini Lite 2.76 с.
+- Группа **`talk`** в `aistack tuning` (4 ключа): `talk.provider`,
+  `talk.realtime.mode`, `talk.silenceTimeoutMs`, `talk.interruptOnSpeech`.
+  Каталог вырос до **70 ключей**.
+- Профиль `prod` включает Talk (`openrouter` + `stt-tts`) и `silenceTimeoutMs 2000`.
+
+### Исправлено
+- `tts_fallback_voice` в каталоге смотрел в `tts.providers.openai.voice`,
+  а прод пишет `speakerVoice` → профиль давал 1 отличие. Теперь
+  `speakerVoice`; профиль `prod` снова **0 отличий**.
+
+### Прод
+- `tools.deny`: убран `tts` (7 запретов вместо 8) → инструмент `tts`
+  снова доступен агенту; авто-озвучка не менялась.
+- `plugins.deny`: убран `talk-voice`; добавлен в `plugins.allow` →
+  плагин **enabled**, доступны инструмент `talk_voice` и команда `/voice`.
+- `talk.silenceTimeoutMs: 2000` (было 900) — пауза перед отправкой фразы
+  в браузерном Talk, чтобы не обрывать речь на середине.
+
 ## [0.12.28] — 2026-12-21
 
 ### Исправлено

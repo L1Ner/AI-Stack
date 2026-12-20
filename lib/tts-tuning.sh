@@ -17,23 +17,26 @@ TT_EP="https://routerai.ru/api/v1"
 # ── каталог моделей ────────────────────────────────────────────────
 # Формат: id|подпись|цена_замера|флаги|пояснение
 #   флаги: ru (русские голоса в списке), wav (возвращает WAV), '' 
+# Формат: id|подпись|цена|флаги|пояснение|скорость_с
+#   скорость — среднее из 3 замеров (один и тот же текст ~60 символов), сек.
+#   флаги: ru — есть русские голоса
 tt_catalog() {
   cat <<'C'
-google/gemini-3.8-flash-lite-tts|Gemini 3.8 Flash Lite TTS|0.1151|ru|самая дешёвая, RU ок
-google/gemini-3.8-flash-tts|Gemini 3.8 Flash TTS|0.1662|ru|тот же голос, чуть богаче
-x-ai/grok-voice-tts-1.0|Grok Voice TTS 1.0|0.1513||5 голосов, 20+ языков
-heygen/heygen-voice-1-turbo|HeyGen Voice Turbo|0.0404||очень дёшево, 39 языков
-microsoft/mai-voice-2.1-flash|Microsoft MAI-Voice-2.1 Flash|0.1513|ru|4 русских голоса, 23 языка
-microsoft/mai-voice-2.1|Microsoft MAI-Voice-2.1|0.2219|ru|то же, качественнее
-fish-audio/s3-pro|Fish Audio S3 Pro|0.2652||флагман Fish, живой
-speechify/simba-3.5|Speechify Simba 3.5|0.1513||48 языков, 20 голосов
-qwen/qwen3-tts-1.7b|Qwen3 TTS 1.7B|0.2825|ru|10 языков, 9 голосов
-deepgram/flux-tts|Deepgram Flux TTS|0.4540|ru|239 голосов, 9 русских
-elevenlabs/eleven-flash-v2.5|ElevenLabs Flash v2.5|0.4237||вдвое дешевле v4
-elevenlabs/eleven-v4|ElevenLabs v4|0.8474||дорогая, выразительная
-minimax/speech-2.8-turbo|MiniMax Speech 2.8 Turbo|0.6053||45 голосов
-minimax/speech-2.8-hd|MiniMax Speech 2.8 HD|1.0089||самая дорогая
-hexgrad/kokoro-82m|Kokoro 82M|0.0100||почти бесплатно, но без RU
+x-ai/grok-voice-tts-1.0|Grok Voice TTS 1.0|0.1513||5 голосов, 20+ языков|1.17
+fish-audio/s3-pro|Fish Audio S3 Pro|0.2652||флагман Fish, живой|1.18
+microsoft/mai-voice-2.1|Microsoft MAI-Voice-2.1|0.2219|ru|то же, качественнее|1.93
+elevenlabs/eleven-v4|ElevenLabs v4|0.8474||дорогая, выразительная|2.09
+google/gemini-3.8-flash-lite-tts|Gemini 3.8 Flash Lite TTS|0.1151|ru|самая дешёвая, RU ок|2.76
+google/gemini-3.8-flash-tts|Gemini 3.8 Flash TTS|0.1662|ru|тот же голос, чуть богаче|
+microsoft/mai-voice-2.1-flash|Microsoft MAI-Voice-2.1 Flash|0.1513|ru|4 русских голоса, 23 языка|
+heygen/heygen-voice-1-turbo|HeyGen Voice Turbo|0.0404||очень дёшево, 39 языков|
+speechify/simba-3.5|Speechify Simba 3.5|0.1513||48 языков, 20 голосов|
+qwen/qwen3-tts-1.7b|Qwen3 TTS 1.7B|0.2825|ru|10 языков, 9 голосов|
+deepgram/flux-tts|Deepgram Flux TTS|0.4540|ru|239 голосов, 9 русских|
+elevenlabs/eleven-flash-v2.5|ElevenLabs Flash v2.5|0.4237||вдвое дешевле v4|
+minimax/speech-2.8-turbo|MiniMax Speech 2.8 Turbo|0.6053||45 голосов|
+minimax/speech-2.8-hd|MiniMax Speech 2.8 HD|1.0089||самая дорогая|
+hexgrad/kokoro-82m|Kokoro 82M|0.0100||почти бесплатно, но без RU|
 C
 }
 
@@ -198,14 +201,14 @@ tt_menu() {
     local lines=("  ${B}Основная:${R} ${cur_model:-—} · голос ${cur_voice:-—}" \
       "  ${B}Резерв:${R}   ${fb_model:-—}  ${DIM}(OpenClaw → voice → Резерв)${R}" "" \
       "  Цена — замер на одном тексте (~6 с аудио), единицы биллинга RouterAI." "" \
-      "  ${B}МОДЕЛЬ                              ЦЕНА  ЧЕМ ХОРОША${R}")
+      "  ${B}МОДЕЛЬ                              ЦЕНА   СЕК  ЧЕМ ХОРОША${R}")
     i=0; mids=()
-    while IFS='|' read -r m label cost flags note; do
+    while IFS='|' read -r m label cost flags note spd; do
       [[ -n "$m" ]] || continue
       i=$((i+1)); mids+=("$m")
       local mark="  "
       [[ "$m" == "$cur_model" ]] && mark="${OK}✓${R} "
-      lines+=("  ${mark}$(printf '%2d' $i)) $(cpad "$(ctrunc "$label" 32)" 33)$(cpad "$cost" 7)$(ctrunc "$note" 28)")
+      lines+=("  ${mark}$(printf '%2d' $i)) $(cpad "$(ctrunc "$label" 30)" 31)$(cpad "$cost" 7)$(cpad "${spd:-—}" 5)$(ctrunc "$note" 25)")
     done < <(tt_catalog)
     lines+=("" "  0) Назад")
     _clr
@@ -262,7 +265,8 @@ tt_cli() {
   local sub="${1:-status}"; shift || true
   case "$sub" in
     status|"") tt_status ;;
-    models)    tt_catalog | awk -F'|' '{printf "  %-36s %-30s %8s  %s\n", $1, $2, $3, $5}' ;;
+    models)    printf '  %-36s %-30s %8s %6s  %s\n' "МОДЕЛЬ" "НАЗВАНИЕ" "ЦЕНА" "СЕК" "ЧЕМ ХОРОША"
+               tt_catalog | awk -F'|' '{printf "  %-36s %-30s %8s %6s  %s\n", $1, $2, $3, ($6==""?"—":$6), $5}' ;;
     voices)    tt_voices "${1:?модель}" | sed 's/^/  /' ;;
     set)       tt_set "${1:?модель}" "${2:-}" ;;
     menu)      tt_menu ;;

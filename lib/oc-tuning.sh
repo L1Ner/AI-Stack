@@ -71,6 +71,13 @@ voice|tts_fallback_voice|tts.providers.openai.speakerVoice|text||Голос ре
 voice|tts_local_command|tts.providers.tts-local-cli.command|text||Команда локального TTS (Piper) — последний резерв
 voice|tts_local_args|tts.providers.tts-local-cli.args|json||Аргументы локального TTS (модель голоса и {{OutputPath}})
 voice|tts_local_format|tts.providers.tts-local-cli.outputFormat|choice|mp3,opus,wav|Формат локального TTS
+voice|stt_enabled|tools.media.audio.enabled|bool||Распознавание речи (STT) включено
+voice|stt_language|tools.media.audio.language|text||Язык распознавания (ru)
+voice|stt_timeout|tools.media.audio.timeoutSeconds|int||Таймаут STT, сек
+access|tools_deny|tools.deny|json||Запрещённые инструменты (JSON-массив)
+access|agent_to_agent|tools.agentToAgent.enabled|bool||Агенты могут общаться друг с другом
+access|plugins_deny|plugins.deny|json||Запрещённые плагины (JSON-массив)
+access|plugins_allow|plugins.allow|json||Разрешённые плагины (JSON-массив)
 agents|sub_delegation|agents.defaults.subagents.delegationMode|choice|suggest,prefer|Делегирование субагентам: prefer — раздел Delegation в промпте
 agents|sub_max_concurrent|agents.defaults.subagents.maxConcurrent|int||Сколько субагентов одновременно
 agents|sub_max_children|agents.defaults.subagents.maxChildrenPerAgent|int||Сколько детей у одной сессии
@@ -148,6 +155,13 @@ tts_fallback_voice|Резерв|Голос резервной модели
 tts_local_command|Локальный резерв|Команда Piper
 tts_local_args|Локальный резерв|Аргументы (голос, OutputPath)
 tts_local_format|Локальный резерв|Формат (wav)
+stt_enabled|STT|Распознавание речи включено
+stt_language|STT|Язык распознавания
+stt_timeout|STT|Таймаут STT, сек
+tools_deny|Инструменты|Запрещённые инструменты
+agent_to_agent|Инструменты|Агенты общаются друг с другом
+plugins_deny|Плагины|Запрещённые плагины
+plugins_allow|Плагины|Разрешённые плагины
 sub_delegation|Субагенты|Режим делегирования
 sub_max_concurrent|Субагенты|Субагентов одновременно
 sub_max_children|Субагенты|Детей у одной сессии
@@ -241,7 +255,7 @@ oct_profiles() {
   cat <<'P'
 prod      всё как на проде: Telegram partial + maxLines 16, TTS inbound +
           Grok eve + Fish Audio резерв, очередь telegram=followup,
-          субагенты prefer/4, thinking выключен, Talk stt-tts
+          субагенты prefer/4, thinking выключен, Talk stt-tts (тишина 1000 мс)
 telegram  только Telegram-тюнинг (стриминг, реакции, виджеты)
 voice     только голос (TTS inbound + провайдер RouterAI + резерв Fish + экономия)
 agents    только субагенты и reasoning
@@ -253,10 +267,10 @@ oct_profile_apply() {
   local p="${1:?профиль}"
   case "$p" in
     prod)
-      oct_profile_apply telegram
-      oct_profile_apply voice
-      oct_profile_apply agents
-      oct_profile_apply queue
+      # внутренние вызовы — молча, итог печатает вызывающий
+      { oct_profile_apply telegram; oct_profile_apply voice;
+        oct_profile_apply agents; oct_profile_apply queue;
+        oct_profile_apply talk; oct_profile_apply access; } >/dev/null
       ;;
     telegram)
       oct_set widgets true
@@ -284,6 +298,9 @@ oct_profile_apply() {
       oct_set tts_fallback_api_key '{"source":"store","provider":"store","id":"LLM_ROUTERAI_KEY"}'
       oct_set tts_fallback_model 'fish-audio/s3-pro'
       oct_set tts_fallback_voice alloy
+      oct_set stt_enabled true
+      oct_set stt_language ru
+      oct_set stt_timeout 180
       ;;
     agents)
       oct_set think_default off
@@ -302,8 +319,13 @@ oct_profile_apply() {
     talk)
       oct_set talk_provider openrouter
       oct_set talk_mode stt-tts
-      oct_set talk_silence 2000
-      oct_set talk_interrupt true
+      oct_set talk_silence 1000
+      ;;
+    access)
+      oct_set tools_deny '["x_search","gateway","ask_user","nodes","canvas","music_generate","video_generate"]'
+      oct_set agent_to_agent true
+      oct_set plugins_deny '["google"]'
+      oct_set plugins_allow '["telegram","openai","memory-core","groq","admin-http-rpc","document-extract","file-transfer","memory-wiki","workboard","skill-workshop","tavily","talk-voice","device-pair"]'
       ;;
     *) printf '✗ неизвестный профиль: %s (см. aistack tuning profiles)\n' "$p" >&2; return 1 ;;
   esac
@@ -345,6 +367,7 @@ oct_group_name() {
     reasoning) printf 'Reasoning — thinking и verbose' ;;
     session)  printf 'Сессии — изоляция чатов' ;;
     talk)     printf 'Talk — голосовой чат в браузере' ;;
+    access)   printf 'Доступ — инструменты и плагины' ;;
     *)        printf '%s' "$1" ;;
   esac
 }
@@ -360,7 +383,7 @@ oct_menu() {
       "  через официальный openclaw config set (hot reload)." "" \
       "  ${B}РАЗДЕЛ${R}")
     i=0; gs=()
-    for g in telegram voice agents queue reasoning session talk; do
+    for g in telegram voice agents queue reasoning session talk access; do
       i=$((i+1)); gs+=("$g")
       n=$(oct_catalog | awk -F'|' -v G="$g" '$1==G{c++} END{print c+0}')
       lines+=("  $(printf '%2d' $i)) $(cpad "$g" 11)$(cpad "$(oct_group_name "$g")" 44)${n} кл.")

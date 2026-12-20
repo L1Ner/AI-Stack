@@ -3,6 +3,31 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.30] — 2026-12-21
+
+### Добавлено
+- В каталог `aistack tuning` (77 ключей) добавлены:
+  - **STT** в группе `voice`: `stt_enabled`, `stt_language`, `stt_timeout`;
+  - новая группа **`access`** (4 ключа): `tools.deny`, `agentToAgent`,
+    `plugins.deny`, `plugins.allow`.
+- Профиль `prod` теперь включает Talk и access (STT + deny/allow) —
+  проверено: **0 отличий** от прод-конфига.
+- README: разделы «Mac как клиент OpenClaw» и «Mac как сервер OpenClaw».
+
+### Прод
+- **`device-pair` включён** (`plugins.allow` +, `plugins.deny` −) — доступны
+  `/pair`, `/pair qr`, `/pair pending`, `/pair approve`.
+- **`google`** остался в `plugins.deny` (плагин-провайдер Google, не нужен).
+- `talk.silenceTimeoutMs: 1000` (ровно 1 секунда, как просили).
+
+### Mac: диагностика
+- Node-host (`ai.openclaw.node`, launchd) не запускается: **три версии OpenClaw**
+  (CLI 2026.12.8 · `~/.openclaw/npm` 2026.12.3 · node-runtime 2026.12.5)
+  и БД Mac на schema 42, а node-runtime поддерживает 41 →
+  `gateway.maintenance_required`. Лечится обновлением node-runtime
+  (`openclaw node install --force`).
+- Получен join-code для подключения Mac как node (`devices join-code`).
+
 ## [0.12.29] — 2026-12-21
 
 ### Добавлено

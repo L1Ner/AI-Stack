@@ -115,6 +115,33 @@ brew install jq
 `models list`, `reasoning status`, `doctor`, `report`, `preflight`, `self`.
 Что пропускается: systemd, apt, ufw, fail2ban, docker-проверки, `/proc/meminfo`.
 
+#### Mac как клиент OpenClaw
+
+Самый частый вариант: OpenClaw живёт на сервере, а Mac — рабочее место.
+
+| Что | Как |
+|---|---|
+| Конфиг | `gateway.mode: remote` + `gateway.remote.url` (wss://…) |
+| Подключение узла | `openclaw connect <setup-code>` или мастер-агент `ai.openclaw.node` (launchd) |
+| Проверка | `aistack tuning status` — читает локальный `~/.openclaw/openclaw.json` |
+
+> Примечание: `openclaw` на Mac и сервере должны быть совместимы по схеме
+> БД (`gateway.maintenance_required` = «schema newer»). Если node-runtime
+> отстаёт — обновите OpenClaw на Mac (`npm i -g openclaw@latest`).
+
+#### Mac как сервер OpenClaw
+
+Можно: `gateway.mode: local`, Telegram-бот, TTS/STT — всё то же, что на Linux.
+
+| Что работает | Что нет |
+|---|---|
+| меню AI-Stack, `tuning`, `tts`, `telegram` | systemd-юниты (используется launchd) |
+| локальные резервы: Piper (TTS), whisper.cpp (STT) | apt-пакеты (ставится через brew/pip) |
+| `doctor`, `report`, `preflight` | ufw/fail2ban (macOS firewall) |
+
+Локальный TTS/STT: `aistack tts local on` (Piper) и `aistack stt local on`
+(whisper.cpp — нужен `brew install whisper-cpp`).
+
 ---
 
 ## Интерфейс

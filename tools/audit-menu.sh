@@ -67,7 +67,8 @@ for m in re.finditer(r'^([a-z_][a-z0-9_]*)\(\)\s*\{(.*?)^\}', src, re.M|re.S):
     # пункты объявлены ДО главного case
     items = set()
     for l in lines[:main_case]:
-        for x in re.findall(r'"\s*(\d+)\)\s+\S', l):
+        # только литералы-пункты меню: "  3) текст" как аргумент lines+=(
+        for x in re.findall(r'(?:lines\+=\(|,\s*)"\s*(\d+)\)\s+\S', l):
             items.add(x)
     if not items:
         continue

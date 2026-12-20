@@ -3,6 +3,46 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.23] — 2026-12-20
+
+### UX-аудит меню OpenClaw (глубокие настройки)
+
+- **`lib/tui.sh`** — общие TUI-хелперы (рамка, ANSI-aware выравнивание,
+  ввод). Раньше жили только в `menu.sh`, поэтому `aistack tuning menu` и
+  `aistack tts menu` падали с `ctrunc: command not found`. Дубли из
+  `menu.sh` удалены.
+- **Выравнивание колонок** — `_vstrip`/`_vlen`, ANSI-aware `ctrunc`,
+  `cpad`, `trunc`, `pad`, `row`. Кириллица и цвета больше не «съезжают».
+- **`aistack tuning menu`** переписан: 6 групп → подгруппы
+  (Вид, Стриминг, Реакции, …), `●/○` для bool, ✓ у текущего значения,
+  описания по-человечески. Каталог вырос до **63 ключей**.
+- **Telegram-тюнинг** — единый экран `oct_menu_group telegram`
+  (был дубль плоского списка из 38 ключей).
+- **TTS в меню** переписан на реальный конфиг: провайдер, модель·голос,
+  резерв, суммаризация, auto/mode; выбор резервной модели (Fish Audio)
+  с проверкой синтеза; экономия (summaryModel, maxTextLength).
+- **Исправлено:** «синтез речи» в главном меню и разделе «Голос»
+  показывался как не настроенный (смотрели `tools.tts` вместо `tts.provider`).
+- **Кэш каталога RouterAI** — `/var/cache/aistack/rai-models.json`,
+  TTL 7 дней (был в `/tmp`).
+- `tools/audit-menu.sh` — убрано ложное срабатывание regex.
+
+### Прод: TTS
+
+- **Основная модель — Grok** `x-ai/grok-voice-tts-1.0`, голос `eve`
+  (проверено: mp3 80 КБ, отправлен в Telegram).
+- **Резерв — Fish Audio** `fish-audio/s3-pro`, голос `alloy` — отдельный
+  провайдер `openai` с baseUrl RouterAI. Fallback проверен: при поломке
+  основной модели `tts.convert` вернул `provider: openai` (mp3 36 КБ).
+  Порядок: `openrouter → openai (Fish) → microsoft`.
+- `aistack tts status` показывает резерв.
+
+### Проверено
+
+- Профиль `prod` на копии прод-конфига — 0 отличий.
+- Субагенты на проде: 5 задач (19.12), 4 done, 1 failed (отказ провайдера
+  «high risk», перезапущена как v2) — делегирование работает.
+
 ## [0.12.22] — 2026-12-20
 
 ### Добавлено

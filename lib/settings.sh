@@ -334,7 +334,9 @@ except Exception: sys.exit(1)" 2>/dev/null ;;
 import json,sys
 try:
     d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
-    sys.exit(0 if (d.get('tools',{}).get('tts') or {}) else 1)
+    t=d.get('tts') or {}
+    ok = bool(t.get('provider')) and t.get('auto') not in (None,'off')
+    sys.exit(0 if ok else 1)
 except Exception: sys.exit(1)" 2>/dev/null ;;
     web-search:search_provider) python3 -c "
 import json,sys

@@ -19,34 +19,43 @@ TT_EP="https://routerai.ru/api/v1"
 #   флаги: ru (русские голоса в списке), wav (возвращает WAV), '' 
 tt_catalog() {
   cat <<'C'
-google/gemini-3.8-flash-lite-tts|Gemini 3.8 Flash Lite TTS|0.1151|ru|самая дешёвая из «хороших»; 30 голосов; RU звучит хорошо
-google/gemini-3.8-flash-tts|Gemini 3.8 Flash TTS|0.1662|ru|тот же голос, чуть богаче; 30 голосов
-x-ai/grok-voice-tts-1.0|Grok Voice TTS 1.0|0.1513||5 голосов (eve, ara, rex, sal, leo); 20+ языков, авто-язык
-heygen/heygen-voice-1-turbo|HeyGen Voice Turbo|0.0404||очень дёшево; 39 языков; 24 голоса
-microsoft/mai-voice-2.1-flash|Microsoft MAI-Voice-2.1 Flash|0.1513|ru|4 русских голоса (Masha, Lev, Grant, Harper); 23 языка
-microsoft/mai-voice-2.1|Microsoft MAI-Voice-2.1|0.2219|ru|то же, качественнее (не flash)
-fish-audio/s3-pro|Fish Audio S3 Pro|0.2652||флагман Fish; выразительный; голос не задаётся списком
-speechify/simba-3.5|Speechify Simba 3.5|0.1513||48 языков; 20 голосов
-qwen/qwen3-tts-1.7b|Qwen3 TTS 1.7B|0.2825|ru|10 языков, русский в списке; 9 голосов
-deepgram/flux-tts|Deepgram Flux TTS|0.4540|ru|239 голосов, из них 9 русских (natalia, polina, …)
-elevenlabs/eleven-flash-v2.5|ElevenLabs Flash v2.5|0.4237||ультранизкая задержка; дешевле v4 вдвое
-elevenlabs/eleven-v4|ElevenLabs v4|0.8474||дорогая, самая выразительная; 21 голос
+google/gemini-3.8-flash-lite-tts|Gemini 3.8 Flash Lite TTS|0.1151|ru|самая дешёвая, RU ок
+google/gemini-3.8-flash-tts|Gemini 3.8 Flash TTS|0.1662|ru|тот же голос, чуть богаче
+x-ai/grok-voice-tts-1.0|Grok Voice TTS 1.0|0.1513||5 голосов, 20+ языков
+heygen/heygen-voice-1-turbo|HeyGen Voice Turbo|0.0404||очень дёшево, 39 языков
+microsoft/mai-voice-2.1-flash|Microsoft MAI-Voice-2.1 Flash|0.1513|ru|4 русских голоса, 23 языка
+microsoft/mai-voice-2.1|Microsoft MAI-Voice-2.1|0.2219|ru|то же, качественнее
+fish-audio/s3-pro|Fish Audio S3 Pro|0.2652||флагман Fish, живой
+speechify/simba-3.5|Speechify Simba 3.5|0.1513||48 языков, 20 голосов
+qwen/qwen3-tts-1.7b|Qwen3 TTS 1.7B|0.2825|ru|10 языков, 9 голосов
+deepgram/flux-tts|Deepgram Flux TTS|0.4540|ru|239 голосов, 9 русских
+elevenlabs/eleven-flash-v2.5|ElevenLabs Flash v2.5|0.4237||вдвое дешевле v4
+elevenlabs/eleven-v4|ElevenLabs v4|0.8474||дорогая, выразительная
 minimax/speech-2.8-turbo|MiniMax Speech 2.8 Turbo|0.6053||45 голосов
 minimax/speech-2.8-hd|MiniMax Speech 2.8 HD|1.0089||самая дорогая
-hexgrad/kokoro-82m|Kokoro 82M|0.0100||почти бесплатно, но 8 языков и без явного RU
+hexgrad/kokoro-82m|Kokoro 82M|0.0100||почти бесплатно, но без RU
 C
 }
 
 tt_model_line() { tt_catalog | awk -F'|' -v m="${1:?модель}" '$1==m{print; exit}'; }
 
 # ── голоса модели (из каталога RouterAI / кэш) ────────────────────
-TT_CACHE="${AISTACK_TTS_CACHE:-/tmp/aistack-tts-models.json}"
+# кэш каталога моделей RouterAI: /var/cache/aistack (переживает перезагрузку),
+# иначе /tmp; обновляется, если старше 7 дней
+TT_CACHE="${AISTACK_TTS_CACHE:-/var/cache/aistack/rai-models.json}"
+TT_CACHE_TTL="${AISTACK_TTS_CACHE_TTL:-604800}"
 
 tt_fetch_catalog() {
-  [[ -s "$TT_CACHE" ]] && return 0
-  local key; key=$(tt_key) || return 1
-  curl -s -m 25 -H "Authorization: Bearer $key" "$TT_EP/models" -o "$TT_CACHE" 2>/dev/null || return 1
-  [[ -s "$TT_CACHE" ]] || return 1
+  local key now mtime
+  if [[ -s "$TT_CACHE" ]]; then
+    now=$(date +%s); mtime=$(stat -c %Y "$TT_CACHE" 2>/dev/null || echo 0)
+    (( now - mtime < TT_CACHE_TTL )) && return 0
+  fi
+  # каталог нужен только для списка голосов; без ключа — пробуем старый кэш
+  key=$(tt_key) || { [[ -s "$TT_CACHE" ]] && return 0 || return 1; }
+  mkdir -p "$(dirname "$TT_CACHE")" 2>/dev/null || TT_CACHE=/tmp/aistack-tts-models.json
+  curl -s -m 25 -H "Authorization: Bearer $key" "$TT_EP/models" -o "${TT_CACHE}.tmp" 2>/dev/null || { rm -f "${TT_CACHE}.tmp"; [[ -s "$TT_CACHE" ]] && return 0 || return 1; }
+  if [[ -s "${TT_CACHE}.tmp" ]]; then mv -f "${TT_CACHE}.tmp" "$TT_CACHE"; else rm -f "${TT_CACHE}.tmp"; [[ -s "$TT_CACHE" ]] && return 0 || return 1; fi
 }
 
 # tt_voices <модель> — список голосов (по одному в строке), с фильтром ru для многоязычных
@@ -110,13 +119,19 @@ PY
 }
 
 tt_status() {
-  local auto mode prov model voice sum
+  local auto mode prov model voice sum fb fbvoice fburl
   auto=$(tt_read tts.auto); mode=$(tt_read tts.mode); prov=$(tt_read tts.provider)
   model=$(tt_read tts.providers.openrouter.model); voice=$(tt_read tts.providers.openrouter.speakerVoice)
   sum=$(tt_read tts.summaryModel)
+  fb=$(tt_read tts.providers.openai.model); fbvoice=$(tt_read tts.providers.openai.voice)
+  fburl=$(tt_read tts.providers.openai.baseUrl)
   printf '  провайдер : %s\n' "${prov:-(не задан)}"
-  printf '  модель    : %s\n' "${model:-(не задана)}"
-  printf '  голос     : %s\n' "${voice:-(не задан)}"
+  printf '  основная  : %s · %s\n' "${model:-(не задана)}" "${voice:-(—)}"
+  if [[ -n "$fb" ]]; then
+    printf '  резерв    : %s · %s (провайдер openai, %s)\n' "$fb" "${fbvoice:-(—)}" "${fburl:-свой baseUrl}"
+  else
+    printf '  резерв    : — (не настроен)\n'
+  fi
   printf '  озвучка   : auto=%s mode=%s\n' "${auto:-(—)}" "${mode:-(—)}"
   printf '  суммариз. : %s\n' "${sum:-(основная модель)}"
 }
@@ -143,7 +158,8 @@ tt_probe() {
 # ── запись в конфиг ────────────────────────────────────────────────
 tt_apply() {
   local model="${1:?модель}" voice="${2:-}"
-  oc_cli config set tts.provider openrouter --strict-json >/dev/null 2>&1 || return 1
+  # все значения — валидный JSON (--strict-json), строки в кавычках
+  oc_cli config set tts.provider '"openrouter"' --strict-json >/dev/null 2>&1 || return 1
   oc_cli config set tts.providers.openrouter.baseUrl "\"$TT_EP\"" --strict-json >/dev/null 2>&1 || return 1
   oc_cli config set tts.providers.openrouter.model "\"$model\"" --strict-json >/dev/null 2>&1 || return 1
   if [[ -n "$voice" ]]; then
@@ -164,20 +180,23 @@ tt_set() {
 
 # ── TUI ────────────────────────────────────────────────────────────
 tt_menu() {
-  local a i=0 m line label flags note cost voices cur_model cur_voice
+  local a i=0 m label cost flags note cur_model cur_voice fb_model
   local -a mids=()
   cur_model=$(tt_read tts.providers.openrouter.model)
   cur_voice=$(tt_read tts.providers.openrouter.speakerVoice)
+  fb_model=$(tt_read tts.providers.openai.model)
   while :; do
-    local lines=("  Сейчас: ${cur_model:-—} · ${cur_voice:-—}" "" \
-      "  Цена — замер на одном тексте (~6 с аудио), единицы биллинга RouterAI." "")
+    local lines=("  ${B}Основная:${R} ${cur_model:-—} · голос ${cur_voice:-—}" \
+      "  ${B}Резерв:${R}   ${fb_model:-—}  ${DIM}(OpenClaw → voice → Резерв)${R}" "" \
+      "  Цена — замер на одном тексте (~6 с аудио), единицы биллинга RouterAI." "" \
+      "  ${B}МОДЕЛЬ                              ЦЕНА  ЧЕМ ХОРОША${R}")
     i=0; mids=()
     while IFS='|' read -r m label cost flags note; do
       [[ -n "$m" ]] || continue
       i=$((i+1)); mids+=("$m")
       local mark="  "
-      [[ "$m" == "$cur_model" ]] && mark="✓ "
-      lines+=("  ${mark}$(printf '%2d' $i)) $(cpad "$label" 30) $(printf '%8s' "$cost")  $(ctrunc "$note" 40)")
+      [[ "$m" == "$cur_model" ]] && mark="${OK}✓${R} "
+      lines+=("  ${mark}$(printf '%2d' $i)) $(cpad "$(ctrunc "$label" 32)" 33)$(cpad "$cost" 7)$(ctrunc "$note" 28)")
     done < <(tt_catalog)
     lines+=("" "  0) Назад")
     _clr

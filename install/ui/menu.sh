@@ -19,9 +19,16 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh preflight.sh; do
+for _l in tui.sh oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh preflight.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
+# страховка: TUI-хелперы из lib/tui.sh (если lib не подхватился — ищем рядом)
+if ! declare -F box >/dev/null 2>&1; then
+  for _t in "$ROOT/lib/tui.sh" "$HERE/../../lib/tui.sh"; do
+    [[ -r "$_t" ]] && . "$_t" && break
+  done
+fi
+
 registry_load 2>/dev/null || true
 prov_load 2>/dev/null || true
 
@@ -50,32 +57,7 @@ diag_disk() { df -h / 2>/dev/null | awk 'NR==2{gsub(/%/,"",$5);print $5}'; }
 diag_443()  { ss -ltn 2>/dev/null | grep -q ':443 ' && echo "занят" || echo "свободен"; }
 diag_tun()  { ip -o link show 2>/dev/null | grep -qE 'tun|wg' && echo "есть" || echo "нет"; }
 
-# clear без ошибок при отсутствии TERM (важно для тестов и cron)
-_clr() { command -v clear >/dev/null 2>&1 && [[ -n "${TERM:-}" ]] && clear 2>/dev/null || printf '\033[H\033[2J\033[3J'; }
-
-job_running() { pgrep -f "engine.sh" >/dev/null 2>&1; }
-bar() { local p=${1:-0} n=$(( ${1:-0} / 5 )) i o=""; for ((i=0;i<20;i++)); do (( i<n )) && o+="█" || o+="░"; done; printf '%s' "$o"; }
-
-# выравнивание по символам: printf %-Ns считает байты, кириллица «съезжает»
-ctrunc() {  # ctrunc <строка> <ширина> — обрезка по символам
-  local t="$1" w="${2:-30}"
-  if (( ${#t} > w )); then t="${t:0:$((w-1))}…"; fi
-  printf '%s' "$t"
-}
-
-cpad() {  # cpad <строка> <ширина>
-  local t="$1" w="${2:-20}" n
-  n=$(( w - ${#t} ))
-  (( n < 0 )) && n=0
-  printf '%s%*s' "$t" "$n" ''
-}
-
-trunc() { local t="$1"; (( ${#t} > W )) && t="${t:0:$((W-1))}…"; printf '%s' "$t"; }
-pad()   { local t="$1" n=$(( W - ${#1} )); (( n<0 )) && n=0; printf '%s%*s' "$t" "$n" ''; }
-row()   { local t col="${2:-}"; t=$(trunc "$1"); local body; body=$(pad "$t")
-          [[ -n "$col" ]] && body="${col}${body}${R}"
-          printf '%s║%s %s %s║%s\n' "$C1" "$R" "$body" "$C1" "$R"; }
-hr()    { printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; }
+# _clr / ctrunc / cpad / trunc / pad / row / hr — из lib/tui.sh
 
 colored_log() {
   local line
@@ -1356,7 +1338,7 @@ settings_action_choose() {  # $1=сервис $2=ключ $3=prompt
     models:providers)           opts=("настроить в разделе «Провайдер и модели»") ;;
     models:models_slots)        opts=("настроить роли моделей") ;;
     stt:stt_provider)           opts=("groq" "routerai") ;;
-    tts:tts_setup)              opts=("не озвучивать" "локальный CLI" "Timeweb" "RouterAI") ;;
+    tts:tts_setup)              opts=("открыть настройки TTS") ;;
     web-search:search_provider) opts=("tavily" "searxng") ;;
     *)                          opts=("включено" "выключено") ;;
   esac
@@ -1590,40 +1572,9 @@ role_apply() {
 
 # ── «Telegram-канал: тонкая настройка» ──────────────────────────────
 tg_menu() {
-  local a key path type enum why cur
-  while :; do
-    local lines=("  Настройки канала Telegram в OpenClaw. Применяются сразу (hot reload)." "")
-    lines+=("  $(printf '%-2s' 'КЛЮЧ') $(printf '%-20s' 'ЗНАЧЕНИЕ') ЧТО ДЕЛАЕТ")
-    lines+=("  ${DIM}─────────────────────────────────────────────────────────────────────${R}")
-    local n=0
-    local -a keys=() paths=() types=() enums=() whys=()
-    while IFS='|' read -r key path type enum why; do
-      [[ -n "$key" ]] || continue
-      n=$((n+1))
-      keys+=("$key"); paths+=("$path"); types+=("$type"); enums+=("$enum"); whys+=("$why")
-      cur=$(tg_show_val "$path")
-      [[ "$cur" == "—" ]] && cur="·"
-      lines+=("  $(printf '%2d' $n)) $(printf '%-20s' "$key") $(printf '%-12s' "$(ctrunc "$cur" 12)") $(ctrunc "$why" 30)")
-    done < <(tg_catalog)
-    lines+=("")
-    lines+=("  P) профиль: progress — виджеты + стриминг + реакции + действия")
-    lines+=("  K) профиль: quiet — тихо, без стриминга и реакций")
-    lines+=("  0) Назад")
-    _clr
-    box "Telegram-канал" "${lines[@]}"
-    printf '%s> %s' "$C2" "$R"
-    IFS= read -r a || return 0
-    case "$a" in
-      0) return 0 ;;
-      p|P) tg_profile_apply progress; pause ;;
-      k|K) tg_profile_apply quiet; pause ;;
-      *)
-        if [[ "$a" =~ ^[0-9]+$ ]] && (( a >= 1 && a <= n )); then
-          local i=$((a-1))
-          tg_menu_edit "${keys[$i]}" "${paths[$i]}" "${types[$i]}" "${enums[$i]}" "${whys[$i]}"
-        fi ;;
-    esac
-  done
+  # Единый сгруппированный экран Telegram-настроек (тот же, что «Настройки OpenClaw → telegram»).
+  # Раньше здесь был отдельный плоский список из 38 ключей — дубль каталога.
+  oct_menu_group telegram
 }
 
 # tg_menu_edit <key> <path> <type> <enum> <why> — изменить одну настройку
@@ -1820,127 +1771,128 @@ search_setup() {
 }
 
 tts_setup() {
-  local a prov model voice mode
+  local a
   while :; do
     _clr
+    local prov model voice auto mode sum fb
+    prov=$(tt_read tts.provider); model=$(tt_read tts.providers.openrouter.model)
+    voice=$(tt_read tts.providers.openrouter.speakerVoice)
+    auto=$(tt_read tts.auto); mode=$(tt_read tts.mode)
+    sum=$(tt_read tts.summaryModel); fb=$(tt_read tts.providers.openai.model)
     box "Синтез речи (TTS)" \
-      "  сейчас: провайдер $(profile_get ai.tts_provider 2>/dev/null || echo —)" \
-      "          голос $(profile_get ai.tts_voice 2>/dev/null || echo —)" \
-      "          модель $(profile_get ai.tts_model 2>/dev/null || echo —)" \
+      "  провайдер: ${prov:-—}" \
+      "  модель:    ${model:-—} · голос: ${voice:-—}" \
+      "  резерв:    ${fb:-—} · суммариз.: ${sum:-основная модель}" \
+      "  озвучка:   auto=${auto:-—} · mode=${mode:-—}" \
       "" \
-      "  R) ${B}RouterAI: выбрать модель и голос${R}  — каталог с ценами" \
-      "  1) локальный CLI (espeak-ng)      — без ключей" \
-      "  2) Timeweb (gpt-4o-mini-tts)      — ключ Timeweb" \
-      "  3) RouterAI (fish-audio/s2-pro)   — ключ RouterAI" \
-      "  4) встроенный провайдер (openai/azure/elevenlabs)" \
+      "  1) ${B}Модель и голос RouterAI${R} — каталог с ценами и проверкой" \
+      "  2) Когда отвечать голосом (tts.auto)" \
+      "  3) Резервная модель (fallback: Fish Audio и др.)" \
+      "  4) Экономия: модель суммаризации и лимит символов" \
       "  0) Назад"
-    ask_num "Выбор [0-4, R]: " || continue
+    ask_num "Выбор [0-4]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
-      r|R) tt_menu; continue ;;
-      1) prov="локальный CLI"; model=""; voice="" ;;
-      2) prov="Timeweb (gpt-4o-mini-tts)"; model="openai/gpt-4o-mini-tts"; voice="alloy" ;;
-      3) prov="RouterAI (fish-audio/s2-pro)"; model="fish-audio/s2-pro"; voice="alloy" ;;
-      4) clear; box "Встроенный провайдер" "  1) openai" "  2) azure-speech" "  3) elevenlabs" "  4) minimax" "  5) inworld" "" "  0) Назад"
-         ask_num "Выбор: " || continue
-         case "$REPLY" in
-           1) prov=openai ;; 2) prov=azure-speech ;; 3) prov=elevenlabs ;;
-           4) prov=minimax ;; 5) prov=inworld ;; *) continue ;;
-         esac
-         _clr; box "Параметры $prov" "  модель (пусто — по умолчанию провайдера):"
-         IFS= read -r model
-         box "Параметры $prov" "  голос (пусто — по умолчанию):"
-         IFS= read -r voice ;;
-      *) continue ;;
+      1) tt_menu; continue ;;
+      2) tts_choose_auto; continue ;;
+      3) tts_choose_fallback; continue ;;
+      4) tts_choose_economy; continue ;;
     esac
-
-    # ── ОБЯЗАТЕЛЬНАЯ ПРОВЕРКА перед применением ──────────────────
-    _clr
-    box "Проверка синтеза" \
-      "  провайдер: $prov" \
-      "  модель:    ${model:-по умолчанию}" \
-      "  голос:     ${voice:-по умолчанию}" \
-      "" "  синтезирую тестовую фразу…"
-    if tts_probe "$prov" "$model" "$voice"; then
-      box "Проверка синтеза" "  ${OK}✓ синтез удался — можно применять${R}"
-    else
-      local rc=$?
-      if (( rc == 2 )); then
-        box "Проверка синтеза" "  ${WARN}⚠ встроенный провайдер — проверка не выполнялась${R}" "" \
-          "  конфиг будет записан, но синтез не проверен"
-      else
-        box "Проверка синтеза" "  ${NO}✗ синтез не удался — конфиг НЕ применён${R}" "" \
-          "  проверьте ключ, модель и голос" "" "  Enter — выбрать другой вариант"
-        pause; continue
-      fi
-    fi
-
-    _clr
-    box "Когда озвучивать" \
-      "  1) никогда (off)" \
-      "     озвучивание выключено" \
-      "  2) на голосовые сообщения (inbound)" \
-      "     отвечает голосом только если вы прислали голосовое" \
-      "  3) всегда (always)" \
-      "     каждый ответ — голосом" \
-      "  4) только по запросу (tagged)" \
-      "     агент сам решает, вставляя [[tts:...]]" \
-      "" \
-      "  ⓘ В любом из этих режимов озвучиваются только ФИНАЛЬНЫЕ" \
-      "    ответы (tts.mode = final). Ответы инструментов и служебные" \
-      "    блоки в голос не попадают — чтобы не было лишнего шума." \
-      "    Режим all (озвучивать всё) в интерфейсе не выставляется." \
-      "" "  0) Назад"
-    ask_num "Выбор [0-4]: " || continue
-    case "$REPLY" in
-      1) mode=off ;;
-      2) mode=inbound ;;
-      3) mode=always ;;
-      4) mode=tagged ;;
-      *) continue ;;
-    esac
-
-    profile_set ai.tts_provider "$prov"
-    profile_set ai.tts_model "$model"
-    profile_set ai.tts_voice "$voice"
-    profile_set ai.tts_mode "$mode"
-
-    # локальный режим
-    if [[ "$prov" == "локальный CLI" ]]; then
-      printf '{"tts":{"auto":"%s","mode":"final","provider":"tts-local-cli","providers":{"tts-local-cli":{"command":"espeak-ng","args":["-v","ru","-w","{output}","{text}"]}}}}' "$mode" > /tmp/tts.json
-    else
-      local ep2 kid
-      case "$prov" in
-        "Timeweb (gpt-4o-mini-tts)") ep2="https://api.timeweb.ai/v1"; kid="TIMEWEB_AI_KEY" ;;
-        "RouterAI (fish-audio/s2-pro)") ep2="https://routerai.ru/api/v1"; kid="LLM_ROUTERAI_KEY" ;;
-        *) ep2=""; kid="TTS_API_KEY" ;;
-      esac
-      if [[ -n "$ep2" ]]; then
-        printf '{"tts":{"auto":"%s","mode":"final","provider":"openai","providers":{"openai":{"voice":"%s","model":"%s","baseUrl":"%s","apiKey":{"source":"store","provider":"store","id":"%s"}}}}}' \
-          "$mode" "${voice:-alloy}" "$model" "$ep2" "$kid" > /tmp/tts.json
-      else
-        printf '{"tts":{"auto":"%s","mode":"final","provider":"%s","providers":{"%s":{"voice":"%s"%s}}}}' \
-          "$mode" "$prov" "$prov" "${voice:-}" "${model:+,\"model\":\"$model\"}" > /tmp/tts.json
-      fi
-    fi
-    if python3 -c "import json;json.load(open('/tmp/tts.json'))" 2>/dev/null \
-       && oc config patch --file /tmp/tts.json --dry-run >>"$ST/engine.log" 2>&1 \
-       && oc config patch --file /tmp/tts.json >>"$ST/engine.log" 2>&1; then
-      _clr; box "TTS применён" \
-        "  провайдер: $prov" \
-        "  модель: ${model:-по умолчанию}" \
-        "  голос: ${voice:-по умолчанию}" \
-        "  когда: $mode" \
-        "  что: только финальные ответы (mode=final)"
-      pause
-    else
-      _clr; box "TTS" "  ${WARN}⚠ конфиг не применён — см. лог${R}"; pause
-    fi
-    return 0
   done
 }
 
+# Выбор tts.auto: off | inbound | always | tagged
+tts_choose_auto() {
+  local cur a i=0 opt
+  cur=$(tt_read tts.auto)
+  local -a opts=(off inbound always tagged)
+  local -a desc=("никогда не озвучивать" "только ответы на входящие голосовые" "каждый ответ — голосом (дорого)" "только по метке [[tts:...]]")
+  _clr
+  local lines=("  ${B}Когда отвечать голосом${R}" "" "  сейчас: ${cur:-—}" "")
+  for opt in "${opts[@]}"; do
+    i=$((i+1)); local mk="  "; [[ "$opt" == "$cur" ]] && mk="✓ "
+    lines+=("  ${mk}$i) $(cpad "$opt" 9) ${desc[$((i-1))]}")
+  done
+  lines+=("" "  0) Назад")
+  box "Синтез речи: когда" "${lines[@]}"
+  ask_num "Выбор [0-$i]: " || return 0
+  if [[ "$REPLY" =~ ^[0-9]+$ ]] && (( REPLY >= 1 && REPLY <= i )); then
+    oc_cli config set tts.auto "\"${opts[$((REPLY-1))]}\"" --strict-json >/dev/null 2>&1 \
+      && printf '   ✓ tts.auto = %s\n' "${opts[$((REPLY-1))]}" || printf '   ✗ не удалось\n'
+    pause
+  fi
+}
+
+# Резервная модель: отдельный провайдер openai с baseUrl RouterAI (model fish-audio/s3-pro)
+tts_choose_fallback() {
+  local cur_model cur_voice m v res
+  cur_model=$(tt_read tts.providers.openai.model); cur_voice=$(tt_read tts.providers.openai.voice)
+  _clr
+  box "Резервная модель (fallback)" \
+    "  Если основная модель упадёт, OpenClaw попробует этот провайдер." \
+    "  Это отдельный провайдер openai с baseUrl RouterAI." "" \
+    "  сейчас: модель ${cur_model:-—} · голос ${cur_voice:-—}" "" \
+    "  Enter — оставить как есть" "" \
+    "  модель (например fish-audio/s3-pro):"
+  IFS= read -r m || return 0
+  m="${m:-$cur_model}"
+  box "Резервная модель" "  голос (для Fish Audio обычно alloy; Enter — как есть):"
+  IFS= read -r v || return 0
+  v="${v:-$cur_voice}"
+  [[ -n "$m" ]] || return 0
+  local rkey; rkey=$(tt_key) || { printf '  ✗ нет ключа RouterAI\n'; pause; return 1; }
+  res=$(curl -s -m 60 -o /tmp/tts-fb.bin -w '%{http_code}' -X POST "$TT_EP/audio/speech" \
+    -H "Authorization: Bearer $rkey" -H "Content-Type: application/json" \
+    -d "$(python3 -c "import json,sys; print(json.dumps({'model':sys.argv[1],'input':'Проверка резерва','voice':sys.argv[2],'response_format':'mp3'}))" "$m" "$v")" 2>/dev/null)
+  local sz; sz=$(stat -c%s /tmp/tts-fb.bin 2>/dev/null || echo 0); rm -f /tmp/tts-fb.bin
+  if [[ "$res" != "200" ]] || (( sz < 3000 )); then
+    _clr; box "Резервная модель" "  ${NO}✗ синтез не удался (http=$res, $sz Б)${R}" "" "  конфиг не изменён"; pause; return 1
+  fi
+  oc_cli config set tts.providers.openai \
+    "$(python3 -c "import json,sys; print(json.dumps({'baseUrl':sys.argv[1],'apiKey':{'source':'store','provider':'store','id':'LLM_ROUTERAI_KEY'},'model':sys.argv[2],'voice':sys.argv[3],'responseFormat':'mp3'}, ensure_ascii=False))" "$TT_EP" "$m" "$v")" \
+    --strict-json >/dev/null 2>&1 || { _clr; box "Резервная модель" "  ${NO}✗ не удалось записать конфиг${R}"; pause; return 1; }
+  _clr; box "Резервная модель" "  ${OK}✓ синтез ok, конфиг записан${R}" "" "  модель: $m · голос: $v" "" \
+    "  Порядок fallback: openrouter → openai (резерв) → microsoft"
+  pause
+}
+
+# Экономия: tts.summaryModel и tts.maxTextLength
+tts_choose_economy() {
+  local cur_sum cur_max m x
+  cur_sum=$(tt_read tts.summaryModel); cur_max=$(tt_read tts.maxTextLength)
+  _clr
+  box "Экономия TTS" \
+    "  summaryModel — чем суммаризировать длинный ответ перед озвучкой" \
+    "  (по умолчанию — основная модель, это дорого)." \
+    "  сейчас: ${cur_sum:-основная} · maxTextLength: ${cur_max:-дефолт}" "" \
+    "  1) сменить модель суммаризации" \
+    "  2) сменить maxTextLength" \
+    "  0) Назад"
+  ask_num "Выбор [0-2]: " || return 0
+  case "$REPLY" in
+    1)
+      box "Модель суммаризации" "  введи model id (например routerai/qwen/qwen3.8-flash):"
+      IFS= read -r m || return 0
+      [[ -n "$m" ]] || return 0
+      oc_cli config set tts.summaryModel "\"$m\"" --strict-json >/dev/null 2>&1 \
+        && printf '   ✓ tts.summaryModel = %s\n' "$m" || printf '   ✗ не удалось\n'
+      pause ;;
+    2)
+      box "maxTextLength" "  максимум символов на один синтез (Enter — сбросить в дефолт):"
+      IFS= read -r x || return 0
+      if [[ -z "$x" ]]; then
+        oc_cli config unset tts.maxTextLength >/dev/null 2>&1 && printf '   ✓ сброшено\n' || printf '   (уже не задано)\n'
+      elif [[ "$x" =~ ^[0-9]+$ ]]; then
+        oc_cli config set tts.maxTextLength "$x" --strict-json >/dev/null 2>&1 \
+          && printf '   ✓ tts.maxTextLength = %s\n' "$x" || printf '   ✗ не удалось\n'
+      else
+        printf '   ✗ нужно число\n'
+      fi
+      pause ;;
+    *) return 0 ;;
+  esac
+}
 
 menu_service() {
   local a
@@ -2442,24 +2394,7 @@ aistack_bin() {
 }
 
 
-box() {                      # box "заголовок" "строка" "" "строка" ...
-  local title="$1"; shift
-  printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-  row "$title" "$B"; hr
-  local l
-  for l in "$@"; do
-    if [[ -z "$l" ]]; then row ""; else row "$l"; fi
-  done
-  printf '%s╚%s╝%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"
-}
-ask_num() {                  # ask_num "Выбор [0-9]: " -> REPLY
-  local p="$1" v
-  printf '%s%s%s' "$C2" "$p" "$R"
-  IFS= read -r v || return 1
-  [[ "$v" =~ ^[0-9]+$ ]] || { echo "   нет такого пункта"; sleep 1; REPLY=""; return 1; }
-  REPLY="$v"
-}
-pause() { printf '\n   Enter — продолжить'; read -r _; }
+# box / ask_num / pause — из lib/tui.sh
 run_action() {               # run_action функция [аргументы]
   "$@"; local rc=$?
   (( rc != 0 )) && { printf '%s⚠ действие завершилось с кодом %s%s\n' "$WARN" "$rc" "$R"; }
@@ -2623,7 +2558,9 @@ try:
     d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
 except Exception: sys.exit(1)
 if k=='stt': sys.exit(0 if (d.get('tools',{}).get('media',{}) or {}).get('models') else 1)
-if k=='tts': sys.exit(0 if (d.get('tools',{}).get('tts') or {}) else 1)
+if k=='tts':
+    t=d.get('tts') or {}
+    sys.exit(0 if t.get('provider') and t.get('auto') not in (None,'off') else 1)
 if k=='web-search': sys.exit(0 if (d.get('tools',{}).get('web',{}).get('search') or {}).get('enabled') else 1)
 if k=='channels': sys.exit(0 if (d.get('channels',{}).get('telegram') or {}).get('enabled') else 1)
 sys.exit(1)" 2>/dev/null && { mark="✓"; kc="$OK"; } ;;

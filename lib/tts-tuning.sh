@@ -125,14 +125,21 @@ tt_status() {
   auto=$(tt_read tts.auto); mode=$(tt_read tts.mode); prov=$(tt_read tts.provider)
   model=$(tt_read tts.providers.openrouter.model); voice=$(tt_read tts.providers.openrouter.speakerVoice)
   sum=$(tt_read tts.summaryModel)
-  fb=$(tt_read tts.providers.openai.model); fbvoice=$(tt_read tts.providers.openai.voice)
+  fb=$(tt_read tts.providers.openai.model)
+  fbvoice=$(tt_read tts.providers.openai.speakerVoice); [[ "$fbvoice" == "—" || -z "$fbvoice" ]] && fbvoice=$(tt_read tts.providers.openai.voice)
   fburl=$(tt_read tts.providers.openai.baseUrl)
+  local loc; loc=$(tt_read tts.providers.tts-local-cli.command)
   printf '  провайдер : %s\n' "${prov:-(не задан)}"
   printf '  основная  : %s · %s\n' "${model:-(не задана)}" "${voice:-(—)}"
   if [[ -n "$fb" ]]; then
     printf '  резерв    : %s · %s (провайдер openai, %s)\n' "$fb" "${fbvoice:-(—)}" "${fburl:-свой baseUrl}"
   else
     printf '  резерв    : — (не настроен)\n'
+  fi
+  if [[ -n "$loc" && "$loc" != "—" ]]; then
+    printf '  локальный : Piper (%s)\n' "$loc"
+  else
+    printf '  локальный : — (не включён: aistack tts local on)\n'
   fi
   printf '  озвучка   : auto=%s mode=%s\n' "${auto:-(—)}" "${mode:-(—)}"
   printf '  суммариз. : %s\n' "${sum:-(основная модель)}"

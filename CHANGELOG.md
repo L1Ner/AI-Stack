@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.28] — 2026-12-21
+
+### Исправлено
+- `aistack tts status`: голос резервной Fish Audio читался из `voice`, а лежит
+  в `speakerVoice` → показывался `(—)`. Теперь читается оба поля.
+- `aistack tts status`: добавлена строка «локальный: Piper (…)» или подсказка
+  `aistack tts local on`.
+
 ## [0.12.27] — 2026-12-21
 
 ### Добавлено

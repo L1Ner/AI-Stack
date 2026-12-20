@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.26"
+AISTACK_VERSION="0.12.27"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -90,6 +90,8 @@ source "${AISTACK_ROOT}/lib/telegram-tuning.sh"
 source "${AISTACK_ROOT}/lib/oc-tuning.sh"
 # shellcheck source=lib/tts-tuning.sh
 source "${AISTACK_ROOT}/lib/tts-tuning.sh"
+# shellcheck source=lib/local-voice.sh
+source "${AISTACK_ROOT}/lib/local-voice.sh"
 # shellcheck source=lib/preflight.sh
 source "${AISTACK_ROOT}/lib/preflight.sh"
 # shellcheck source=lib/report.sh
@@ -174,6 +176,9 @@ aistack — обслуживание личного application-сервера
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
   models cron-refs <prov>           cron-задания с этим провайдером
+  tts local status|on|off           локальный резерв TTS (Piper, без сети)
+  stt status                        распознавание речи (STT): провайдеры
+  stt local status|on|off           локальный резерв STT (whisper.cpp)
   tts status                        TTS: модель и голос RouterAI (сейчас)
   tts models                        список TTS-моделей RouterAI с ценами
   tts voices <модель>               голоса модели
@@ -312,7 +317,12 @@ case "$cmd" in
     pf_run "$@"
     exit $? ;;
   tts)
+    if [[ "${1:-}" == "local" ]]; then shift; lv_cli tts "${1:-status}"; exit $?; fi
     tt_cli "$@"
+    exit $? ;;
+  stt)
+    if [[ "${1:-}" == "local" ]]; then shift; lv_cli stt "${1:-status}"; exit $?; fi
+    stt_status
     exit $? ;;
   tuning)
     oct_cli "$@"

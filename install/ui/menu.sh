@@ -19,7 +19,7 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in tui.sh oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh preflight.sh; do
+for _l in tui.sh oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh local-voice.sh preflight.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
 # страховка: TUI-хелперы из lib/tui.sh (если lib не подхватился — ищем рядом)
@@ -1804,8 +1804,9 @@ tts_setup() {
       "  2) Когда отвечать голосом (tts.auto)" \
       "  3) Резервная модель (fallback: Fish Audio и др.)" \
       "  4) Экономия: модель суммаризации и лимит символов" \
+      "  5) ${B}Локальный резерв${R} (Piper, без сети и без денег)" \
       "  0) Назад"
-    ask_num "Выбор [0-4]: " || continue
+    ask_num "Выбор [0-5]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
@@ -1813,6 +1814,7 @@ tts_setup() {
       2) tts_choose_auto; continue ;;
       3) tts_choose_fallback; continue ;;
       4) tts_choose_economy; continue ;;
+      5) tts_local_menu; continue ;;
     esac
   done
 }
@@ -1905,6 +1907,26 @@ tts_choose_economy() {
         printf '   ✗ нужно число\n'
       fi
       pause ;;
+    *) return 0 ;;
+  esac
+}
+
+tts_local_menu() {
+  local a st
+  st=$(lv_tts_installed && echo установлен || echo нет)
+  _clr
+  box "Локальный резерв TTS (Piper)" \
+    "  Синтез на этом же сервере: без интернета, без оплаты." \
+    "  Работает последним в цепочке, если упали Grok, Fish и Microsoft." "" \
+    "  сейчас: ${st}" "" \
+    "  1) включить / проверить установку" \
+    "  2) выключить из конфига (файлы остаются)" \
+    "  0) Назад"
+  ask_num "Выбор [0-2]: " || return 0
+  a="$REPLY"
+  case "$a" in
+    1) _clr; lv_tts_on; pause ;;
+    2) _clr; lv_tts_off; pause ;;
     *) return 0 ;;
   esac
 }

@@ -3,6 +3,41 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.27] — 2026-12-21
+
+### Добавлено
+- **Локальные резервы голоса** (`lib/local-voice.sh`):
+  - `aistack tts local status|on|off` — **Piper** (локальный синтез,
+    последний резерв в цепочке `openrouter → openai → microsoft → tts-local-cli`);
+  - `aistack stt local status|on|off` — **whisper.cpp** (OpenClaw сам
+    подхватывает `local/whisper-cli` как резервный STT).
+  - TUI: «Настройки» → «Голос» → «Синтез речи» → `5) Локальный резерв (Piper)`.
+- В каталог `tuning` добавлены 3 ключа локального TTS (всего 66).
+
+### Прод
+- **TTS-цепочка**: Grok (openrouter) → Fish Audio (openai) → Microsoft →
+  **Piper** (локально, `/opt/aistack/piper-venv` + голос `ru_RU-irina-medium`).
+  Piper проверен: `tts.convert` → `provider: tts-local-cli`, wav.
+- **STT**: Groq → RouterAI → **whisper.cpp** (`whisper-cli`,
+  `/usr/share/whisper-cpp/ggml-base.bin`). OpenClaw видит
+  `local/whisper-cli` (`available:true, configured:true`).
+- **Talk `stt-tts` включён**: `talk.provider: openrouter`,
+  `talk.realtime.mode: stt-tts` → `speech.ready: true`, транскрипция groq.
+
+### macOS
+- README: раздел «macOS» — что нужно и что работает.
+- Полное тестирование на macOS 27.3 (bash 3.2.57): `bash -n` 0 ошибок,
+  smoke 5/5, аудиты 0 нарушений, 16 CLI-команд rc=0 без bash-ошибок,
+  меню и все экраны открываются.
+
+### Прочее
+- Профиль `prod` теперь воспроизводит **все 5** параметров субагентов
+  (`delegationMode`, `maxConcurrent`, `maxChildrenPerAgent`,
+  `runTimeoutSeconds`, `allowAgents`) — проверено: 0 отличий.
+- Выяснено: `tools.deny` (8 инструментов) и `plugins.deny`
+  (`device-pair`, `talk-voice`, `google`) — **не из AI-Stack**, они были
+  в конфиге ещё до нас (самый ранний бэкап 03.12). AI-Stack их не писал.
+
 ## [0.12.26] — 2026-12-21
 
 ### Исправлено

@@ -68,6 +68,9 @@ voice|tts_fallback_base_url|tts.providers.openai.baseUrl|text||Base URL резе
 voice|tts_fallback_api_key|tts.providers.openai.apiKey|json||Ключ резервного провайдера (SecretRef LLM_ROUTERAI_KEY)
 voice|tts_fallback_model|tts.providers.openai.model|text||Резервная TTS-модель (например fish-audio/s3-pro) — провайдер openai с baseUrl RouterAI
 voice|tts_fallback_voice|tts.providers.openai.voice|text||Голос резервной модели (например alloy)
+voice|tts_local_command|tts.providers.tts-local-cli.command|text||Команда локального TTS (Piper) — последний резерв
+voice|tts_local_args|tts.providers.tts-local-cli.args|json||Аргументы локального TTS (модель голоса и {{OutputPath}})
+voice|tts_local_format|tts.providers.tts-local-cli.outputFormat|choice|mp3,opus,wav|Формат локального TTS
 agents|sub_delegation|agents.defaults.subagents.delegationMode|choice|suggest,prefer|Делегирование субагентам: prefer — раздел Delegation в промпте
 agents|sub_max_concurrent|agents.defaults.subagents.maxConcurrent|int||Сколько субагентов одновременно
 agents|sub_max_children|agents.defaults.subagents.maxChildrenPerAgent|int||Сколько детей у одной сессии
@@ -138,6 +141,9 @@ tts_fallback_base_url|Резерв|Base URL резерва
 tts_fallback_api_key|Резерв|Ключ резерва (SecretRef)
 tts_fallback_model|Резерв|Резервная модель (Fish Audio)
 tts_fallback_voice|Резерв|Голос резервной модели
+tts_local_command|Локальный резерв|Команда Piper
+tts_local_args|Локальный резерв|Аргументы (голос, OutputPath)
+tts_local_format|Локальный резерв|Формат (wav)
 sub_delegation|Субагенты|Режим делегирования
 sub_max_concurrent|Субагенты|Субагентов одновременно
 sub_max_children|Субагенты|Детей у одной сессии
@@ -278,6 +284,9 @@ oct_profile_apply() {
       oct_set params_thinking false
       oct_set sub_delegation prefer
       oct_set sub_max_concurrent 4
+      oct_set sub_max_children 8
+      oct_set sub_timeout 3600
+      oct_set sub_allow '["*"]'
       ;;
     queue)
       oct_set queue_telegram followup

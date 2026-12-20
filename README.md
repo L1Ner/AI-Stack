@@ -93,6 +93,28 @@ sudo aistack install
 | Диск | 20 ГБ | 60 ГБ SSD |
 | Доступ | root по SSH | root по ключу |
 
+### macOS
+
+AI-Stack работает и на macOS как **локальный инструмент** (управление
+своим `~/.openclaw` или remote-gateway):
+
+| Компонент | Что нужно |
+|---|---|
+| Shell | `/bin/bash` 3.2 (встроен) или любой новее — код портирован под 3.2 |
+| Утилиты | `curl`, `python3`, `jq`, `sqlite3` (BSD-версии подходят) |
+| OpenClaw | `brew install openclaw` (или свой) |
+| Root | **не нужен** — системные действия (systemd/apt) пропускаются |
+
+```bash
+brew install jq
+./aistack menu        # меню, настройки OpenClaw, TTS, диагностика
+./aistack doctor --json
+```
+
+Что работает на macOS: меню и все экраны, `tuning`, `tts`, `telegram`,
+`models list`, `reasoning status`, `doctor`, `report`, `preflight`, `self`.
+Что пропускается: systemd, apt, ufw, fail2ban, docker-проверки, `/proc/meminfo`.
+
 ---
 
 ## Интерфейс

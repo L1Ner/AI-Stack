@@ -185,6 +185,9 @@ oc_list_copies() {
   done
   for p in "${cand[@]}"; do
     v=$(python3 -c "import json;print(json.load(open('$p/package.json')).get('version','?'))" 2>/dev/null)
-    printf '%s|%s\n' "${v:-?}" "${p/$h/~}"
+    # ~ в замене ${p/$h/~} bash 5 раскрывает в $HOME → показываем через префикс
+    local disp="$p"
+    [[ "$p" == "$h/"* ]] && disp="~/${p#"$h/"}"
+    printf '%s|%s\n' "${v:-?}" "$disp"
   done | sort -u
 }

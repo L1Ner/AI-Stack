@@ -3,6 +3,13 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.32] — 2026-12-21
+
+### Исправлено
+- `aistack versions`: на Linux (bash 5) путь копии печатался как
+  `/root/.openclaw/...` вместо `~/.openclaw/...` — `~` в замене
+  `${p/$h/~}` bash 5 раскрывает в `$HOME`. Теперь префикс.
+
 ## [0.12.31] — 2026-12-21
 
 ### Исправлено

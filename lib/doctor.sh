@@ -418,6 +418,24 @@ except Exception: pass" 2>/dev/null)
       rep ok CORE "версия OpenClaw: $_cliver"
     fi
 
+    # ── несколько копий OpenClaw с разными версиями ────────────────
+    # На маке реально было 5 копий: brew 2026.12.8, ~/.openclaw/npm 2026.12.3,
+    # git-install 2026.12.4, node-runtime 2026.12.4 и 2026.12.5.
+    # node-runtime 2026.12.5 поддерживает schema 41, а БД уже 42 →
+    # node-host падал с gateway.maintenance_required.
+    local _copies _nver _ndup
+    _copies=$(oc_list_copies 2>/dev/null || true)
+    if [[ -n "$_copies" ]]; then
+      _nver=$(printf '%s\n' "$_copies" | awk -F'|' '{print $1}' | sort -u | wc -l | tr -d ' ')
+      _ndup=$(printf '%s\n' "$_copies" | wc -l | tr -d ' ')
+      if (( _nver > 1 )); then
+        rep warn CORE "копий OpenClaw: $_ndup, версий: $_nver — рассинхрон" \
+          "aistack versions — покажет все; лишние: openclaw node uninstall / npm rm -g openclaw"
+      else
+        rep ok CORE "копий OpenClaw: $_ndup, версия одна ($_nver)"
+      fi
+    fi
+
     # ── reasoning: размышления не должны попадать в ответ ──────────
     local _rd _td
     _rd=$(python3 -c "

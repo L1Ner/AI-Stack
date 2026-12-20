@@ -3,6 +3,29 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.31] — 2026-12-21
+
+### Исправлено
+- `aistack versions` на macOS-клиенте молча падал (rc=1, пустой вывод):
+  `oc_gateway_version` возвращал 1, а `set -e` обрывал команду. Теперь
+  `|| true`, и в remote-режиме команда честно пишет «локального gateway нет».
+- `aistack versions` показывает **все действующие копии OpenClaw** на машине
+  (версия + путь). Старые релизы в `git-install/releases` и
+  `node-runtime/releases` не считаются — только активные симлинки.
+- `doctor` (CORE): предупреждение при рассинхроне копий OpenClaw —
+  «копий OpenClaw: N, версий: M — рассинхрон».
+
+### Mac: разобрана причина падений node-host
+- На Mac оказалось 3 действующие копии OpenClaw: brew/npm **2026.12.8**,
+  `~/.openclaw/npm` **2026.12.3**, `node-runtime` **2026.12.5**
+  (плюс старые релизы 2026.12.4/2026.12.5 в `releases/`).
+- БД Mac — state schema **42**; `node-runtime 2026.12.5` умеет только **41** →
+  `gateway.maintenance_required`, node-host падал при каждом старте
+  (`runs=10645`, `last exit code=1`).
+- CLI 2026.12.8 поддерживает schema 42 — с ним БД совместима.
+- `openclaw node uninstall` выполнен: сервис `ai.openclaw.node` снят с
+  launchd (не загружен). Плист остался (EPERM в песочнице) — удалить вручную.
+
 ## [0.12.30] — 2026-12-21
 
 ### Добавлено

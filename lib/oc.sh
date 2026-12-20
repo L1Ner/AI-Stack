@@ -115,16 +115,76 @@ except Exception: pass" 2>/dev/null
 # сводка трёх версий: 0 — совпадают, 1 — расходятся
 oc_versions_check() {
   local cli gw cfg
-  cli=$(oc_user_version); gw=$(oc_gateway_version); cfg=$(oc_config_version)
+  # || true: на macOS-клиенте gateway-процесса нет, и без этого set -e
+  # обрывал команду молча (aistack versions печатал пустоту и rc=1)
+  cli=$(oc_user_version || true); gw=$(oc_gateway_version || true); cfg=$(oc_config_version || true)
+  local remote=""; oc_is_remote && remote=" (remote-клиент)"
   printf 'CLI:      %s\n' "${cli:-нет}"
-  printf 'gateway:  %s\n' "${gw:-нет}"
+  printf 'gateway:  %s\n' "${gw:-нет$remote}"
   printf 'конфиг:   %s\n' "${cfg:-нет}"
+
+  # все локальные копии OpenClaw (на маке их может быть несколько)
+  local copies; copies=$(oc_list_copies)
+  if [[ -n "$copies" ]]; then
+    echo "Копии OpenClaw на этой машине:"
+    printf '%s\n' "$copies" | while IFS='|' read -r v path; do
+      printf '  %-10s %s\n' "$v" "$path"
+    done
+  fi
+
+  # remote-клиент: сверять нечего — gateway на другом хосте
+  if oc_is_remote; then
+    echo "→ режим remote: локального gateway нет, версии сверять не с чем"
+    [[ -n "$cli" ]] && echo "   CLI $cli · конфиг ${cfg:-—}"
+    return 0
+  fi
+
   if [[ -n "$cli" && "$cli" == "$gw" && "$cli" == "$cfg" ]]; then
     echo "→ версии совпадают"
     return 0
   fi
   echo "→ ВЕРСИИ РАСХОДЯТСЯ"
-  [[ -n "$cli" && "$cli" != "$gw" ]] && echo "   CLI ≠ gateway"
-  [[ -n "$cfg" && "$cfg" != "$gw" ]] && echo "   конфиг ≠ gateway"
+  [[ -n "$cli" && -n "$gw" && "$cli" != "$gw" ]] && echo "   CLI ≠ gateway"
+  [[ -n "$cfg" && -n "$gw" && "$cfg" != "$gw" ]] && echo "   конфиг ≠ gateway"
   return 1
+}
+
+# remote-режим (Mac-клиент): gateway на другом хосте
+oc_is_remote() {
+  python3 -c "
+import json
+try:
+    d=json.load(open('$(oc_json_path)'))
+    print('1' if (d.get('gateway') or {}).get('mode')=='remote' else '')
+except Exception: print('')" 2>/dev/null | grep -q 1
+}
+
+# все ДЕЙСТВУЮЩИЕ копии OpenClaw: «версия|путь»
+# Старые релизы в git-install/releases и node-runtime/releases — история для
+# отката, их не считаем; берём только активные (openclaw, current).
+oc_list_copies() {
+  local h; h=$(oc_user_home)
+  local -a cand=() seen=()
+  local p real v
+  for p in \
+    /opt/homebrew/lib/node_modules/openclaw \
+    /usr/local/lib/node_modules/openclaw \
+    /usr/lib/node_modules/openclaw \
+    "$h/.openclaw/npm/lib/node_modules/openclaw" \
+    "$h/.openclaw/git-install/openclaw" \
+    "$h/.openclaw/node-runtime/current/lib/node_modules/openclaw"; do
+    [[ -r "$p/package.json" ]] || continue
+    real=$(cd "$p" 2>/dev/null && pwd -P)
+    # дедуп по реальному пути, показываем короткий (логический)
+    local dup=0 x
+    # bash 3.2: пустой массив под set -u → ${seen[@]+"${seen[@]}"}
+    for x in ${seen[@]+"${seen[@]}"}; do [[ "$x" == "$real" ]] && dup=1; done
+    (( dup )) && continue
+    seen+=("$real")
+    cand+=("$p")
+  done
+  for p in "${cand[@]}"; do
+    v=$(python3 -c "import json;print(json.load(open('$p/package.json')).get('version','?'))" 2>/dev/null)
+    printf '%s|%s\n' "${v:-?}" "${p/$h/~}"
+  done | sort -u
 }

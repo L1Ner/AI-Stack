@@ -41,6 +41,10 @@ row()   { local t col="${2:-}"; t=$(trunc "$1"); local body; body=$(pad "$t")
           printf '%s║%s %s %s║%s\n' "$C1" "$R" "$body" "$C1" "$R"; }
 hr()    { printf '%s╠%s╣%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"; }
 
+# индикатор установки и прогресс-бар (используются в menu.sh)
+job_running() { pgrep -f "engine.sh" >/dev/null 2>&1; }
+bar() { local p=${1:-0} n=$(( ${1:-0} / 5 )) i o=""; for ((i=0;i<20;i++)); do (( i<n )) && o+="█" || o+="░"; done; printf '%s' "$o"; }
+
 box() {                      # box "заголовок" "строка" "" "строка" ...
   local title="$1"; shift
   printf '%s╔%s╗%s\n' "$C1" "$(printf '═%.0s' $(seq 1 $((W+2))))" "$R"

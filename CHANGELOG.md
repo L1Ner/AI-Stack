@@ -3,6 +3,12 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.24] — 2026-12-20
+
+### Исправлено
+- Возвращены `job_running` и `bar` в `lib/tui.sh` — потерялись при удалении
+  дублей из `menu.sh` в 0.12.23 (главное меню сыпало `job_running: command not found`).
+
 ## [0.12.23] — 2026-12-20
 
 ### UX-аудит меню OpenClaw (глубокие настройки)

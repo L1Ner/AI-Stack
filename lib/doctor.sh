@@ -140,8 +140,10 @@ doctor_edge() {
     local pwa keys
     # sshd -T даёт действующий конфиг с учётом Include и порядком файлов
     # без exit в awk: иначе sshd получает SIGPIPE, а pipefail превращает это в rc=141
-    pwa=$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" && !f {print tolower($2); f=1}')
-    [[ -n "$pwa" ]] || pwa="yes"
+    # sshd -T может вернуть rc!=0 (macOS: «no hostkeys available»), а set -e
+    # убивает весь doctor. Поэтому глушим код возврата и проверяем пустоту.
+    pwa=$(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication" && !f {print tolower($2); f=1}' || true)
+    [[ -n "$pwa" ]] || pwa=""
     # без пайпа: awk читает все файлы и считает сам (pipefail+head/grep -c давали SIGPIPE)
     keys=$(awk '/^ssh-/{n++} END{print n+0}' \
              /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys 2>/dev/null || echo 0)
@@ -192,7 +194,7 @@ doctor_edge() {
   if have getent; then
     ip_a=$( { getent ahostsv4 "$domain" 2>/dev/null || true; } | awk 'NR==1{print $1}')
   elif have dig; then
-    ip_a=$( { dig +short A "$domain" 2>/dev/null || true; } | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' | head -1)
+    ip_a=$( { dig +short A "$domain" 2>/dev/null || true; } | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' | head -1 || true)
   fi
   printf '%s' "$ip_a" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || ip_a=""
   server_ip=$(curl -s -m 5 https://api.ipify.org 2>/dev/null || true)
@@ -1165,7 +1167,7 @@ doctor_run() {
   fi
 
   # --notify: отправить итог в Telegram через OpenClaw
-  if (( DOCTOR_NOTIFY )); then
+  if (( ${DOCTOR_NOTIFY:-0} )); then
     doctor_notify
   fi
 

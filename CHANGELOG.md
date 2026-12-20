@@ -3,6 +3,29 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.20] — 2026-12-20
+
+### Исправлено (macOS)
+- `doctor`: `sshd -T` на macOS возвращает rc=1 («no hostkeys available»),
+  а `set -e` убивал весь doctor → `doctor --json` печатал пустоту.
+  Теперь код возврата глушится.
+- `doctor`: пайп `dig | grep | head` падал при `pipefail` → добавлен `|| true`.
+- `doctor`: `DOCTOR_NOTIFY` не объявлена при вызове не из `aistack`
+  (`${DOCTOR_NOTIFY:-0}`).
+- `tests/smoke.sh` теперь проходит на macOS (все 5 проверок).
+
+### Изменено
+- `docs/roadmap.md`: бэклог переписан (закрытые пункты убраны).
+- Удалён пустой `modules.d/`.
+
+### Проверено
+- Все 12 скриптов `tools/*.sh` — rc=0 на macOS.
+- TTS через RouterAI: 17 голосов, все HTTP 200 (microsoft/mai-voice-2.1,
+  deepgram/flux-tts, qwen3-tts, grok-voice-tts, gemini-tts, elevenlabs, fish-audio,
+  minimax). Документ: `docs/spec/tts-routerai.md`.
+- npm publish: токен в `~/.npmrc` недействителен (401/404) — публикация
+  не выполнена, нужен новый токен.
+
 ## [0.12.19] — 2026-12-19
 
 ### Добавлено

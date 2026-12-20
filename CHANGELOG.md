@@ -3,6 +3,26 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.21] — 2026-12-20
+
+### Добавлено
+- **`aistack tuning`** — единый каталог тонких настроек OpenClaw (33 ключа,
+  6 групп: telegram, voice, agents, queue, reasoning, session):
+  `status [группа]`, `set <ключ> <знач>`, `profile <имя>`, `profiles`, `menu`.
+- Профили: `prod` (всё как на проде — проверено: 0 отличий от прод-конфига),
+  `telegram`, `voice`, `agents`, `queue`.
+- TUI: «Настройки» → `U) OpenClaw: тонкая настройка`.
+- `lib/oc-tuning.sh` (~250 строк), подключён в `menu.sh` и `aistack`.
+
+### Изменено (прод)
+- TTS переведён на **ElevenLabs через RouterAI**:
+  `tts.provider: openrouter`, `baseUrl: https://routerai.ru/api/v1`,
+  `model: elevenlabs/eleven-v4`, `speakerVoice: alice`, ключ —
+  SecretRef `LLM_ROUTERAI_KEY`. Fallback — `microsoft`.
+  Проверено: `tts.convert` → mp3 106 КБ, 6.8 с (отправлен в Telegram).
+- `tts.summaryModel: routerai/qwen/qwen3.8-flash` — суммаризация длинных
+  ответов перед TTS идёт через дешёвую модель, а не через основную.
+
 ## [0.12.20] — 2026-12-20
 
 ### Исправлено (macOS)

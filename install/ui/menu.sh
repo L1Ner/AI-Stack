@@ -19,7 +19,7 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh preflight.sh; do
+for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh preflight.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
 registry_load 2>/dev/null || true
@@ -1682,6 +1682,7 @@ settings_menu() {
     lines+=("  P) Показать cloud-init")
     lines+=("  I) Установить сейчас")
     lines+=("  T) ${B}Telegram-канал: тонкая настройка${R}")
+    lines+=("  U) ${B}OpenClaw: тонкая настройка${R}")
     lines+=("  0) Назад")
     _clr
     box "Настройки" "${lines[@]}"
@@ -1693,6 +1694,7 @@ settings_menu() {
       p|P) settings_show ;;
       i|I) settings_install_now ;;
       t|T) tg_menu ;;
+      u|U) oct_menu ;;
       [1-8])
         local nth=0
         while IFS='|' read -r id name filled total mark; do

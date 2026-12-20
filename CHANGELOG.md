@@ -3,6 +3,25 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.22] — 2026-12-20
+
+### Добавлено
+- **`aistack tts`** — выбор TTS-модели и голоса RouterAI из CLI и меню:
+  `status`, `models` (каталог с фактическими ценами), `voices <модель>`,
+  `probe <модель> [голос]`, `set <модель> [голос]` (с проверкой синтеза),
+  `menu`.
+- TUI: «Настройки» → «Голос (STT и TTS)» → `R) RouterAI: выбрать модель и голос`.
+- `lib/tts-tuning.sh` (~245 строк), подключён в `menu.sh` и `aistack`.
+- Голоса фильтруются: для многоязычных моделей показываются только русские
+  (Microsoft — 4, Deepgram — 9).
+
+### Измерено
+- Фактические цены TTS-моделей RouterAI (через `/api/v1/generation`):
+  Gemini 3.8 Flash Lite — ×11 (самая выгодная), Grok Voice — ×15,
+  Microsoft MAI-Voice-2.1 Flash — ×15, ElevenLabs v4 — ×85,
+  MiniMax HD — ×101.
+- Gemini через OpenClaw отдаёт WAV (не mp3), но Telegram проигрывает.
+
 ## [0.12.21] — 2026-12-20
 
 ### Добавлено

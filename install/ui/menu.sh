@@ -19,7 +19,7 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh preflight.sh; do
+for _l in oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh preflight.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
 registry_load 2>/dev/null || true
@@ -1828,15 +1828,17 @@ tts_setup() {
       "          голос $(profile_get ai.tts_voice 2>/dev/null || echo —)" \
       "          модель $(profile_get ai.tts_model 2>/dev/null || echo —)" \
       "" \
+      "  R) ${B}RouterAI: выбрать модель и голос${R}  — каталог с ценами" \
       "  1) локальный CLI (espeak-ng)      — без ключей" \
       "  2) Timeweb (gpt-4o-mini-tts)      — ключ Timeweb" \
       "  3) RouterAI (fish-audio/s2-pro)   — ключ RouterAI" \
       "  4) встроенный провайдер (openai/azure/elevenlabs)" \
       "  0) Назад"
-    ask_num "Выбор [0-4]: " || continue
+    ask_num "Выбор [0-4, R]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
+      r|R) tt_menu; continue ;;
       1) prov="локальный CLI"; model=""; voice="" ;;
       2) prov="Timeweb (gpt-4o-mini-tts)"; model="openai/gpt-4o-mini-tts"; voice="alloy" ;;
       3) prov="RouterAI (fish-audio/s2-pro)"; model="fish-audio/s2-pro"; voice="alloy" ;;

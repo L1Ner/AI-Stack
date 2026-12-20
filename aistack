@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.21"
+AISTACK_VERSION="0.12.22"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -86,6 +86,8 @@ source "${AISTACK_ROOT}/lib/backup-targets.sh"
 source "${AISTACK_ROOT}/lib/telegram-tuning.sh"
 # shellcheck source=lib/oc-tuning.sh
 source "${AISTACK_ROOT}/lib/oc-tuning.sh"
+# shellcheck source=lib/tts-tuning.sh
+source "${AISTACK_ROOT}/lib/tts-tuning.sh"
 # shellcheck source=lib/preflight.sh
 source "${AISTACK_ROOT}/lib/preflight.sh"
 # shellcheck source=lib/report.sh
@@ -170,6 +172,11 @@ aistack — обслуживание личного application-сервера
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
   models cron-refs <prov>           cron-задания с этим провайдером
+  tts status                        TTS: модель и голос RouterAI (сейчас)
+  tts models                        список TTS-моделей RouterAI с ценами
+  tts voices <модель>               голоса модели
+  tts set <модель> [голос]          применить TTS-модель/голос (с проверкой)
+  tts menu                          интерактивный выбор модели и голоса
   tuning status [группа]            тонкие настройки OpenClaw (telegram|voice|agents|queue|reasoning|session)
   tuning set <ключ> <знач>          изменить одну настройку
   tuning profile <имя>              применить профиль (prod|telegram|voice|agents|queue)
@@ -295,6 +302,9 @@ case "$cmd" in
     ;;
   preflight)
     pf_run "$@"
+    exit $? ;;
+  tts)
+    tt_cli "$@"
     exit $? ;;
   tuning)
     oct_cli "$@"

@@ -3,6 +3,15 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.35] — 2026-12-21
+
+### Исправлено
+- `aistack versions`: не находил CLI, установленный Homebrew-формулой
+  `openclaw-cli` (`/opt/homebrew/opt/openclaw-cli/libexec/lib/node_modules/openclaw`
+  и `/usr/local/opt/...`). Теперь brew-копия видна.
+- `aistack versions`: на macOS при пустом списке копий падал с
+  `cand[@]: unbound variable` (bash 3.2, `set -u`).
+
 ## [0.12.34] — 2026-12-21
 
 ### Исправлено

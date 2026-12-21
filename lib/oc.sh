@@ -199,9 +199,13 @@ oc_list_copies() {
   local h; h=$(oc_user_home)
   local -a cand=() seen=()
   local p real v
+  local brew_prefix=""
+  command -v brew >/dev/null 2>&1 && brew_prefix=$(brew --prefix 2>/dev/null || true)
   for p in \
     /opt/homebrew/lib/node_modules/openclaw \
+    /opt/homebrew/opt/openclaw-cli/libexec/lib/node_modules/openclaw \
     /usr/local/lib/node_modules/openclaw \
+    /usr/local/opt/openclaw-cli/libexec/lib/node_modules/openclaw \
     /usr/lib/node_modules/openclaw \
     "$h/.openclaw/npm/lib/node_modules/openclaw" \
     "$h/.openclaw/git-install/openclaw" \
@@ -216,7 +220,7 @@ oc_list_copies() {
     seen+=("$real")
     cand+=("$p")
   done
-  for p in "${cand[@]}"; do
+  for p in ${cand[@]+"${cand[@]}"}; do
     v=$(python3 -c "import json;print(json.load(open('$p/package.json')).get('version','?'))" 2>/dev/null)
     # ~ в замене ${p/$h/~} bash 5 раскрывает в $HOME → показываем через префикс
     local disp="$p"

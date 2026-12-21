@@ -3,6 +3,25 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.37] — 2026-12-21
+
+### Добавлено
+- `aistack doctor --group CORE`: проверка **зависших записей обновлений
+  OpenClaw** (`update_runs` со `status=running`). Из-за такой записи
+  `openclaw status` бесконечно пишет «OpenClaw update in progress: activating»
+  и блокирует новые обновления. Выводится:
+  `⚠ зависшая запись обновления OpenClaw: daba509b · activating · с 2026-12-08`
+  с подсказкой `openclaw update repair --yes`.
+
+### Разобрано
+- На Mac в `~/.openclaw/state/openclaw.sqlite` найдена запись от 8 декабря
+  (обновление 2026.12.3 → 2026.12.4), застрявшая в фазе `activating`.
+  Она и давала строку «Update run: OpenClaw update in progress: activating».
+- `openclaw update --dry-run` при brew-установке отвечает: «This OpenClaw
+  installation is managed by Homebrew. Run: brew upgrade openclaw-cli».
+- `openclaw status` показывает «Update: npm» — это внутренняя классификация
+  `installKind=package`, а не признак npm-установки; обновляется brew-формулой.
+
 ## [0.12.36] — 2026-12-21
 
 ### Исправлено

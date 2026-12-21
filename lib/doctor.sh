@@ -436,6 +436,32 @@ except Exception: pass" 2>/dev/null)
         _ver1=$(printf '%s\n' "$_copies" | awk -F'|' '{print $1}' | sort -u | head -1)
         rep ok CORE "копий OpenClaw: $_ndup, версия одна ($_ver1)"
       fi
+
+      # ── зависшие записи обновлений OpenClaw ──────────────────────
+      # В state/openclaw.sqlite бывает строка update_runs со status=running
+      # и phase=activating, которая остаётся навсегда (например, если
+      # обновление прервали). Из-за неё `openclaw status` пишет
+      # «OpenClaw update in progress: activating» и блокирует новые обновления.
+      local _stuck
+      _stuck=$(python3 - "$(oc_state_schema >/dev/null 2>&1; printf '%s' "$(oc_state_dir)/openclaw.sqlite")" <<'PY2' 2>/dev/null
+import sqlite3, sys, datetime
+try:
+    con = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro&immutable=1', uri=True)
+    rows = con.execute("select run_id, phase, updated_at_ms from update_runs where status='running'").fetchall()
+except Exception:
+    rows = []
+for rid, phase, ts in rows:
+    when = ''
+    if ts:
+        try: when = datetime.datetime.fromtimestamp(int(ts)/1000).strftime('%Y-%m-%d')
+        except Exception: pass
+    print(f"{rid[:8]} · {phase or '?'} · с {when or '?'}")
+PY2
+)
+      if [[ -n "$_stuck" ]]; then
+        rep warn CORE "зависшая запись обновления OpenClaw: $_stuck" \
+          "openclaw update repair --yes"
+      fi
       # совместимость копий со схемой БД: старая копия не откроет новую БД
       # (на маке node-runtime 2026.12.5 умел schema 41, а БД была 42 → падение)
       local _dbs _incompat

@@ -204,6 +204,7 @@ oc_list_copies() {
   for p in \
     /opt/homebrew/lib/node_modules/openclaw \
     /opt/homebrew/opt/openclaw-cli/libexec/lib/node_modules/openclaw \
+    /Applications/OpenClaw.app/Contents/Resources/runtime/lib/node_modules/openclaw \
     /usr/local/lib/node_modules/openclaw \
     /usr/local/opt/openclaw-cli/libexec/lib/node_modules/openclaw \
     /usr/lib/node_modules/openclaw \

@@ -432,7 +432,9 @@ except Exception: pass" 2>/dev/null)
         rep warn CORE "копий OpenClaw: $_ndup, версий: $_nver — рассинхрон" \
           "aistack versions — покажет все; лишние: openclaw node uninstall / npm rm -g openclaw"
       else
-        rep ok CORE "копий OpenClaw: $_ndup, версия одна ($_nver)"
+        local _ver1
+        _ver1=$(printf '%s\n' "$_copies" | awk -F'|' '{print $1}' | sort -u | head -1)
+        rep ok CORE "копий OpenClaw: $_ndup, версия одна ($_ver1)"
       fi
       # совместимость копий со схемой БД: старая копия не откроет новую БД
       # (на маке node-runtime 2026.12.5 умел schema 41, а БД была 42 → падение)
@@ -852,7 +854,7 @@ doctor_secrets() {
 
   has_secret() {
     local want="$1" n
-    for n in "${names[@]:-}"; do
+    for n in ${names[@]+"${names[@]}"}; do
       [[ "$n" == "$want" ]] && return 0
     done
     return 1
@@ -883,10 +885,16 @@ walk(d)
   # 2) GHOSTDESK_MCP_TOKEN живёт в env-файле (store не поддерживает MCP-заголовки)
   if [[ -f /home/openclaw/.openclaw/gateway.systemd.env ]] && \
      grep -q '^GHOSTDESK_MCP_TOKEN=' /home/openclaw/.openclaw/gateway.systemd.env; then
-    missing=("${missing[@]/GHOSTDESK_MCP_TOKEN/}")
+    # bash 3.2 + set -u: пустой массив раскрывать только через ${arr[@]+...}
+    if (( ${#missing[@]} > 0 )); then
+      missing=("${missing[@]/GHOSTDESK_MCP_TOKEN/}")
+    fi
   fi
   # чистим пустые
-  local -a real=(); for m in "${missing[@]}"; do [[ -n "$m" ]] && real+=("$m"); done
+  local -a real=()
+  if (( ${#missing[@]} > 0 )); then
+    for m in "${missing[@]}"; do [[ -n "$m" ]] && real+=("$m"); done
+  fi
   if (( ${#real[@]} == 0 )); then
     rep ok SECRETS "все секреты, на которые ссылается конфиг, на месте"
   else

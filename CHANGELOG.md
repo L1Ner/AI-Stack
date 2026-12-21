@@ -3,6 +3,18 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.36] — 2026-12-21
+
+### Исправлено
+- `aistack doctor` падал на macOS с `missing[@]: unbound variable`
+  (bash 3.2 + `set -u`, пустой массив) → `doctor --json` отдавал пустой вывод.
+  Добавлены guard-ы `${arr[@]+...}` в секции SECRETS.
+- `aistack doctor`: «копий OpenClaw: 2, версия одна (1)» → печатается сама
+  версия (2026.12.16).
+- `aistack versions`: добавлен встроенный runtime приложения
+  `/Applications/OpenClaw.app/Contents/Resources/runtime/...` — теперь видно
+  обе копии: brew-CLI и app-runtime (обе 2026.12.16, schema 42).
+
 ## [0.12.35] — 2026-12-21
 
 ### Исправлено

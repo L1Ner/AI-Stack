@@ -442,7 +442,7 @@ except Exception: pass" 2>/dev/null)
         _incompat=""
         while IFS='|' read -r _cv _cp; do
           [[ -n "$_cp" ]] || continue
-          local _abs="$_cp"; [[ "$_cp" == "~/"* ]] && _abs="$HOME/${_cp#\~/}"
+          local _abs="$_cp"; [[ "$_cp" == "~/"* ]] && _abs="$(oc_user_home)/${_cp#\~/}"
           local _cs; _cs=$(oc_copy_schema "$_abs" 2>/dev/null || true)
           if [[ -n "$_cs" ]] && (( _cs < _dbs )); then
             _incompat="$_incompat ${_cv}(schema $_cs)"

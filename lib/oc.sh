@@ -124,15 +124,15 @@ oc_versions_check() {
   printf 'конфиг:   %s\n' "${cfg:-нет}"
 
   # все локальные копии OpenClaw (на маке их может быть несколько)
-  local copies dbschema; copies=$(oc_list_copies); dbschema=$(oc_state_schema || true)
+  local copies dbschema h; copies=$(oc_list_copies); dbschema=$(oc_state_schema || true); h=$(oc_user_home)
   if [[ -n "$copies" ]]; then
     [[ -n "$dbschema" ]] && echo "Схема БД OpenClaw: $dbschema"
     echo "Копии OpenClaw на этой машине:"
     printf '%s\n' "$copies" | while IFS='|' read -r v path; do
       local cs=""
-      # путь с ~ обратно в абсолютный, чтобы найти dist
-      # ~ в шаблоне ${path#~/} раскрывается в $HOME → экранируем
-      local abs="$path"; [[ "$path" == "~/"* ]] && abs="$HOME/${path#\~/}"
+      # ~ обратно в абсолютный путь: раскрываем от oc_user_home (не от $HOME —
+      # на Linux-сервере AI-Stack запущен от root, а OpenClaw живёт в /home/openclaw)
+      local abs="$path"; [[ "$path" == "~/"* ]] && abs="$h/${path#\~/}"
       cs=$(oc_copy_schema "$abs" 2>/dev/null || true)
       printf '  %-10s %-10s%s\n' "$v" "${cs:+schema $cs}" "$path"
     done

@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.34] — 2026-12-21
+
+### Исправлено
+- `aistack versions` / `doctor`: схема копии OpenClaw не определялась на
+  Linux-сервере — `~` раскрывалась в `$HOME` (у root это `/root`), а не в
+  домашний каталог OpenClaw (`/home/openclaw`). Теперь `~` раскрывается от
+  `oc_user_home`.
+
 ## [0.12.33] — 2026-12-21
 
 ### Добавлено

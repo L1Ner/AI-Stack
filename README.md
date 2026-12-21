@@ -122,12 +122,21 @@ brew install jq
 | Что | Как |
 |---|---|
 | Конфиг | `gateway.mode: remote` + `gateway.remote.url` (wss://…) |
-| Подключение узла | `openclaw connect <setup-code>` или мастер-агент `ai.openclaw.node` (launchd) |
-| Проверка | `aistack tuning status` — читает локальный `~/.openclaw/openclaw.json` |
+| Подключение узла | `openclaw connect <setup-code>` или `devices join-code` на сервере |
+| GUI | `brew install --cask openclaw` → OpenClaw.app (авто-обновление) |
+| CLI | `brew install openclaw-cli` **или** `npm i -g openclaw` (один канал!) |
+| Проверка | `aistack versions`, `aistack doctor --group CORE` |
 
-> Примечание: `openclaw` на Mac и сервере должны быть совместимы по схеме
-> БД (`gateway.maintenance_required` = «schema newer»). Если node-runtime
-> отстаёт — обновите OpenClaw на Mac (`npm i -g openclaw@latest`).
+**Важно: один канал установки.** Не смешивайте Homebrew и npm — получите
+две-три копии OpenClaw с разными версиями. `openclaw node install` и
+`openclaw gateway install` дополнительно создают служебные копии в
+`~/.openclaw/npm` и `~/.openclaw/node-runtime`; на Mac-клиенте их ставить
+не нужно.
+
+> Совместимость по схеме БД: копия OpenClaw со старой схемой не откроет
+> новую БД (`gateway.maintenance_required`). `aistack versions` показывает
+> схему каждой копии и схемы БД; `aistack doctor` предупреждает о
+> несовместимых копиях.
 
 #### Mac как сервер OpenClaw
 

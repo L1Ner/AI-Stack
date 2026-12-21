@@ -3,6 +3,17 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.33] — 2026-12-21
+
+### Добавлено
+- `aistack versions`: показывает **схему БД OpenClaw** и **схему каждой копии**
+  (`oc_state_schema`, `oc_copy_schema`).
+- `aistack doctor --group CORE`: предупреждение, если копия OpenClaw старее
+  схемы БД — «копии со старой схемой БД (нужна 42): 2026.12.3(schema 41)…».
+  Именно это ломало node-host на Mac (`gateway.maintenance_required`).
+- README: Mac-клиент — один канал установки (brew **или** npm, не оба),
+  GUI через `brew install --cask openclaw`, CLI через `brew install openclaw-cli`.
+
 ## [0.12.32] — 2026-12-21
 
 ### Исправлено

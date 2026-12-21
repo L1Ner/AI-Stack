@@ -434,6 +434,27 @@ except Exception: pass" 2>/dev/null)
       else
         rep ok CORE "копий OpenClaw: $_ndup, версия одна ($_nver)"
       fi
+      # совместимость копий со схемой БД: старая копия не откроет новую БД
+      # (на маке node-runtime 2026.12.5 умел schema 41, а БД была 42 → падение)
+      local _dbs _incompat
+      _dbs=$(oc_state_schema 2>/dev/null || true)
+      if [[ -n "$_dbs" ]]; then
+        _incompat=""
+        while IFS='|' read -r _cv _cp; do
+          [[ -n "$_cp" ]] || continue
+          local _abs="$_cp"; [[ "$_cp" == "~/"* ]] && _abs="$HOME/${_cp#\~/}"
+          local _cs; _cs=$(oc_copy_schema "$_abs" 2>/dev/null || true)
+          if [[ -n "$_cs" ]] && (( _cs < _dbs )); then
+            _incompat="$_incompat ${_cv}(schema $_cs)"
+          fi
+        done <<< "$_copies"
+        if [[ -n "$_incompat" ]]; then
+          rep warn CORE "копии со старой схемой БД (нужна $_dbs):$_incompat" \
+            "обновить или удалить эти копии — иначе сервис упадёт с gateway.maintenance_required"
+        else
+          rep ok CORE "все копии OpenClaw совместимы со схемой БД $_dbs"
+        fi
+      fi
     fi
 
     # ── reasoning: размышления не должны попадать в ответ ──────────

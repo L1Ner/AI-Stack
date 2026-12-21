@@ -124,11 +124,17 @@ oc_versions_check() {
   printf 'конфиг:   %s\n' "${cfg:-нет}"
 
   # все локальные копии OpenClaw (на маке их может быть несколько)
-  local copies; copies=$(oc_list_copies)
+  local copies dbschema; copies=$(oc_list_copies); dbschema=$(oc_state_schema || true)
   if [[ -n "$copies" ]]; then
+    [[ -n "$dbschema" ]] && echo "Схема БД OpenClaw: $dbschema"
     echo "Копии OpenClaw на этой машине:"
     printf '%s\n' "$copies" | while IFS='|' read -r v path; do
-      printf '  %-10s %s\n' "$v" "$path"
+      local cs=""
+      # путь с ~ обратно в абсолютный, чтобы найти dist
+      # ~ в шаблоне ${path#~/} раскрывается в $HOME → экранируем
+      local abs="$path"; [[ "$path" == "~/"* ]] && abs="$HOME/${path#\~/}"
+      cs=$(oc_copy_schema "$abs" 2>/dev/null || true)
+      printf '  %-10s %-10s%s\n' "$v" "${cs:+schema $cs}" "$path"
     done
   fi
 
@@ -157,6 +163,33 @@ try:
     d=json.load(open('$(oc_json_path)'))
     print('1' if (d.get('gateway') or {}).get('mode')=='remote' else '')
 except Exception: print('')" 2>/dev/null | grep -q 1
+}
+
+# state-схема БД OpenClaw (0 если БД нет)
+oc_state_schema() {
+  local db; db="$(oc_state_dir)/openclaw.sqlite"
+  [[ -r "$db" ]] || return 1
+  python3 - "$db" <<'PY' 2>/dev/null
+import sqlite3, sys
+try:
+    con = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro&immutable=1', uri=True)
+    print(con.execute('pragma user_version').fetchone()[0])
+except Exception:
+    try:
+        con = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True)
+        print(con.execute('pragma user_version').fetchone()[0])
+    except Exception:
+        pass
+PY
+}
+
+# state-схема, которую поддерживает конкретная копия OpenClaw
+oc_copy_schema() {  # oc_copy_schema <каталог openclaw>
+  local d="$1" f
+  [[ -d "$d/dist" ]] || return 1
+  f=$(ls "$d"/dist/openclaw-schema-versions*.mjs 2>/dev/null | head -1)
+  [[ -n "$f" ]] || return 1
+  grep -oE 'OPENCLAW_STATE_SCHEMA_VERSION=[0-9]+' "$f" 2>/dev/null | head -1 | cut -d= -f2
 }
 
 # все ДЕЙСТВУЮЩИЕ копии OpenClaw: «версия|путь»

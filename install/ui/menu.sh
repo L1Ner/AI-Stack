@@ -19,7 +19,7 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in tui.sh oc.sh core.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh local-voice.sh preflight.sh; do
+for _l in tui.sh oc.sh core.sh model-probe.sh models.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh local-voice.sh preflight.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
 # страховка: TUI-хелперы из lib/tui.sh (если lib не подхватился — ищем рядом)
@@ -750,7 +750,8 @@ d=json.load(open(sys.argv[1])); pid=sys.argv[2]
 rows=d.get('data', d if isinstance(d,list) else [])
 for m in rows:
     i=m.get('id') or m.get('name')
-    if i: print(f"{pid}/{i}")
+    # алиасы RouterAI с ведущей ~ для OpenClaw бесполезны (он срезает ~ → 400)
+    if i and not str(i).startswith('~'): print(f"{pid}/{i}")
 PY
   done < <(prov_list)
 }
@@ -763,6 +764,20 @@ apply_slots() {
   im=$(profile_get ai.imageModel 2>/dev/null); ig=$(profile_get ai.imageGenModel 2>/dev/null)
   v=$(profile_get ai.voiceModel 2>/dev/null); p=$(profile_get ai.pdfModel 2>/dev/null)
   [[ -z "$m" ]] && return 0
+  # алиасы RouterAI (~...) → канонические ID; модель должна быть объявлена
+  m=$(models_resolve_ref "$m" 2>/dev/null || printf '%s' "$m")
+  if [[ -n "$f" ]]; then
+    local _f2="" _one
+    for _one in ${f//,/ }; do
+      _f2="${_f2:+$_f2,}$(models_resolve_ref "$_one" 2>/dev/null || printf '%s' "$_one")"
+    done
+    f="$_f2"
+  fi
+  models_ensure_ref "$m" >/dev/null 2>&1 || true
+  if [[ -n "$f" ]]; then
+    local _one
+    for _one in ${f//,/ }; do models_ensure_ref "$_one" >/dev/null 2>&1 || true; done
+  fi
   python3 - "$m" "$f" "$u" "$d" "$im" "$ig" "$v" "$p" <<'PY' > /tmp/slots.patch.json 2>/dev/null
 import json,sys
 m,f,u,d,im,ig,v,p=sys.argv[1:9]
@@ -782,8 +797,11 @@ json.dump({"agents":{"defaults":out}},open(1,"w"),ensure_ascii=False)
 PY
   oc config patch --file /tmp/slots.patch.json --dry-run >>"$ST/engine.log" 2>&1 \
     && oc config patch --file /tmp/slots.patch.json >>"$ST/engine.log" 2>&1 \
-    && return 0
-  return 1
+    || return 1
+  # сессии с закреплённой моделью (modelOverrideSource) — сбрасываем,
+  # иначе после смены default они продолжат ходить в старую модель
+  models_clear_session_overrides >/dev/null 2>&1 || true
+  return 0
 }
 prov_of_model() {   # $1=tw/model -> id провайдера
   printf '%s' "${1%%/*}"

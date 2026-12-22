@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.37"
+AISTACK_VERSION="0.12.38"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -132,6 +132,10 @@ aistack — обслуживание личного application-сервера
   models provider <id> <baseUrl> <secretRef> <json>
   models unattended-apply        применить провайдера из AISTACK_PROVIDER+AI_KEY (для unattended)
   models roles <primary> [fallback] [utility] [image]
+                                     сменить модель: алиасы ~ → канонические ID,
+                                     объявить модель, enable_thinking=false,
+                                     сбросить закреплённые модели сессий, проверить
+  models verify <prov>/<model>       проверить модель одним запросом (infer model run)
   models policy <json>
   models agents                     модели всех агентов
   models agent <id> <model>         модель конкретного агента
@@ -273,6 +277,7 @@ case "$cmd" in
       provider) models_add_provider "$@" ;;
       unattended-apply) ua_apply_provider ;;
       roles)    models_set_roles "$@" ;;
+      verify)   models_verify_ref "$@" ;;
       policy)   models_set_policy "$@" ;;
       providers) provider_status "$@" ;;
       remove)   provider_remove_safe "$@" ;;
@@ -282,7 +287,7 @@ case "$cmd" in
       agent-reset) models_reset_agent "$@" ;;
       reasoning) models_set_reasoning "$@" ;;
       reasoning-status) models_reasoning_status "$@" ;;
-      *) echo "models: list|add|catalogs|refs|status|key|provider|roles|policy|agents|agent|remove" >&2; exit 1 ;;
+      *) echo "models: list|add|catalogs|refs|status|key|provider|roles|verify|policy|agents|agent|remove" >&2; exit 1 ;;
     esac
     exit $?
     ;;

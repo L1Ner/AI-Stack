@@ -3,6 +3,35 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.38] — 2026-12-22
+
+### Добавлено
+- `aistack models roles <primary> [fallback]` теперь выполняет полную
+  процедуру смены модели:
+  1. разрешает алиасы провайдера (`~deepseek/deepseek-v4-flash-latest` →
+     канонический `deepseek/deepseek-v4.1-flash-1214`) — OpenClaw срезает
+     ведущую `~`, из-за чего RouterAI отвечает `400 Model not found`;
+  2. добавляет модель в `models.providers.<pid>.models`, если её нет;
+  3. выставляет `agents.defaults.models["<pid>/<mid>"].params.chat_template_kwargs.enable_thinking=false`;
+  4. ставит primary + fallbacks;
+  5. сбрасывает закреплённые модели сессий (`modelOverrideSource`) через
+     gateway RPC `sessions.list` / `sessions.patch {key, model:null}`
+     (только для основного агента `agent:main:*`);
+  6. проверяет модель запросом `openclaw infer model run`.
+- `aistack models verify <prov>/<model>` — проверка модели одним запросом.
+- `lib/model-probe.sh`: `mp__key` ищет ключ ещё и в secret-store OpenClaw
+  (`state/openclaw.sqlite`, таблица `secret_store_entries`) — на проде
+  `LLM_ROUTERAI_KEY` лежит только там.
+- Меню: `all_models` не показывает алиасы `~`; `apply_slots` резолвит
+  алиасы, объявляет модели и сбрасывает закреплённые модели сессий.
+
+### Разобрано
+- RouterAI отдаёт «latest»-алиасы с ведущей `~`; OpenClaw
+  (`normalizeOpenRouterModelFamilyId`) срезает `~` перед запросом →
+  провайдер отвечает 400. Канонический ID берём из каталога по `name`.
+- Основная сессия `agent:main:main` после смены default продолжала ходить
+  в старую модель, пока не сбросить `modelOverride` через `sessions.patch`.
+
 ## [0.12.37] — 2026-12-21
 
 ### Добавлено

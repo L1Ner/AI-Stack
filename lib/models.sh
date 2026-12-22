@@ -133,9 +133,190 @@ PY3
   fi
 }
 
+
+# ── Процедура смены модели (учтены грабли OpenClaw + RouterAI) ────────
+# 1) RouterAI отдаёт алиасы с ведущей «~» (~deepseek/deepseek-v4-flash-latest).
+#    OpenClaw срезает «~» перед запросом (normalizeOpenRouterModelFamilyId)
+#    → провайдер отвечает 400 Model not found. Алиас нужно заменить на
+#    канонический ID (deepseek/deepseek-v4.1-flash-1214).
+# 2) Модель должна быть объявлена в models.providers.<pid>.models и в
+#    agents.defaults.models["<pid>/<mid>"].params (enable_thinking=false).
+# 3) Сессии могут держать закреплённую модель (modelOverrideSource=user) —
+#    после смены default они продолжают ходить в старую модель. Сбрасываем
+#    через gateway RPC sessions.patch {key, model: null}.
+
+# Разрешить <pid>/<mid>: вернуть канонический <pid>/<mid> (stdout).
+# Если mid — алиас (~...), ищем канонический ID по имени модели в каталоге
+# провайдера; если каталог недоступен — просто снимаем «~».
+models_resolve_ref() {
+  local ref="${1:?провайдер/модель}"
+  local pid="${ref%%/*}" mid="${ref#*/}"
+  [[ -n "$pid" && -n "$mid" && "$pid" != "$ref" ]] || { printf '%s' "$ref"; return 0; }
+
+  local state base key tmp
+  state=$(oc_state)
+  base=$(python3 -c "
+import json
+try:
+    d=json.load(open('$state/openclaw.json'))
+    print((d.get('models',{}).get('providers',{}).get('$pid') or {}).get('baseUrl',''))
+except Exception: pass" 2>/dev/null)
+  key=$(mp__key "LLM_$(up "$pid")_KEY" 2>/dev/null || true)
+
+  local resolved=""
+  if [[ -n "$base" ]]; then
+    tmp=$(mktemp)
+    if [[ -n "$key" ]]; then
+      curl -s -m 20 -H "Authorization: Bearer $key" "${base%/}/models" -o "$tmp" 2>/dev/null || true
+    else
+      curl -s -m 20 "${base%/}/models" -o "$tmp" 2>/dev/null || true
+    fi
+    resolved=$(python3 - "$tmp" "$mid" <<'PYRES'
+import json,sys
+try:
+    d=json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+mid=sys.argv[2]
+rows=d.get('data') if isinstance(d,dict) else d
+if not isinstance(rows,list): sys.exit(0)
+by_id={}
+for m in rows:
+    if isinstance(m,dict) and m.get('id'): by_id[m['id']]=m.get('name') or ''
+if mid in by_id and not mid.startswith('~'):
+    print(mid); sys.exit(0)
+alias = mid if mid.startswith('~') else '~'+mid
+if alias in by_id:
+    name=by_id[alias]
+    for i,n in by_id.items():
+        if not i.startswith('~') and name and n==name:
+            print(i); sys.exit(0)
+PYRES
+)
+    rm -f "$tmp"
+  fi
+  if [[ -z "$resolved" ]]; then
+    resolved="${mid#\~}"
+  fi
+  printf '%s/%s' "$pid" "$resolved"
+}
+
+# Убедиться, что модель объявлена у провайдера и ей выключен thinking.
+models_ensure_ref() {
+  local ref="${1:?провайдер/модель}"
+  local pid="${ref%%/*}" mid="${ref#*/}"
+  local state; state=$(oc_state)
+
+  local have
+  have=$(python3 -c "
+import json
+try:
+    d=json.load(open('$state/openclaw.json'))
+    ids=[m.get('id') for m in (d.get('models',{}).get('providers',{}).get('$pid') or {}).get('models',[])]
+    print('1' if '$mid' in ids else '0')
+except Exception: print('0')" 2>/dev/null)
+  if [[ "$have" != "1" ]]; then
+    echo "  модель $pid/$mid не объявлена — добавляю"
+    models_add_one "$pid/$mid" --no-probe >/dev/null 2>&1 || true
+  fi
+
+  # params enable_thinking=false (как у остальных моделей провайдера)
+  case "$mid" in
+    *embed*|*rerank*|*bge*|*whisper*|*asr*|*tts*) ;;
+    *)
+      local patch
+      patch=$(python3 - "$state/openclaw.json" "$pid" "$mid" <<'PYRP'
+import json,sys
+cfg,pid,mid=sys.argv[1:4]
+d=json.load(open(cfg))
+cur=((d.get('agents') or {}).get('defaults') or {}).get('models') or {}
+out=dict(cur)
+key=f"{pid}/{mid}"
+e=dict(out.get(key) or {})
+p=dict(e.get('params') or {})
+p['chat_template_kwargs']={'enable_thinking':False}
+e['params']=p
+out[key]=e
+print(json.dumps({"agents":{"defaults":{"models":out}}},ensure_ascii=False))
+PYRP
+)
+      printf '%s\n' "$patch" > /tmp/oc-rparams2.json
+      models__oc config patch --file /tmp/oc-rparams2.json >/dev/null 2>&1 || true
+      rm -f /tmp/oc-rparams2.json
+      ;;
+  esac
+}
+
+# Сбросить закреплённые модели сессий (modelOverrideSource), чтобы они
+# подхватили новый default. Использует gateway RPC sessions.list/patch.
+# $1 — id агента (по умолчанию main); чужие сессии не трогаем.
+models_clear_session_overrides() {
+  local agent="${1:-main}" out
+  out=$(models__oc gateway call sessions.list --params '{"limit":500}' --json 2>/dev/null) || return 0
+  local keys
+  keys=$(printf '%s' "$out" | AGENT="$agent" python3 -c "
+import json,sys,os
+agent=os.environ.get('AGENT','main')
+prefix='agent:'+agent+':'
+s=sys.stdin.read(); i=s.find('{')
+if i<0: sys.exit(0)
+try: d=json.loads(s[i:])
+except Exception: sys.exit(0)
+for x in (d.get('sessions') or []):
+    k=x.get('key','')
+    if not k.startswith(prefix): continue
+    if x.get('modelOverrideSource') or x.get('modelOverride'):
+        print(k)
+" 2>/dev/null)
+  [[ -n "$keys" ]] || { echo "  закреплённых моделей в сессиях нет"; return 0; }
+  local n=0 k params
+  while IFS= read -r k; do
+    [[ -n "$k" ]] || continue
+    params=$(python3 -c 'import json,sys;print(json.dumps({"key":sys.argv[1],"model":None}))' "$k")
+    if models__oc gateway call sessions.patch --params "$params" --json >/dev/null 2>&1; then
+      echo "  ✓ сброшен override: $k"; n=$((n+1))
+    else
+      echo "  ⚠ не удалось сбросить: $k"
+    fi
+  done <<< "$keys"
+}
+
+# Проверить модель одним запросом (infer model run).
+models_verify_ref() {
+  local ref="${1:?провайдер/модель}"
+  local out
+  out=$(models__oc infer model run --model "$ref" --prompt 'Reply with exactly one word: OK' --json 2>&1) || {
+    echo "  ✗ проверка $ref не прошла"
+    printf '%s' "$out" | tail -3 | cut -c1-200
+    return 1
+  }
+  printf '%s' "$out" | python3 -c "
+import json,sys
+s=sys.stdin.read(); i=s.find('{')
+if i<0: print('  ⚠ ответ не JSON'); sys.exit(0)
+try: d=json.loads(s[i:])
+except Exception: print('  ⚠ не разобран ответ'); sys.exit(0)
+outs=[o.get('text','') for o in (d.get('outputs') or []) if isinstance(o,dict)]
+txt=(outs[0] if outs else '').strip().replace('\n',' ')[:60]
+print('  ✓ модель отвечает: ' + (txt or '(пусто)'))
+" 2>/dev/null || echo "  ⚠ не удалось разобрать ответ"
+}
+
 # роли: model, fallbacks, utility, image
 models_set_roles() {
   local primary="${1:?primary}" fallback="${2:-}" utility="${3:-}" image="${4:-}"
+  # 1) разрешаем алиасы (~...) в канонические ID
+  local r
+  r=$(models_resolve_ref "$primary"); [[ "$r" != "$primary" ]] && echo "  ⚠ алиас: $primary → $r"
+  primary="$r"
+  if [[ -n "$fallback" ]]; then
+    r=$(models_resolve_ref "$fallback"); [[ "$r" != "$fallback" ]] && echo "  ⚠ алиас: $fallback → $r"
+    fallback="$r"
+  fi
+  # 2) модель объявлена + enable_thinking=false
+  models_ensure_ref "$primary"
+  [[ -n "$fallback" ]] && models_ensure_ref "$fallback"
+  # 3) ставим роли
   echo "→ models set $primary"
   models__oc models set "$primary" 2>&1 | tail -2
   if [[ -n "$fallback" ]]; then
@@ -152,6 +333,12 @@ models_set_roles() {
     models__oc config set agents.defaults.utilityModel \
       "{\"primary\":\"$utility\"}" --strict-json 2>&1 | tail -2
   fi
+  # 4) сбрасываем закреплённые модели сессий
+  echo "→ сброс закреплённых моделей сессий"
+  models_clear_session_overrides
+  # 5) проверяем модель запросом
+  echo "→ проверка модели"
+  models_verify_ref "$primary" || true
 }
 
 # политика
@@ -288,6 +475,7 @@ PY
 models_add_one() {
   local ref="${1:?провайдер/модель}" probe=1
   [[ "${2:-}" == "--no-probe" ]] && probe=0
+  ref=$(models_resolve_ref "$ref")
   local pid="${ref%%/*}" mid="${ref#*/}"
   if [[ -z "$pid" || -z "$mid" || "$pid" == "$ref" ]]; then
     echo "укажи в формате <провайдер>/<модель>, напр. routerai/xiaomi/mimo-v2.6-flash" >&2

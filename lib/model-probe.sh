@@ -19,6 +19,25 @@ mp__key() {
     local ge=/home/openclaw/.openclaw/gateway.systemd.env
     [[ -r "$ge" ]] && v=$(sed -n "s/^${ref}=//p" "$ge" 2>/dev/null | head -1)
   fi
+  # 4) secret store самого OpenClaw (state/openclaw.sqlite, secret_store_entries)
+  #    Туда ключи кладёт `openclaw models auth paste-api-key` — на проде
+  #    LLM_ROUTERAI_KEY есть только там.
+  if [[ -z "$v" ]]; then
+    local db
+    db="$(oc_state 2>/dev/null || printf '/home/openclaw/.openclaw')/state/openclaw.sqlite"
+    if [[ -r "$db" ]] && command -v python3 >/dev/null 2>&1; then
+      v=$(python3 - "$db" "$ref" <<'PYDB' 2>/dev/null
+import sqlite3, sys
+try:
+    con = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro', uri=True)
+    r = con.execute("select value from secret_store_entries where name=?", (sys.argv[2],)).fetchone()
+    print(r[0] if r and r[0] else '')
+except Exception:
+    pass
+PYDB
+)
+    fi
+  fi
   [[ -n "$v" ]] && { printf '%s' "$v"; return 0; }
   return 1
 }

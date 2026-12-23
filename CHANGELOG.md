@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.55] — 2026-12-23
+
+### Добавлено
+- Веб-просмотр Android (ws-scrcpy) за Caddy: `android.nl.l1n.ru` →
+  `127.0.0.1:8000` с basic-auth (`ANDROID_WEB_PASSWORD` в secrets.yaml).
+  В `caddy_sync` добавлен сервис `android` (порт 8000) и адаптивная директива
+  basic-auth: `basic_auth` для Caddy ≥ 2.8, `basicauth` для старых (2.6).
+
 ## [0.12.54] — 2026-12-23
 
 ### Изменено

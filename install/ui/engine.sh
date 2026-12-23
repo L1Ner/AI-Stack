@@ -281,7 +281,12 @@ task_cmd() {
       log "caddy: $(caddy version 2>/dev/null | head -1), служба: $(systemctl is-active caddy)"
       # синхронизируем Caddyfile с web.yaml (если он есть)
       if [[ -r /etc/aistack/web.yaml ]]; then
-        local wy=/etc/aistack/web.yaml cf=/etc/caddy/Caddyfile tmp svc host port n=0 _em
+        local wy=/etc/aistack/web.yaml cf=/etc/caddy/Caddyfile tmp svc host port n=0 _em _ba=basic_auth _cv
+        # Caddy < 2.8: директива basicauth; >= 2.8: basic_auth
+        _cv=$(caddy version 2>/dev/null | head -1 || true)
+        if [[ "$_cv" =~ ^v2\.([0-9]+)\. ]]; then
+          (( BASH_REMATCH[1] < 8 )) && _ba=basicauth
+        fi
         # временный файл должен иметь расширение .caddyfile, иначе Caddy парсит его как JSON
         tmp=$(mktemp --suffix=.caddyfile)
         _em=$(awk -F': *' '/acme_email/{print $2;exit}' /etc/aistack/profile.yaml 2>/dev/null | tr -d '\"')
@@ -296,6 +301,7 @@ task_cmd() {
               searxng) port=8888 ;;
               hermes) port=9119 ;;
               ghostdesk) port=6080 ;;
+              android) port=8000 ;;
               *) continue ;;
             esac
             echo "$host {"
@@ -304,7 +310,7 @@ task_cmd() {
             if [[ "$svc" == "ghostdesk" ]]; then
               local _gp; _gp=$(yaml_val /etc/aistack/secrets.yaml GHOSTDESK_VNC_PASSWORD)
               if [[ -n "$_gp" ]]; then
-                echo "basic_auth {"
+                echo "$_ba {"
                 echo "desk $(caddy hash-password --plaintext "$_gp" 2>/dev/null)"
                 echo "}"
               fi
@@ -314,6 +320,15 @@ task_cmd() {
               echo "header_up X-Forwarded-For {remote_host}"
               echo "header_up X-Real-IP {remote_host}"
               echo "}"
+            elif [[ "$svc" == "android" ]]; then
+              # ws-scrcpy (веб-просмотр Redroid) — за basic_auth
+              local _ap; _ap=$(yaml_val /etc/aistack/secrets.yaml ANDROID_WEB_PASSWORD)
+              if [[ -n "$_ap" ]]; then
+                echo "$_ba {"
+                echo "android $(caddy hash-password --plaintext "$_ap" 2>/dev/null)"
+                echo "}"
+              fi
+              echo "reverse_proxy 127.0.0.1:8000"
             else
               echo "reverse_proxy 127.0.0.1:$port"
             fi

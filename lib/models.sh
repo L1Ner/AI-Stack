@@ -460,7 +460,7 @@ PY
   local n
   n=$(printf '%s' "$json" | python3 -c "import json,sys;print(sum(1 for m in json.load(sys.stdin) if m.get('reasoning')))" 2>/dev/null)
   echo "→ помечаю reasoning-модели: $pid ($n шт.)"
-  models__oc config set "models.providers.$pid.models" "$json" --strict-json --replace "${args[@]}" 2>&1 | grep -E "Updated|Dry run|rejected" | tail -1
+  models__oc config set "models.providers.$pid.models" "$json" --strict-json --replace ${args[@]+"${args[@]}"} 2>&1 | grep -E "Updated|Dry run|rejected" | tail -1
 }
 
 # какие модели без флага reasoning

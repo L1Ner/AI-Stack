@@ -90,7 +90,7 @@ PY
   echo "$json" | python3 -m json.tool 2>/dev/null | head -40
   echo
   echo "=== 3. применяю ==="
-  pr__oc config patch --stdin "${args[@]}" <<< "$json" 2>&1 | tail -3
+  pr__oc config patch --stdin ${args[@]+"${args[@]}"} <<< "$json" 2>&1 | tail -3
   echo
   # индекс памяти хранит имя модели, которой он построен.
   # Если модель индекса принадлежала удалённому провайдеру — индекс мёртв,
@@ -242,7 +242,7 @@ PY
   echo "$json" | python3 -m json.tool 2>/dev/null | head -40
   echo
   echo "=== 3. применяю ==="
-  pr__oc config patch --stdin "${args[@]}" <<< "$json" 2>&1 | tail -3
+  pr__oc config patch --stdin ${args[@]+"${args[@]}"} <<< "$json" 2>&1 | tail -3
   echo
   echo "=== 4. остатки после ==="
   (( dry )) && echo "  (dry-run — проверь план выше)" || provider_refs "$pid"

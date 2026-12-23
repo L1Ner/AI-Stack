@@ -51,7 +51,7 @@ reasoning_set() {
   local args=()
   (( dry )) && args+=(--dry-run)
   echo "→ reasoningDefault = $mode (все агенты)"
-  reasoning__oc config set agents.defaults.reasoningDefault "$mode" "${args[@]}" 2>&1 | tail -2
+  reasoning__oc config set agents.defaults.reasoningDefault "$mode" ${args[@]+"${args[@]}"} 2>&1 | tail -2
   if (( all_agents )); then
     python3 -c "
 import json
@@ -61,7 +61,7 @@ try:
 except Exception: pass" 2>/dev/null | while read -r ag; do
       [[ -z "$ag" ]] && continue
       echo "  агент $ag"
-      reasoning__oc config set "agents.entries.$ag.reasoningDefault" "$mode" "${args[@]}" 2>&1 | tail -1
+      reasoning__oc config set "agents.entries.$ag.reasoningDefault" "$mode" ${args[@]+"${args[@]}"} 2>&1 | tail -1
     done
   fi
   (( dry )) || echo "→ применить: перезапустить gateway (aistack doctor покажет статус)"
@@ -75,9 +75,9 @@ reasoning_quiet() {
   # ВАЖНО: reasoningDefault только СКРЫВАЕТ размышления.
   # thinkingDefault=off заставляет модель их не генерировать вовсе —
   # без этого reasoning-модели могут отдавать английский текст в content.
-  reasoning__oc config set agents.defaults.reasoningDefault off "${args[@]}" 2>&1 | tail -1
-  reasoning__oc config set agents.defaults.verboseDefault off "${args[@]}" 2>&1 | tail -1
-  reasoning__oc config set agents.defaults.thinkingDefault off "${args[@]}" 2>&1 | tail -1
+  reasoning__oc config set agents.defaults.reasoningDefault off ${args[@]+"${args[@]}"} 2>&1 | tail -1
+  reasoning__oc config set agents.defaults.verboseDefault off ${args[@]+"${args[@]}"} 2>&1 | tail -1
+  reasoning__oc config set agents.defaults.thinkingDefault off ${args[@]+"${args[@]}"} 2>&1 | tail -1
 
   # ── Главное для агрегаторов (RouterAI) ────────────────────────────
   # thinkingDefault=off OpenClaw передаёт как reasoning_effort/enable_thinking,

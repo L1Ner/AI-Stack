@@ -3,6 +3,13 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.45] — 2026-12-23
+
+### Исправлено
+- bash 3.2 (`set -u`): пустой массив `args[@]` больше не роняет
+  `aistack reasoning quiet|off|on|stream`, `models reasoning`, `provider remove`
+  и HTTP-хелпер (`${args[@]+"${args[@]}"}`).
+
 ## [0.12.44] — 2026-12-23
 
 ### Исправлено

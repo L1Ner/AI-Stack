@@ -232,7 +232,7 @@ http_probe() {
   if [[ -n "$token" ]]; then
     args+=(-H "Authorization: Bearer ${token}")
   fi
-  code=$(curl "${args[@]}" "$url" 2>/dev/null || true)
+  code=$(curl ${args[@]+"${args[@]}"} "$url" 2>/dev/null || true)
   [[ -n "$code" ]] || code="000"
   printf '%s' "$code"
 }

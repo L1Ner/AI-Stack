@@ -3,6 +3,19 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.46] — 2026-12-23
+
+### Исправлено
+- `aistack versions` / `doctor`: учитывают префикс-установку OpenClaw
+  `/opt/openclaw/tools/node-*/lib/node_modules/openclaw`. Раньше вторая копия
+  (старая 2026.12.7 после автообновления через веб-интерфейс в
+  `~/.openclaw/git-install`) не показывалась, и рассинхрон версий не был виден.
+- На проде: старые обёртки `/opt/openclaw/bin/openclaw` и
+  `/opt/openclaw/tools/node/bin/openclaw` переведены на актуальный
+  `/usr/local/bin/openclaw`; устаревший пакет 2026.12.7 переименован в
+  `openclaw.bak-0.12.7` (node из `/opt/openclaw` оставлен — его использует
+  gateway).
+
 ## [0.12.45] — 2026-12-23
 
 ### Исправлено

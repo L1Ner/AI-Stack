@@ -3,6 +3,19 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.49] — 2026-12-23
+
+### Добавлено
+- **Настройка топологии Chrome-расширения в AI-Stack**:
+  - `aistack browser pair [node|direct|local]` — pairing-строка
+    (node — browser-node: Chrome → локальный relay Mac → нода → gateway;
+    direct — Chrome → gateway напрямую; local — локальный gateway).
+    Строка генерируется только в правильном контексте: browser-node — на
+    remote-клиенте (Mac), direct-remote — на gateway (серверный relay-токен).
+  - `aistack browser topology [status|node [нода]|direct]` — на gateway
+    настраивает `gateway.nodes.browser.mode` (auto/manual/off).
+  - меню «рабочие окружения» → пункт 5: статус топологии + pairing-строка/подсказки.
+
 ## [0.12.48] — 2026-12-23
 
 ### Добавлено

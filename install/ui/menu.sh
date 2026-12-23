@@ -2724,6 +2724,7 @@ browser_setup() {
     dk_status
     echo
     echo "  1) вкл/выкл builtin    2) вкл/выкл ghostdesk   3) вкл/выкл obscura   4) вкл/выкл hermes"
+    echo "  5) pairing Chrome-расширения / топология"
     echo "  0) Назад"
     ask_num "Выбор [0-4]: " || continue
     a="$REPLY"
@@ -2734,6 +2735,19 @@ browser_setup() {
       2) mode=ghostdesk ;;
       3) mode=obscura ;;
       4) mode=hermes ;;
+      5)
+        _clr
+        bm_topology_status
+        echo
+        if oc_is_remote; then
+          bm_pair node || true
+        else
+          echo "  pairing для Chrome-расширения:"
+          echo "    browser-node (Chrome → Mac → gateway): на Mac выполни  aistack browser pair node"
+          echo "    direct-remote (Chrome → gateway):       здесь выполни  aistack browser pair direct wss://<домен>"
+        fi
+        pause
+        continue ;;
       *) continue ;;
     esac
     # переключаем состояние выбранного окружения

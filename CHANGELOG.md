@@ -3,6 +3,24 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.44] — 2026-12-23
+
+### Исправлено
+- `aistack-doctor.service`: добавлен `SuccessExitStatus=0 2` — `doctor --notify`
+  возвращает 2 при «только предупреждениях», и systemd считал юнит упавшим.
+- `doctor` (CORE): на remote-клиенте (Mac, `gateway.mode=remote`) больше не
+  ругается «openclaw-gateway не найден» — выводит
+  «remote-клиент: локальный gateway не требуется»; версия конфига читается
+  через `oc_json_path` (раньше был захардкожен Linux-путь).
+- `doctor` (MCP): токен для HTTP-проверки берётся из актуального
+  `~/.openclaw/gateway.systemd.env` (старый `/etc/openclaw-gateway.env`
+  содержал устаревший токен → ложный 401); OAuth-серверы (weeek) пропускаются.
+
+### Добавлено
+- `aistack models reset-pins [agent|--all]` — сброс закреплённых
+  пользователем моделей сессий (`modelOverrideSource=user`).
+- `aistack models catalogs clean [--all]` — удаление устаревших кэшей каталогов.
+
 ## [0.12.43] — 2026-12-23
 
 ### Исправлено

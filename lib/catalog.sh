@@ -148,6 +148,24 @@ catalog_refresh_all() {
   return 0
 }
 
+# Удалить устаревшие кэши каталогов (старше CATALOG_TTL); --all — все
+catalog_clean() {
+  local all=0; [[ "${1:-}" == "--all" ]] && all=1
+  local f pid age n=0 now
+  now=$(date +%s)
+  shopt -s nullglob
+  for f in "$CATALOG_DIR"/*.json; do
+    pid=$(basename "$f" .json)
+    age=$(( now - $(file_mtime "$f" 2>/dev/null || echo 0) ))
+    if (( all )) || (( age > CATALOG_TTL )); then
+      rm -f "$f"
+      echo "  удалён: $pid (возраст $((age/3600)) ч)"
+      n=$((n+1))
+    fi
+  done
+  (( n )) || echo "  устаревших каталогов нет"
+}
+
 catalog_status() {
   echo "Каталоги моделей"
   echo "────────────────────────────────────────────"

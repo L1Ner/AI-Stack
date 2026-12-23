@@ -19,6 +19,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/aistack doctor --notify
+# doctor возвращает 2, если есть только предупреждения — это не падение
+SuccessExitStatus=0 2
 Nice=10
 TimeoutStartSec=15min
 UNIT

@@ -320,7 +320,14 @@ doctor_openclaw_core() {
   local mode
   mode=$(service_mode)
 
+  # remote-клиент (Mac): локального gateway нет и не нужен
+  if oc_is_remote; then
+    rep ok CORE "remote-клиент: локальный gateway не требуется"
+    mode="remote"
+  fi
+
   case "$mode" in
+    remote) : ;;
     system)
       if systemctl is-active --quiet openclaw-gateway.service 2>/dev/null; then
         rep ok CORE "gateway активен (system)"
@@ -341,7 +348,9 @@ doctor_openclaw_core() {
   esac
 
   # health: пробуем несколько путей и TCP-порт (только если юнит существует)
-  if [[ "$mode" == "unknown" ]]; then
+  if [[ "$mode" == "remote" ]]; then
+    : # remote-клиент: локальный health не проверяем
+  elif [[ "$mode" == "unknown" ]]; then
     rep skip CORE "health: gateway не установлен"
   else
   local port code="" path
@@ -370,7 +379,7 @@ doctor_openclaw_core() {
     #   процесс gateway из ~/.openclaw/git-install = 2026.12.10
     #   конфиг = 2026.12.9
     local _cfgver _cliver _procver _procpath
-    local _ocjson=/home/openclaw/.openclaw/openclaw.json
+    local _ocjson; _ocjson=$(oc_json_path 2>/dev/null || printf '/home/openclaw/.openclaw/openclaw.json')
     _cfgver=$(python3 -c "
 import json,sys
 try:
@@ -871,11 +880,22 @@ doctor_openclaw_mcp() {
     url=$(jq -r --arg s "$s" '.mcp.servers[$s].url // .mcp.servers[$s].command // empty' "$cfg" 2>/dev/null || true)
     if [[ "$url" == http* ]]; then
       local code token="" hdr varname
+      # OAuth-серверы (weeek) без интерактивного входа всегда отдают 401 —
+      # это не ошибка, проверять их HTTP-пробой бессмысленно
+      local authkind
+      authkind=$(jq -r --arg s "$s" '.mcp.servers[$s].auth // empty' "$cfg" 2>/dev/null || true)
+      if [[ "$authkind" == oauth* ]]; then
+        rep skip MCP "${s}: OAuth — вход через Settings → MCP"
+        continue
+      fi
       # токен берём из заголовка конфига: "Authorization": "Bearer ${GHOSTDESK_MCP_TOKEN}"
       hdr=$(jq -r --arg s "$s" '.mcp.servers[$s].headers.Authorization // empty' "$cfg" 2>/dev/null || true)
       varname=$( { printf '%s' "$hdr" | grep -oE '\$\{[A-Z_][A-Z0-9_]*\}' || true; } | tr -d '${}' | head -1)
       if [[ -n "$varname" ]]; then
-        token=$(env_get "$GATEWAY_ENV" "$varname" || true)
+        # актуальный env сервиса — gateway.systemd.env; старый /etc/openclaw-gateway.env
+        # может содержать устаревший токен (тогда ложный 401)
+        token=$(env_get "$(oc_state)/gateway.systemd.env" "$varname" 2>/dev/null || true)
+        [[ -n "$token" ]] || token=$(env_get "$GATEWAY_ENV" "$varname" || true)
       elif [[ -n "$hdr" ]]; then
         token="${hdr#Bearer }"
       fi

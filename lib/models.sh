@@ -257,14 +257,14 @@ models_clear_session_overrides() {
   keys=$(printf '%s' "$out" | AGENT="$agent" python3 -c "
 import json,sys,os
 agent=os.environ.get('AGENT','main')
-prefix='agent:'+agent+':'
+prefix='' if agent in ('--all','all') else 'agent:'+agent+':'
 s=sys.stdin.read(); i=s.find('{')
 if i<0: sys.exit(0)
 try: d=json.loads(s[i:])
 except Exception: sys.exit(0)
 for x in (d.get('sessions') or []):
     k=x.get('key','')
-    if not k.startswith(prefix): continue
+    if prefix and not k.startswith(prefix): continue
     if x.get('modelOverrideSource') == 'user' or (x.get('modelOverride') and not x.get('modelOverrideSource')):
         print(k)
 " 2>/dev/null)
@@ -279,6 +279,17 @@ for x in (d.get('sessions') or []):
       echo "  ⚠ не удалось сбросить: $k"
     fi
   done <<< "$keys"
+}
+
+# Сбросить закреплённые пользователем модели сессий.
+# aistack models reset-pins [agent|--all]
+models_reset_pins() {
+  local target="${1:-main}"
+  if [[ "$target" == "--all" || "$target" == "all" ]]; then
+    models_clear_session_overrides --all
+  else
+    models_clear_session_overrides "$target"
+  fi
 }
 
 # Проверить модель одним запросом (infer model run).

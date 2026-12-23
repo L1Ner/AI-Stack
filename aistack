@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.43"
+AISTACK_VERSION="0.12.44"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -178,6 +178,8 @@ aistack — обслуживание личного application-сервера
   models add <prov>/<model>         добавить модель в конфиг (автопроба)
   models catalogs                   состояние кэшей каталогов
   models catalogs refresh           перекачать каталоги моделей у провайдеров
+  models catalogs clean [--all]     удалить устаревшие кэши каталогов
+  models reset-pins [agent|--all]   сбросить закреплённые модели сессий
   models providers                  список провайдеров
   models refs <prov>                все ссылки на провайдера
   models remove <prov> [--dry-run]  удалить провайдера полностью
@@ -272,13 +274,14 @@ case "$cmd" in
     case "$sub" in
       list|overview) models_overview ;;
       add)      models_add_one "$@" ;;
-      catalogs) if [[ "${1:-}" == "refresh" ]]; then catalog_refresh_all; else catalog_status; fi ;;
+      catalogs) case "${1:-}" in refresh) catalog_refresh_all ;; clean) catalog_clean "${2:-}" ;; *) catalog_status ;; esac ;;
       refs)     models_refs "$@" ;;
       status)   models_status "$@" ;;
       key)      models_add_key "$@" ;;
       provider) models_add_provider "$@" ;;
       unattended-apply) ua_apply_provider ;;
       roles)    models_set_roles "$@" ;;
+      reset-pins) models_reset_pins "$@" ;;
       verify)   models_verify_ref "$@" ;;
       policy)   models_set_policy "$@" ;;
       providers) provider_status "$@" ;;

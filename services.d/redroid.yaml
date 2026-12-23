@@ -1,7 +1,7 @@
 id: redroid
 data: /opt/redroid/data
 kind: service
-name: Redroid (Android 16)
+name: Redroid (Android 15 + GApps + NDK)
 group: ai
 critical: false
 deps: [docker]
@@ -10,5 +10,5 @@ ports: [5555]
 minutes: 8
 check: "docker inspect redroid --format '{{.State.Running}}' 2>/dev/null | grep -q true"
 uninstall: "docker rm -f redroid; echo 'данные в /opt/redroid/data сохранены'"
-install: "Redroid Android 16 в Docker: binder_linux + loop + dm_mod + ext4, /system/apex на диске, adb 127.0.0.1:5555"
+install: "Redroid Android 15 (NDK ARM + LiteGapps) в Docker: binder_linux/loop/dm/ext4, apex и libnb на диске, adb 127.0.0.1:5555"
 why: "Рабочий стол Android для агента: приложения, ADB-управление, скриншоты"

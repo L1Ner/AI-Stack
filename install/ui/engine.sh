@@ -999,13 +999,16 @@ except Exception: print('')" 2>/dev/null)
         fi
       fi ;;
     redroid)
-      # Android 16 (Redroid) в Docker — рабочий стол Android для агента.
+      # Android 15 (Redroid) в Docker — рабочий стол Android для агента.
+      # Образ: NDK-трансляция ARM (нужна для arm64-приложений) + LiteGapps
+      # (Play Store/GMS, нужен приложениям с Play Integrity/PairIP).
       # Ядро: binder_linux, loop, dm_mod, ext4.
       # /system/apex — на реальном диске: на overlayfs st_dev=0:N, которого нет
       # в /sys/dev/block → apexd падает на BlockdevName (см. apexd_loop.cpp).
-      local rimg="${REDROID_IMAGE:-teddynight/redroid16:latest}"
+      local rimg="${REDROID_IMAGE:-erstt/redroid:15.0.0_ndk_litegapps_AVD}"
       local rdata=/opt/redroid/data
       local rapex=/opt/redroid/apex
+      local rlib=/opt/redroid/libnb.so
       install -d -m 755 /opt/redroid "$rdata" "$rapex" >>"$LOG" 2>&1 || true
       cat > /etc/modules-load.d/aistack-redroid.conf <<'MOD' || true
 binder_linux
@@ -1036,15 +1039,18 @@ RULE
       if _cid=$(docker create "$rimg" 2>>"$LOG"); then
         rm -rf "${rapex:?}"/* >>"$LOG" 2>&1 || true
         (docker export "$_cid" 2>>"$LOG" | tar -x -C "$rapex" --strip-components=2 system/apex >>"$LOG" 2>&1) || true
+        # native bridge ждёт libnb.so; в образе erstt есть только libndk_translation.so
+        docker export "$_cid" 2>>"$LOG" | tar -xOf - system/lib64/libndk_translation.so > "$rlib" 2>>"$LOG" || true
         docker rm "$_cid" >>"$LOG" 2>&1 || true
       fi
       _n=$(ls "$rapex" 2>/dev/null | wc -l | tr -d ' ')
-      log "apex на диске: $_n файлов"
+      log "apex на диске: $_n файлов · libnb: $([[ -s "$rlib" ]] && echo да || echo нет)"
       if docker run -d --privileged --restart unless-stopped \
            -v /dev/binder:/dev/binder \
            -v /dev/hwbinder:/dev/hwbinder \
            -v /dev/vndbinder:/dev/vndbinder \
            -v /dev/mapper/control:/dev/device-mapper \
+           -v "$rlib:/system/lib64/libnb.so" \
            -v "$rapex:/system/apex" \
            -v "$rdata:/data" \
            -p 127.0.0.1:5555:5555 \

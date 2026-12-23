@@ -3,6 +3,19 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.54] — 2026-12-23
+
+### Изменено
+- **Redroid**: сервис переведён на `erstt/redroid:15.0.0_ndk_litegapps_AVD`
+  (Android 15 + NDK-трансляция ARM + LiteGapps: Play Store и GMS).
+  Причины: официальный Android 16 падает в surfaceflinger
+  (`output buffer not gpu writeable`), а `teddynight/redroid16` не содержит
+  libndk_translation — arm64-приложения (напр. «Мой Билайн») не запускаются.
+  В образе erstt нет симлинка `libnb.so` → движок кладёт копию
+  `libndk_translation.so` в `/opt/redroid/libnb.so` и монтирует её в контейнер.
+  Проверено: Android 15, boot_completed=1, Play Store + GMS, приложение
+  «Мой Билайн» (`ru.beeline.services`, arm64) запускается.
+
 ## [0.12.53] — 2026-12-23
 
 ### Добавлено

@@ -19,7 +19,7 @@ for lib in registry.sh providers.sh profile_save.sh keys.sh; do [[ -r "$HERE/$li
 # Функции из lib/ (oc_cli, bm_set, search_switch, backup_timer_*, catalog_save).
 # Без этого пункты меню «Браузер агента», «Веб-поиск», «Бэкап по расписанию»
 # молча не работали: команды не находились.
-for _l in tui.sh oc.sh core.sh model-probe.sh models.sh browser-mode.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh local-voice.sh preflight.sh; do
+for _l in tui.sh oc.sh core.sh model-probe.sh models.sh browser-mode.sh desktop.sh search.sh backup-timer.sh catalog.sh settings.sh telegram-tuning.sh oc-tuning.sh tts-tuning.sh local-voice.sh preflight.sh; do
   [[ -r "$ROOT/lib/$_l" ]] && . "$ROOT/lib/$_l"
 done
 # страховка: TUI-хелперы из lib/tui.sh (если lib не подхватился — ищем рядом)
@@ -2717,22 +2717,33 @@ hermes_setup() {
 
 # Выбор рабочего окружения агента (три варианта, взаимоисключающие).
 browser_setup() {
-  # единый экран выбора рабочего окружения (спека 002): dk_status/dk_set
+  # рабочие окружения агента (можно несколько одновременно): dk_status/dk_set/dk_off
   local a
   while :; do
     _clr
     dk_status
     echo
+    echo "  1) вкл/выкл builtin    2) вкл/выкл ghostdesk   3) вкл/выкл obscura   4) вкл/выкл hermes"
     echo "  0) Назад"
     ask_num "Выбор [0-4]: " || continue
     a="$REPLY"
+    local mode=""
     case "$a" in
       0) return 0 ;;
-      1) dk_set builtin; sleep 2 ;;
-      2) dk_set ghostdesk; sleep 2 ;;
-      3) dk_set obscura; sleep 2 ;;
-      4) dk_set hermes; sleep 2 ;;
+      1) mode=builtin ;;
+      2) mode=ghostdesk ;;
+      3) mode=obscura ;;
+      4) mode=hermes ;;
+      *) continue ;;
     esac
+    # переключаем состояние выбранного окружения
+    case "$mode" in
+      builtin)  if dk_builtin_on  2>/dev/null; then dk_off builtin;   else dk_set builtin;   fi ;;
+      ghostdesk) if dk_ghostdesk_on 2>/dev/null; then dk_off ghostdesk; else dk_set ghostdesk; fi ;;
+      obscura)  if dk_obscura_on  2>/dev/null; then dk_off obscura;   else dk_set obscura;   fi ;;
+      hermes)   if dk_hermes_on   2>/dev/null; then dk_off hermes;    else dk_set hermes;    fi ;;
+    esac
+    sleep 2
   done
 }
 

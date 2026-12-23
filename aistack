@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.40"
+AISTACK_VERSION="0.12.41"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -171,7 +171,8 @@ aistack — обслуживание личного application-сервера
   restore                           применить восстановленный staging
   restore apply <dir>               применить явно (перезапись данных)
   desktop                           рабочее окружение агента: выбор
-  desktop builtin|obscura|ghostdesk|hermes   выбрать стол агента
+  desktop                       рабочие окружения агента (несколько одновременно)
+  desktop on|off <вариант>      включить/выключить: builtin|obscura|ghostdesk|hermes
   browser                           то же (старое имя)
   models list                       что настроено + каталоги
   models add <prov>/<model>         добавить модель в конфиг (автопроба)
@@ -415,6 +416,8 @@ case "$cmd" in
     sub="${1:-status}"; shift || true
     case "$sub" in
       status|"") dk_status ;;
+      on)        dk_set "${1:-}" ;;
+      off)       dk_off "${1:-}" ;;
       builtin|browser|obscura|ghostdesk|hermes) dk_set "$sub" ;;
       *) dk_status ;;
     esac

@@ -603,18 +603,18 @@ doctor_openclaw_models() {
   [[ -n "$vision" ]] && rep ok MODELS "vision: ${vision}" || rep warn MODELS "vision не задан"
   [[ -n "$emb"    ]] && rep ok MODELS "embedding: ${emb}" || rep skip MODELS "embedding не задан"
 
-  # рабочее окружение агента и его совместимость с моделью
-  if type dk_current >/dev/null 2>&1; then
+  # рабочие окружения агента и их совместимость с моделью (может быть несколько)
+  if type dk_enabled_list >/dev/null 2>&1; then
     local _dk _vision=0
-    _dk=$(dk_current 2>/dev/null)
+    _dk=$(dk_enabled_list 2>/dev/null)
     if type dk_vision_ok >/dev/null 2>&1 && dk_vision_ok 2>/dev/null; then _vision=1; fi
     if [[ -z "$_dk" ]]; then
-      rep skip MODELS "рабочее окружение не выбрано" "aistack desktop"
-    elif [[ "$_dk" == "ghostdesk" || "$_dk" == "hermes" ]] && (( _vision == 0 )); then
-      rep warn MODELS "стол: $_dk, но модель без vision — экран не виден" \
+      rep skip MODELS "рабочие окружения не включены" "aistack desktop on builtin|obscura|ghostdesk|hermes"
+    elif [[ "$_dk" == *ghostdesk* || "$_dk" == *hermes* ]] && (( _vision == 0 )); then
+      rep warn MODELS "рабочие окружения: $_dk — модель без vision, экран не виден" \
         "aistack models roles <vision-модель>"
     else
-      rep ok MODELS "стол агента: $_dk"
+      rep ok MODELS "рабочие окружения: $_dk"
     fi
   fi
 

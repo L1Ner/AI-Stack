@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.47"
+AISTACK_VERSION="0.12.48"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.

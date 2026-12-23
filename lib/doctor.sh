@@ -380,6 +380,16 @@ doctor_openclaw_core() {
   # CLI доступен от имени openclaw (не от root)
   if oc_cli_ok; then
     rep ok CORE "CLI openclaw работает от пользователя $(oc_user)"
+
+    # OpenClaw ругается SECURITY WARNING, если Node.js ниже патч-уровня
+    local _secw
+    _secw=$(oc_cli --version 2>&1 >/dev/null | grep -m1 "SECURITY WARNING" || true)
+    if [[ -n "$_secw" ]]; then
+      local _nv
+      _nv=$(printf '%s' "$_secw" | grep -oE 'Node\.js [0-9]+\.[0-9]+\.[0-9]+' | head -1)
+      rep warn CORE "Node.js устарел${_nv:+ ($_nv)} — нет декабрьских security-фиксов" \
+        "обновить Node 24.24.0+ в /opt/openclaw/tools/node и перезапустить gateway"
+    fi
     # ── три версии должны совпадать: CLI / процесс gateway / конфиг ──
     # OpenClaw пишет «config was written by version X, but this command is
     # running Y». На проде реально встретились 3 разные версии:

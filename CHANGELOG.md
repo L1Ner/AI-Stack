@@ -3,6 +3,20 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.48] — 2026-12-23
+
+### Добавлено
+- `doctor` (CORE): проверка `SECURITY WARNING` от OpenClaw — если Node.js
+  ниже рекомендуемого патч-уровня, выводится предупреждение с версией и
+  подсказкой обновить Node.
+
+### Прод
+- Node.js обновлён 24.22.1 → 24.24.0 (LTS, sha256 сверен) в
+  `/opt/openclaw/tools/node-v24.24.0`; symlink `tools/node` переведён на него;
+  `openclaw-gateway.service` и `/usr/local/bin/openclaw` используют
+  `/opt/openclaw/tools/node/bin/node` (без привязки к версии); gateway
+  перезапущен.
+
 ## [0.12.47] — 2026-12-23
 
 ### Исправлено

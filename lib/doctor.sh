@@ -98,9 +98,11 @@ doctor_host() {
     rep skip HOST "time sync: timedatectl недоступен"
   fi
 
-  # обязательные пакеты
-  local missing=() p
-  for p in curl jq openssl sqlite3 rclone; do
+  # обязательные пакеты (rclone нужен только серверу — бэкапы)
+  local missing=() p _pkgs
+  _pkgs=(curl jq openssl sqlite3 rclone)
+  oc_is_remote && _pkgs=(curl jq openssl sqlite3)
+  for p in "${_pkgs[@]}"; do
     have "$p" || missing+=("$p")
   done
   if (( ${#missing[@]} == 0 )); then
@@ -126,6 +128,12 @@ doctor_host() {
 # ============================================================
 doctor_edge() {
   group_header "EDGE & COVER" || return 0
+
+  # remote-клиент (Mac): edge и сертификаты живут на сервере
+  if oc_is_remote; then
+    rep skip EDGE "remote-клиент: edge и сертификаты — на сервере"
+    return 0
+  fi
 
   if systemctl is-active --quiet caddy 2>/dev/null; then
     rep ok EDGE "Caddy активен"
@@ -607,10 +615,14 @@ doctor_openclaw_models() {
   vision=$(jq -r '.agents.defaults.imageModel | if type=="object" then .primary else . end // empty' "$cfg" 2>/dev/null || true)
   emb=$(jq -r '.memory.search.model           | if type=="object" then .primary else . end // empty' "$cfg" 2>/dev/null || true)
 
-  [[ -n "$chat"   ]] && rep ok MODELS "chat: ${chat}"     || rep warn MODELS "chat не задан"
-  [[ -n "$util"   ]] && rep ok MODELS "utility: ${util}"  || rep warn MODELS "utility не задан"
-  [[ -n "$vision" ]] && rep ok MODELS "vision: ${vision}" || rep warn MODELS "vision не задан"
-  [[ -n "$emb"    ]] && rep ok MODELS "embedding: ${emb}" || rep skip MODELS "embedding не задан"
+  if oc_is_remote; then
+    rep skip MODELS "remote-клиент: роли моделей задаются на сервере"
+  else
+    [[ -n "$chat"   ]] && rep ok MODELS "chat: ${chat}"     || rep warn MODELS "chat не задан"
+    [[ -n "$util"   ]] && rep ok MODELS "utility: ${util}"  || rep warn MODELS "utility не задан"
+    [[ -n "$vision" ]] && rep ok MODELS "vision: ${vision}" || rep warn MODELS "vision не задан"
+    [[ -n "$emb"    ]] && rep ok MODELS "embedding: ${emb}" || rep skip MODELS "embedding не задан"
+  fi
 
   # рабочие окружения агента и их совместимость с моделью (может быть несколько)
   if type dk_enabled_list >/dev/null 2>&1; then
@@ -794,6 +806,12 @@ doctor_openclaw_memory() {
   local cfg="$(oc_state)/openclaw.json"
   if [[ ! -f "$cfg" ]]; then
     rep skip MEMORY "конфиг не найден"
+    return 0
+  fi
+
+  # remote-клиент (Mac): память и эмбеддинги — на сервере
+  if oc_is_remote; then
+    rep skip MEMORY "remote-клиент: память и эмбеддинги — на сервере"
     return 0
   fi
 

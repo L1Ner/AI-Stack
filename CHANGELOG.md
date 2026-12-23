@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.47] — 2026-12-23
+
+### Исправлено
+- `doctor` на remote-клиенте (Mac, `gateway.mode=remote`) больше не ругается
+  серверными проверками: пропускаются роли моделей (chat/utility/vision),
+  память/эмбеддинги, edge/сертификаты и пакет `rclone`. Было 8 предупреждений —
+  осталось 2 (оба снимаются `aistack reasoning quiet`).
+
 ## [0.12.46] — 2026-12-23
 
 ### Исправлено

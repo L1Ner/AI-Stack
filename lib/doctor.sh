@@ -687,7 +687,7 @@ for db in glob.glob(state + '/agents/*/agent/openclaw-agent.sqlite'):
                 d = json.loads(j or '{}')
             except Exception:
                 continue
-            if d.get('modelOverrideSource') or d.get('modelOverride'):
+            if d.get('modelOverrideSource') == 'user' and d.get('modelOverride'):
                 out.append(key)
     except Exception:
         pass

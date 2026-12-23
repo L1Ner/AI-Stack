@@ -265,7 +265,7 @@ except Exception: sys.exit(0)
 for x in (d.get('sessions') or []):
     k=x.get('key','')
     if not k.startswith(prefix): continue
-    if x.get('modelOverrideSource') or x.get('modelOverride'):
+    if x.get('modelOverrideSource') == 'user' or (x.get('modelOverride') and not x.get('modelOverrideSource')):
         print(k)
 " 2>/dev/null)
   [[ -n "$keys" ]] || { echo "  закреплённых моделей в сессиях нет"; return 0; }

@@ -3,6 +3,13 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.40] — 2026-12-23
+
+### Исправлено
+- `doctor` (MODELS) и `aistack models roles`: закреплёнными считаются только
+  сессии с `modelOverrideSource == "user"` (а не `default`/`auto`).
+  Раньше doctor ложно ругался на cron-сессии и main после смены модели.
+
 ## [0.12.39] — 2026-12-23
 
 ### Добавлено

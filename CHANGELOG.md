@@ -3,6 +3,12 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.50] — 2026-12-23
+
+### Исправлено
+- `aistack browser pair direct <origin>`: диспетчер передаёт origin в `bm_pair`
+  (раньше второй аргумент терялся, и на сервере команда просила origin повторно).
+
 ## [0.12.49] — 2026-12-23
 
 ### Добавлено

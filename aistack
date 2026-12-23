@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.49"
+AISTACK_VERSION="0.12.50"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -434,7 +434,7 @@ case "$cmd" in
     case "$sub" in
       status|"") bm_state ;;
       builtin|browser|ghostdesk|obscura|steel) bm_set "$sub" ;;
-      pair)     bm_pair "${1:-}" ;;
+      pair)     bm_pair "${1:-}" "${2:-}" ;;
       topology) bm_topology_set "${1:-status}" "${2:-}" ;;
       *) bm_state ;;
     esac

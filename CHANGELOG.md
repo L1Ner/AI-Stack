@@ -3,6 +3,16 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.42] — 2026-12-23
+
+### Исправлено
+- `engine.sh` (бэкап): при stale-lock в restic-репозитории (например, после
+  прерванного запуска) `restic check` и `restic forget` теперь автоматически
+  снимают lock (`restic unlock`) и повторяются — раньше бэкап завершался
+  с «⚠ restic check вернул предупреждения» и «⚠ retention не применён».
+- `lib/browser-mode.sh`: убран текст про «взаимоисключающие» окружения;
+  `aistack browser ghostdesk` больше не выключает встроенный браузер.
+
 ## [0.12.41] — 2026-12-23
 
 ### Изменено

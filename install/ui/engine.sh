@@ -811,9 +811,25 @@ else: print('')" 2>/dev/null)
         rm -f "$snap"; return 1
       fi
 
-      # 4. проверка целостности
-      restic check --read-data-subset=5% >>"$LOG" 2>&1 \
-        && log "проверка целостности: ok" || log "⚠ restic check вернул предупреждения"
+      # 4. проверка целостности (если репозиторий заперт stale-lock от
+      #    прерванного запуска — снимаем lock и повторяем)
+      local _chkout
+      if _chkout=$(restic check --read-data-subset=5% 2>&1); then
+        echo "$_chkout" >>"$LOG"; log "проверка целостности: ok"
+      else
+        echo "$_chkout" >>"$LOG"
+        if grep -qiE "already locked|stale lock" <<<"$_chkout"; then
+          log "найден stale-lock — снимаю (restic unlock) и повторяю"
+          restic unlock >>"$LOG" 2>&1 || true
+          if restic check --read-data-subset=5% >>"$LOG" 2>&1; then
+            log "проверка целостности: ok (после unlock)"
+          else
+            log "⚠ restic check вернул предупреждения"
+          fi
+        else
+          log "⚠ restic check вернул предупреждения"
+        fi
+      fi
 
       # 5. запись результата
       mkdir -p /var/lib/aistack
@@ -824,10 +840,25 @@ else: print('')" 2>/dev/null)
       # ВАЖНО: без --group-by restic группирует по ПУТЯМ. Путь снимка БД
       # содержит PID (/tmp/aistack-snap-<pid>.db) → каждый снимок попадает
       # в свою группу и retention удаляет почти всё. Группируем по host,tags.
-      restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 \
-        --group-by host,tags --prune >>"$LOG" 2>&1 \
-        && log "retention: 7дн / 4нед / 6мес (группировка host,tags)" \
-        || log "⚠ retention не применён"
+      local _fgout
+      if _fgout=$(restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 \
+           --group-by host,tags --prune 2>&1); then
+        echo "$_fgout" >>"$LOG"
+        log "retention: 7дн / 4нед / 6мес (группировка host,tags)"
+      else
+        echo "$_fgout" >>"$LOG"
+        if grep -qiE "already locked|stale lock" <<<"$_fgout"; then
+          restic unlock >>"$LOG" 2>&1 || true
+          if restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 \
+               --group-by host,tags --prune >>"$LOG" 2>&1; then
+            log "retention: 7дн / 4нед / 6мес (после unlock)"
+          else
+            log "⚠ retention не применён"
+          fi
+        else
+          log "⚠ retention не применён"
+        fi
+      fi
       rm -f "$snap" ;;
     restore)
       command -v restic >/dev/null || { log "✗ restic не установлен"; return 1; }

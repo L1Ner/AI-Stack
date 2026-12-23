@@ -70,20 +70,14 @@ try:
     print('да' if 'ghostdesk' in (d.get('mcp',{}).get('servers') or {}) else 'нет')
 except Exception: print('нет')" 2>/dev/null)
 
-  # что сейчас активно
-  local active="встроенный"
-  [[ "$allow" == "выключен" && "$ghost" == "running" ]] && active="ghostdesk"
-  [[ "$obscura" == "работает" && "$mcp_ob" == "да" ]] && active="obscura"
-
-  echo "Рабочее окружение агента"
+  echo "Рабочие окружения агента (можно несколько одновременно)"
   echo "──────────────────────────────────────────────────────"
-  printf '  сейчас: %s\n\n' "$active"
   printf '  %-12s %-10s MCP: %-4s %s\n' "встроенный" "$allow" "—"   "Chromium OpenClaw"
   printf '  %-12s %-10s MCP: %-4s %s\n' "ghostdesk"  "$ghost"  "$mcp_gh" "рабочий стол"
   printf '  %-12s %-10s MCP: %-4s %s\n' "obscura"    "$obscura" "$mcp_ob" "лёгкий браузер"
   echo
-  echo "  ⓘ встроенный и GhostDesk взаимоисключающие"
-  echo "    переключить: aistack browser builtin|ghostdesk|obscura"
+  echo "  ⓘ конфликта нет — можно держать включёнными несколько"
+  echo "    включить/выключить: aistack desktop on|off <builtin|obscura|ghostdesk|hermes>"
 }
 
 bm_set() {
@@ -94,8 +88,7 @@ bm_set() {
       echo "✓ встроенный браузер включён (агент работает в Chromium OpenClaw)"
       echo "  при необходимости: openclaw gateway restart" ;;
     ghostdesk)
-      bm_builtin_off
-      echo "✓ встроенный браузер выключен — агент идёт в GhostDesk"
+      echo "✓ GhostDesk — рабочее окружение агента (встроенный браузер не выключается)"
       [[ "$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] \
         || echo "  ⚠ GhostDesk не запущен: aistack services start ghostdesk" ;;
     obscura)

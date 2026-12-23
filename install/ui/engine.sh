@@ -122,6 +122,7 @@ TASKS=(
  "channels|openclaw|0|Каналы Telegram"
  "ollama|packages|0|Ollama (локальные модели)"
  "ghostdesk|docker|0|GhostDesk (рабочий стол)"
+ "redroid|docker|0|Redroid (Android 16)"
  "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
  "searxng|docker|0|SearXNG (веб-поиск)"
  "tts|openclaw|0|Синтез речи (TTS)"
@@ -996,6 +997,76 @@ except Exception: print('')" 2>/dev/null)
         else
           log "⚠ MCP ghostdesk не зарегистрирован — см. лог"
         fi
+      fi ;;
+    redroid)
+      # Android 16 (Redroid) в Docker — рабочий стол Android для агента.
+      # Ядро: binder_linux, loop, dm_mod, ext4.
+      # /system/apex — на реальном диске: на overlayfs st_dev=0:N, которого нет
+      # в /sys/dev/block → apexd падает на BlockdevName (см. apexd_loop.cpp).
+      local rimg="${REDROID_IMAGE:-teddynight/redroid16:latest}"
+      local rdata=/opt/redroid/data
+      local rapex=/opt/redroid/apex
+      install -d -m 755 /opt/redroid "$rdata" "$rapex" >>"$LOG" 2>&1 || true
+      cat > /etc/modules-load.d/aistack-redroid.conf <<'MOD' || true
+binder_linux
+loop
+dm_mod
+ext4
+MOD
+      cat > /etc/modprobe.d/aistack-redroid.conf <<'MOD' || true
+options binder_linux devices="binder,hwbinder,vndbinder"
+MOD
+      cat > /etc/udev/rules.d/99-aistack-binder.rules <<'RULE' || true
+KERNEL=="binder", MODE="0666"
+KERNEL=="hwbinder", MODE="0666"
+KERNEL=="vndbinder", MODE="0666"
+RULE
+      modprobe binder_linux devices="binder,hwbinder,vndbinder" >>"$LOG" 2>&1 || true
+      modprobe loop >>"$LOG" 2>&1 || true
+      modprobe dm_mod >>"$LOG" 2>&1 || true
+      modprobe ext4 >>"$LOG" 2>&1 || true
+      chmod 666 /dev/binder /dev/hwbinder /dev/vndbinder 2>/dev/null || true
+      command -v adb >/dev/null 2>&1 || apt-get install -y -qq adb >>"$APTLOG" 2>&1 || true
+      command -v dmsetup >/dev/null 2>&1 || apt-get install -y -qq dmsetup >>"$APTLOG" 2>&1 || true
+      log "загрузка образа $rimg…"
+      docker pull "$rimg" >>"$LOG" 2>&1 || { log "✗ не удалось скачать $rimg"; return 1; }
+      docker rm -f redroid >>"$LOG" 2>&1 || true
+      dmsetup remove_all >>"$LOG" 2>&1 || true
+      local _cid _n=0
+      if _cid=$(docker create "$rimg" 2>>"$LOG"); then
+        rm -rf "${rapex:?}"/* >>"$LOG" 2>&1 || true
+        (docker export "$_cid" 2>>"$LOG" | tar -x -C "$rapex" --strip-components=2 system/apex >>"$LOG" 2>&1) || true
+        docker rm "$_cid" >>"$LOG" 2>&1 || true
+      fi
+      _n=$(ls "$rapex" 2>/dev/null | wc -l | tr -d ' ')
+      log "apex на диске: $_n файлов"
+      if docker run -d --privileged --restart unless-stopped \
+           -v /dev/binder:/dev/binder \
+           -v /dev/hwbinder:/dev/hwbinder \
+           -v /dev/vndbinder:/dev/vndbinder \
+           -v /dev/mapper/control:/dev/device-mapper \
+           -v "$rapex:/system/apex" \
+           -v "$rdata:/data" \
+           -p 127.0.0.1:5555:5555 \
+           --name redroid \
+           "$rimg" \
+           androidboot.redroid_width=720 androidboot.redroid_height=1280 \
+           androidboot.redroid_dpi=320 androidboot.use_memfd=true \
+           androidboot.redroid_gpu_mode=guest >>"$LOG" 2>&1; then
+        adb connect 127.0.0.1:5555 >>"$LOG" 2>&1 || true
+        local _i=0 _boot=""
+        while (( _i < 60 )); do
+          _boot=$(timeout 8 adb -s 127.0.0.1:5555 shell getprop sys.boot_completed </dev/null 2>/dev/null | tr -d '\r' || true)
+          [[ "$_boot" == "1" ]] && break
+          sleep 2; _i=$((_i+1))
+        done
+        if [[ "$_boot" == "1" ]]; then
+          log "✓ Redroid: Android $(timeout 8 adb -s 127.0.0.1:5555 shell getprop ro.build.version.release </dev/null 2>/dev/null | tr -d '\r' || true), adb 127.0.0.1:5555"
+        else
+          log "⚠ Redroid запущен, но boot_completed не дождались"
+        fi
+      else
+        log "⚠ Redroid не запустился — причина в логе"
       fi ;;
     ghostdesk)
       # Конфигурация перенесена с прода: env-файл, TLS, том /home/agent, VNC 6080.

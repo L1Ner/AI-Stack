@@ -7,7 +7,7 @@ _svc_kind() {  # docker | systemd | unknown
   case "$1" in
     ghostdesk) echo docker ;;
     ollama)    echo systemd ;;
-    n8n|searxng|hermes) echo docker ;;
+    n8n|searxng|hermes|redroid) echo docker ;;
     *)         echo unknown ;;
   esac
 }
@@ -19,6 +19,7 @@ _svc_data() {  # где данные (для честного сообщения
     n8n)       echo "docker volume n8n_data" ;;
     hermes)    echo "/root/.hermes" ;;
     searxng)   echo "/etc/aistack/searxng" ;;
+    redroid)   echo "/opt/redroid/data" ;;
     *)         echo "—" ;;
   esac
 }
@@ -69,7 +70,7 @@ svc_list() {
   echo "Сервисы"
   echo "──────────────────────────────────────────────────────────────────────"
   local id
-  for id in ghostdesk ollama n8n searxng hermes; do
+  for id in ghostdesk ollama n8n searxng hermes redroid; do
     svc_status_one "$id"
   done
   echo

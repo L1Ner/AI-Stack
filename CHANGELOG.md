@@ -3,6 +3,17 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.53] — 2026-12-23
+
+### Добавлено
+- **Redroid (Android 16) — новый рабочий стол агента** как сервис реестра:
+  `services.d/redroid.yaml`, задача `redroid` в движке, `aistack services`
+  показывает/останавливает/запускает `redroid`.
+  Установка: `modprobe binder_linux/loop/dm_mod/ext4`, udev-права на binder,
+  `/system/apex` на диске (обход overlayfs), образ `teddynight/redroid16:latest`
+  (патч Android 16 для surfaceflinger, без него — `output buffer not gpu writeable`),
+  ADB на `127.0.0.1:5555`.
+
 ## [0.12.52] — 2026-12-23
 
 ### Добавлено

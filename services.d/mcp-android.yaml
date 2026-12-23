@@ -1,0 +1,12 @@
+id: mcp-android
+kind: config
+parent: redroid
+name: MCP Android (mobile-mcp)
+group: ai
+critical: false
+deps: [redroid, openclaw]
+order: 90
+minutes: 2
+check: "openclaw mcp list 2>/dev/null | grep -q 'android'"
+install: "openclaw mcp add android --command npx --arg -y --arg @mobilenext/mobile-mcp@latest --no-probe"
+why: "Агент управляет Android (Redroid): клики, ввод, приложения, скриншоты"

@@ -122,7 +122,8 @@ TASKS=(
  "channels|openclaw|0|Каналы Telegram"
  "ollama|packages|0|Ollama (локальные модели)"
  "ghostdesk|docker|0|GhostDesk (рабочий стол)"
- "redroid|docker|0|Redroid (Android 16)"
+ "redroid|docker|0|Redroid (Android 15 + GApps + NDK)"
+ "mcp-android|redroid|0|MCP Android в OpenClaw"
  "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
  "searxng|docker|0|SearXNG (веб-поиск)"
  "tts|openclaw|0|Синтез речи (TTS)"
@@ -1031,19 +1032,28 @@ loop
 dm_mod
 ext4
 MOD
-      cat > /etc/modprobe.d/aistack-redroid.conf <<'MOD' || true
+      # binderfs (новые ядра, напр. 7.x): Android сам монтирует binderfs —
+      # устройства /dev/binder не нужны; старые ядра (6.x): binder_linux создаёт их
+      local _bfs=0
+      grep -qw binder /proc/filesystems 2>/dev/null && _bfs=1
+      if (( _bfs == 0 )); then
+        cat > /etc/modprobe.d/aistack-redroid.conf <<'MOD' || true
 options binder_linux devices="binder,hwbinder,vndbinder"
 MOD
-      cat > /etc/udev/rules.d/99-aistack-binder.rules <<'RULE' || true
+        cat > /etc/udev/rules.d/99-aistack-binder.rules <<'RULE' || true
 KERNEL=="binder", MODE="0666"
 KERNEL=="hwbinder", MODE="0666"
 KERNEL=="vndbinder", MODE="0666"
 RULE
-      modprobe binder_linux devices="binder,hwbinder,vndbinder" >>"$LOG" 2>&1 || true
+        modprobe binder_linux devices="binder,hwbinder,vndbinder" >>"$LOG" 2>&1 || true
+        chmod 666 /dev/binder /dev/hwbinder /dev/vndbinder 2>/dev/null || true
+      else
+        modprobe binder_linux >>"$LOG" 2>&1 || true
+        log "binderfs: ядро поддерживает binderfs — устройства не монтируем"
+      fi
       modprobe loop >>"$LOG" 2>&1 || true
       modprobe dm_mod >>"$LOG" 2>&1 || true
       modprobe ext4 >>"$LOG" 2>&1 || true
-      chmod 666 /dev/binder /dev/hwbinder /dev/vndbinder 2>/dev/null || true
       command -v adb >/dev/null 2>&1 || apt-get install -y -qq adb >>"$APTLOG" 2>&1 || true
       command -v dmsetup >/dev/null 2>&1 || apt-get install -y -qq dmsetup >>"$APTLOG" 2>&1 || true
       log "загрузка образа $rimg…"
@@ -1060,14 +1070,17 @@ RULE
       fi
       _n=$(ls "$rapex" 2>/dev/null | wc -l | tr -d ' ')
       log "apex на диске: $_n файлов · libnb: $([[ -s "$rlib" ]] && echo да || echo нет)"
+      local -a _rbinds=(
+        -v /dev/mapper/control:/dev/device-mapper
+        -v "$rlib:/system/lib64/libnb.so"
+        -v "$rapex:/system/apex"
+        -v "$rdata:/data"
+      )
+      if (( _bfs == 0 )); then
+        _rbinds+=(-v /dev/binder:/dev/binder -v /dev/hwbinder:/dev/hwbinder -v /dev/vndbinder:/dev/vndbinder)
+      fi
       if docker run -d --privileged --restart unless-stopped \
-           -v /dev/binder:/dev/binder \
-           -v /dev/hwbinder:/dev/hwbinder \
-           -v /dev/vndbinder:/dev/vndbinder \
-           -v /dev/mapper/control:/dev/device-mapper \
-           -v "$rlib:/system/lib64/libnb.so" \
-           -v "$rapex:/system/apex" \
-           -v "$rdata:/data" \
+           "${_rbinds[@]}" \
            -p 127.0.0.1:5555:5555 \
            --name redroid \
            "$rimg" \
@@ -1088,6 +1101,18 @@ RULE
         fi
       else
         log "⚠ Redroid не запустился — причина в логе"
+      fi ;;
+    mcp-android)
+      # MCP-сервер для Android (mobile-mcp) → инструменты Redroid агенту.
+      if oc mcp show android >/dev/null 2>&1; then
+        log "MCP android уже зарегистрирован — пропускаю"
+        oc mcp reload >>"$LOG" 2>&1 || true
+      elif oc mcp add android --command npx --arg -y --arg @mobilenext/mobile-mcp@latest \
+             --no-probe >>"$LOG" 2>&1; then
+        oc mcp reload >>"$LOG" 2>&1 || true
+        log "✓ MCP android зарегистрирован (npx @mobilenext/mobile-mcp)"
+      else
+        log "⚠ не удалось добавить MCP android — см. лог"
       fi ;;
     ghostdesk)
       # Конфигурация перенесена с прода: env-файл, TLS, том /home/agent, VNC 6080.

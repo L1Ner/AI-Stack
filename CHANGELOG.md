@@ -3,6 +3,19 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.56] — 2026-12-24
+
+### Добавлено
+- **Автоматизация Redroid на сервере**:
+  - `engine.sh`: адаптивный binder — на новых ядрах (binderfs, напр. 7.x)
+    устройства `/dev/binder*` не нужны (Android монтирует binderfs сам);
+    на старых (6.x) — `binder_linux` + bind-mount;
+  - сервис `mcp-android` (`services.d/mcp-android.yaml`): регистрирует
+    `mcp.servers.android` (npx `@mobilenext/mobile-mcp`) в OpenClaw;
+  - новый CLI `aistack android`:
+    `install <файл|url>` (APK/XAPK, url скачивается), `apps`, `launch`,
+    `screenshot`, `adb …`, статус.
+
 ## [0.12.55] — 2026-12-23
 
 ### Добавлено

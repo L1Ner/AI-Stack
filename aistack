@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.55"
+AISTACK_VERSION="0.12.56"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -56,6 +56,8 @@ source "${AISTACK_ROOT}/lib/stt.sh"
 source "${AISTACK_ROOT}/lib/browser-mode.sh"
 # shellcheck source=lib/desktop.sh
 source "${AISTACK_ROOT}/lib/desktop.sh"
+# shellcheck source=lib/android.sh
+source "${AISTACK_ROOT}/lib/android.sh"
 # shellcheck source=lib/unattended.sh
 source "${AISTACK_ROOT}/lib/unattended.sh"
 # shellcheck source=lib/restore.sh
@@ -173,6 +175,11 @@ aistack — обслуживание личного application-сервера
   desktop                           рабочее окружение агента: выбор
   desktop                       рабочие окружения агента (несколько одновременно)
   desktop on|off <вариант>      включить/выключить: builtin|obscura|ghostdesk|hermes
+  android                       Redroid (Android): статус, приложения, adb
+  android install <файл|url>    установить APK/XAPK (url — скачает и поставит)
+  android apps [фильтр]         список пакетов на Android
+  android launch <пакет>        запустить приложение
+  android screenshot [файл]     скриншот экрана Android
   browser                           то же (старое имя)
   browser pair [node|direct|local]  pairing-строка для Chrome-расширения
   browser topology [node [нода]|direct|status]  топология расширения на gateway
@@ -414,6 +421,11 @@ case "$cmd" in
       smart)  restore_smart "${1:-}" ;;
       *)      restore_smart ;;
     esac
+    exit $?
+    ;;
+  android)
+    require_root
+    android_cmd "$@"
     exit $?
     ;;
   desktop)

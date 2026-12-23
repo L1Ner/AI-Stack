@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Управление Redroid (Android в Docker) и приложениями через adb.
+#   aistack android                     статус
+#   aistack android install <файл|url>  установить APK или XAPK (url — скачает)
+#   aistack android apps [фильтр]       список пакетов
+#   aistack android launch <пакет>      запустить приложение
+#   aistack android screenshot [файл]   скриншот
+#   aistack android adb <аргументы>     произвольная команда adb
+
+ANDROID_SERIAL="${ANDROID_SERIAL:-127.0.0.1:5555}"
+
+and__adb() { adb -s "$ANDROID_SERIAL" "$@"; }
+
+and_ready() {
+  command -v adb >/dev/null 2>&1 || { echo "adb не установлен (apt-get install -y adb)" >&2; return 1; }
+  docker inspect redroid --format '{{.State.Running}}' 2>/dev/null | grep -q true \
+    || { echo "контейнер redroid не запущен (aistack services start redroid)" >&2; return 1; }
+  adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+  local st
+  st=$(and__adb get-state 2>/dev/null | tr -d '\r' || true)
+  [[ "$st" == "device" ]] || { echo "Android не готов (state: ${st:-нет})" >&2; return 1; }
+}
+
+android_status() {
+  echo "Redroid (Android)"
+  echo "──────────────────────────────────────────────────────"
+  local st
+  st=$(docker inspect redroid --format '{{.State.Status}}' 2>/dev/null || echo нет)
+  echo "  контейнер: $st · автозапуск: $(docker inspect redroid --format '{{.HostConfig.RestartPolicy.Name}}' 2>/dev/null || echo —)"
+  if [[ "$st" != "running" ]]; then
+    echo "  запустить: aistack services start redroid"
+    return 0
+  fi
+  command -v adb >/dev/null 2>&1 || { echo "  adb не установлен"; return 0; }
+  adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+  local state; state=$(and__adb get-state 2>/dev/null | tr -d '\r' || true)
+  if [[ "$state" != "device" ]]; then
+    echo "  adb: ${state:-нет соединения} ($ANDROID_SERIAL)"
+    return 0
+  fi
+  local rel boot pkgs
+  rel=$(and__adb shell getprop ro.build.version.release 2>/dev/null | tr -d '\r' || true)
+  boot=$(and__adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+  pkgs=$(and__adb shell pm list packages 2>/dev/null | wc -l | tr -d ' ')
+  echo "  adb: $ANDROID_SERIAL · Android $rel (boot=$boot) · пакетов: $pkgs"
+  echo "  память: $(docker stats --no-stream --format '{{.MemUsage}}' redroid 2>/dev/null | head -1)"
+  echo "  команды: aistack android install <apk|url> · apps · launch <пакет> · screenshot · adb …"
+}
+
+android_install() {
+  local src="${1:-}"
+  [[ -n "$src" ]] || { echo "использование: aistack android install <файл.apk|url>" >&2; return 1; }
+  and_ready || return 1
+  local f="$src" tmp=""
+  if [[ "$src" =~ ^https?:// ]]; then
+    tmp=$(mktemp -d)
+    f="$tmp/$(basename "${src%%\?*}")"
+    echo "→ скачиваю: $src"
+    curl -fsSL -A "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" -o "$f" "$src" \
+      || { echo "✗ не удалось скачать" >&2; rm -rf "$tmp"; return 1; }
+  fi
+  [[ -f "$f" ]] || { echo "файл не найден: $f" >&2; return 1; }
+  local rc=0
+  if unzip -l "$f" 2>/dev/null | grep -qE '\.apk$'; then
+    local d; d=$(mktemp -d)
+    unzip -q "$f" -d "$d" || { echo "✗ не удалось распаковать XAPK" >&2; rm -rf "$d" "$tmp"; return 1; }
+    local -a apks=()
+    local a
+    while IFS= read -r a; do apks+=("$a"); done < <(find "$d" -maxdepth 1 -name '*.apk' | sort)
+    echo "→ установка XAPK: ${#apks[@]} apk (base + splits)"
+    and__adb install-multiple -r "${apks[@]}" 2>&1 | tail -3
+    rc=${PIPESTATUS[0]}
+    rm -rf "$d"
+  else
+    echo "→ установка APK: $(basename "$f")"
+    and__adb install -r "$f" 2>&1 | tail -3
+    rc=${PIPESTATUS[0]}
+  fi
+  [[ -n "$tmp" ]] && rm -rf "$tmp"
+  return $rc
+}
+
+android_apps() {
+  and_ready || return 1
+  local filter="${1:-}"
+  and__adb shell pm list packages 2>/dev/null | tr -d '\r' | sed 's/^package://' \
+    | grep -i -- "$filter" | sort | head -100
+}
+
+android_launch() {
+  local pkg="${1:-}"
+  [[ -n "$pkg" ]] || { echo "использование: aistack android launch <пакет>" >&2; return 1; }
+  and_ready || return 1
+  local act
+  act=$(and__adb shell cmd package resolve-activity --brief "$pkg" 2>/dev/null | tr -d '\r' | tail -1)
+  if [[ "$act" != */* ]]; then
+    echo "не найдена launcher-активность у $pkg" >&2; return 1
+  fi
+  and__adb shell am start -n "$act" 2>&1 | tail -2
+}
+
+android_screenshot() {
+  local out="${1:-android-$(date +%Y%m%d-%H%M%S).png}"
+  and_ready || return 1
+  and__adb exec-out screencap -p > "$out" 2>/dev/null || { echo "✗ не удалось снять скриншот" >&2; return 1; }
+  [[ -s "$out" ]] || { echo "✗ пустой скриншот" >&2; return 1; }
+  echo "✓ скриншот: $out ($(du -h "$out" | cut -f1))"
+}
+
+android_cmd() {
+  local sub="${1:-status}"; shift || true
+  case "$sub" in
+    status|"")       android_status ;;
+    install)         android_install "$@" ;;
+    apps)            android_apps "$@" ;;
+    launch|start)    android_launch "$@" ;;
+    screenshot|shot) android_screenshot "$@" ;;
+    adb)             and__adb "$@" ;;
+    *)               android_status ;;
+  esac
+}

@@ -1,88 +1,112 @@
 # План работ (актуальный)
 
-Обновлено 2026-12-12. Отражает реальное состояние.
+Обновлено 2026-12-23 (v0.12.39). Отражает реальное состояние.
 
 ## Сделано
 
 ### Движок и реестр
 
-- [x] `install/ui/engine.sh` — 18 задач, зависимости, `flock`, state
-- [x] `services.d/` — 19 записей с `kind` (base/service/config/action)
-- [x] `roles.d/` — VPN, AI-агент, служебные, дополнительные
-- [x] `providers.d/` — 7 провайдеров с тегами `ru/world`
-- [x] `presets/recommended-models.yaml` — рекомендации по слотам
+- [x] `install/ui/engine.sh` — задачи, зависимости, `flock`, state
+- [x] `services.d/` — 23 записи; поля `data:` / `volumes:` для бэкапа по реестру
+- [x] `roles.d/`, `providers.d/`, `presets/` — реестры ролей, провайдеров, рекомендаций
 - [x] `requires` / `needs` / `deps` / `ports` — проверки перед установкой
-- [x] Автопостановка задачи в очередь после заполнения обязательных параметров
-- [x] Проверка занятости портов
-- [x] Swap создаётся автоматически (2–4 ГБ, `swappiness=10`)
+- [x] Автопостановка задачи в очередь, проверка занятости портов, авто-swap
 
 ### Интерфейс
 
-- [x] Сервис-центричное меню: список → карточка → настройки → установка
-- [x] Категории VPN → AI-агенты → Дополнительные
-- [x] Состояния: `○` / `◔ не настроен: X` / `⏳` / `✓` / `✗`
-- [x] Карточка: настройки, установка, статус/логи, бэкап, связи, домен, удаление
+- [x] Сервис-центричное меню, категории VPN → AI-агенты → Дополнительные
+- [x] Состояния: `○` / `◔` / `⏳` / `✓` / `✗`, карточка сервиса, настройки, бэкап, домен
 - [x] Пауза с вводом обязательного параметра + автозапуск установки
-- [x] Смена реализации (`variant_of`) для VPN
-- [x] База как панель состояния (без «переустановить»)
-- [x] Диагностика: 8 пунктов
-- [x] Экран «Открыть» со ссылками из `web.yaml`
-- [x] Лог двумя строками внизу, фильтр (ошибки/предупреждения/всё/поиск)
-- [x] Повтор упавшей задачи
-- [x] Часовой пояс пользователя (по IP из `SSH_CLIENT`)
-- [x] Библиотека `box` / `ask_num` / `pause` / `run_action`
+- [x] Диагностика (HOST, EDGE, VPN, CORE, MODELS, MEMORY, MCP, DATA)
+- [x] Экран «Открыть», лог, повтор упавшей задачи, часовой пояс
+- [x] macOS-поддержка (bash 3.2, BSD-утилиты) — v0.12.25/0.12.26
 
-### Провайдеры и модели
+### Модели и провайдеры
 
-- [x] Свои провайдеры: endpoint + ключ → `providers.yaml` + `oc config patch`
-- [x] Встроенные: ключ или `oc models auth login`
-- [x] Каталог моделей привязан к endpoint (хеш), поиск, `[E]/[V]/[G]`
-- [x] 9 слотов назначений, рекомендации `★`
-- [x] Локальная Ollama как резерв эмбеддингов
-- [x] `embed-check` — сравнение векторов на 5 образцах, порог 1%
-- [x] `memory status` / `memory index` при смене эмбеддингов
+- [x] Свои провайдеры + ключи (auth-profile / secret store OpenClaw)
+- [x] Каталог моделей: кэш `<provider>.json`, TTL 24 ч, `models catalogs refresh`
+- [x] 9 слотов назначений, рекомендации ★
+- [x] `aistack models roles` — полная процедура смены модели (v0.12.38):
+      алиасы `~` → канонический ID, объявление модели, `enable_thinking=false`,
+      сброс закреплённых моделей сессий, проверка `infer model run`
+- [x] `aistack models verify <prov>/<model>`
+- [x] Синхронизация `providers.yaml` из OpenClaw (v0.12.38/0.12.39)
+- [x] `aistack desktop` — выбор рабочего окружения агента (4 варианта, vision-проверка,
+      конфликт browser ↔ GhostDesk, сохраняется в `browser.env`) — v0.12.39
+- [x] `aistack browser builtin|ghostdesk|obscura` — allow-лист плагинов сохраняется
 
-### Проверено на живом сервере (srv-test, Debian 13)
+### Диагностика
 
-- [x] OpenClaw 2026.12.10 + gateway + Telegram
-- [x] Модели `timeweb/deepseek/deepseek-flash` + fallback
-- [x] N8N (Docker, HTTP 200)
-- [x] GhostDesk (Docker, health 200, MCP 14 tools)
-- [x] Ollama нативно (`nomic-embed-text`)
-- [x] HTTPS на `openclaw.example.com` и `n8n.example.com`
-- [x] Docker 29.10.2 + Compose 5.8.1
+- [x] `aistack doctor` + `--group`, `--json`, `--notify`, `--fix timesync`
+- [x] Проверка зависших `update_runs` (v0.12.37)
+- [x] Проверки моделей: объявлена ли роль, vision-input, modelPolicy,
+      алиасы `~` в конфиге, закреплённые модели сессий (v0.12.39)
+- [x] Doctor по расписанию → Telegram (`aistack doctor-schedule`)
 
-## Отложено (нужны данные)
+### Бэкап и восстановление
+
+- [x] restic + S3/WebDAV/Drive/local таргеты (`lib/backup-targets.sh`)
+- [x] Docker-тома и пути данных — **по реестру services.d** (`data:` / `volumes:`),
+      а не жёстким списком (v0.12.39)
+- [x] Консистентный снимок SQLite, инвентарь пакетов, `restic check`, retention
+- [x] `aistack restore` / `restore apply` (staging + проверка целостности БД)
+
+### Установка и перенос
+
+- [x] `aistack export cloud-init` / `export answers` / `import` (v0.12.8)
+- [x] `aistack unattended` / `install` — неинтерактивная установка (env/answers)
+- [x] `aistack preflight` — проверка доступности хостов (v0.12.12)
+- [x] `aistack update check`, `aistack report` (v0.12.15)
+- [x] `aistack self update/rollback/verify/bundle` — подпись и контрольные суммы
+
+### Прочее
+
+- [x] TTS: Grok (primary) → Fish → Microsoft → Piper (локально)
+- [x] STT: groq → routerai → whisper.cpp (локально)
+- [x] Talk: `stt-tts`, silenceTimeoutMs=1000
+- [x] Поиск: Tavily / SearXNG (`aistack search`)
+- [x] Telegram-тюнинг, oc-tuning, reasoning/context-тюнинг
+- [x] Роли сервисов (v0.12.16), политика моделей
+
+## Проверено на живом сервере (прод, Debian 13)
+
+- [x] OpenClaw 2026.12.17 + gateway + Telegram + несколько агентов
+- [x] RouterAI: DeepSeek V4.1 Flash 1214 (primary) + Xiaomi MiMo V2.6 Flash (fallback)
+- [x] N8N, GhostDesk (VNC + MCP), Ollama, SearXNG, WPP
+- [x] HTTPS (Caddy), backup restic
+
+## Отложено (нужны данные/решение)
 
 | Задача | Чего ждём |
 |---|---|
-| Hermes Agent как сервис | docker-манифест, порт, способ настройки MCP |
-| S3 / restic | доступ к хранилищу (whitelist IP) |
-| Бэкап Docker-томов (N8N, GhostDesk) | решение по остановке контейнеров |
+| Hermes Agent как сервис | docker-манифест, порт, способ настройки MCP (частично работает) |
 | VNC/веб-интерфейс GhostDesk | отдельная задача |
 | Пресеты моделей | привязка к провайдеру — бэклог |
-| Telegram-бот | после стабилизации текстового меню |
+| R5 — Telegram-пульт AI-Stack (отдельный бот) | отложен владельцем; нужен API-слой (см. ниже) |
+| R12 — раздел «Сеть» (Tailscale, VPN-клиент, панель) | отложено: рано |
+| R11 — заморозка версий | решение владельца: не нужна |
 
 ## Бэклог
 
-Обновлено 2026-12-19 (v0.12.19). Закрытые пункты убраны.
-
-- [ ] **Полный бэкап сервисов по реестру** — сейчас бэкап знает про отдельные пути
-      (`/root/.hermes`, `/opt/ghostdesk`), а не идёт по списку сервисов.
-- [ ] **R5 — Telegram-пульт** (отдельный бот для управления AI-Stack) — отложен владельцем.
-- [ ] **R12 — раздел «Сеть»** (Tailscale, VPN-клиент, панель) — отложен: рано.
-- [ ] **TTS через RouterAI** — проверено: `/api/v1/audio/speech` работает
-      (17 голосов, 200 OK). Осталось выбрать голос и прописать в конфиг.
-- [ ] **Talk `stt-tts`** — режим разговора в браузере на RouterAI-модели (без OpenAI).
-- [x] **macOS-поддержка** — v0.12.25/0.12.26: меню и CLI работают на bash 3.2
-      и BSD-утилитах (`aa_*`, `up/lo`, `file_mtime`, `sed_i`, `oc_json_path`).
-- [ ] **Заморозка версий** (R11) — решение: не нужна, но в бэклоге как идея.
+- [ ] **API-слой для другого интерфейса** (Telegram/Web): вынести логику из
+      `menu.sh` в CLI-команды с `--json`, job-API (`aistack job start/status/log`)
+      с изоляцией сессий вместо глобального `/tmp/aistack-engine`.
+      Оценка готовности: CLI ~60–70 %, меню ~40 %, веб ~25 %.
+- [ ] **npm-публикация** `@l1ner/aistack` — реестр отстаёт (0.12.24 vs 0.12.39),
+      публикует владелец (2FA).
+- [ ] **Chrome-расширение**: включить `browser` в `plugins.allow` на проде,
+      загрузить unpacked в Chrome на Mac, вставить pairing-строку
+      (`wss://openclaw.l1n.ru/browser/extension?gateway=...#<серверный relay-ключ>`).
+- [ ] **Технический долг**: `lib/oc-tuning.sh` и `lib/tts-tuning.sh` содержат
+      TUI-вызовы (`box`, `ask_num`) — разделить логику и интерфейс.
+- [ ] **i18n**: `i18n/ru.yaml`/`en.yaml` — 29 строк, покрытие минимальное.
 
 ### Закрыто (было в бэклоге)
 
-- ~~`aistack` как точка входа CLI~~ — используется (`aistack menu`, `aistack doctor` …)
-- ~~`lib/*.sh` — связать с UI~~ — подключены в `menu.sh` (19 lib-файлов)
-- ~~`modules.d/` — архитектура модулей~~ — пустая папка, удалена
-- ~~Экран «пустой сервер»~~ — `first_run_mode` в `menu.sh`
-- ~~Удаление мёртвых функций~~ — `menu_roles` работает, остальные удалены
+- ~~Полный бэкап сервисов по реестру~~ — v0.12.39 (`data:`/`volumes:` в services.d)
+- ~~Выбор рабочего стола агента (спека 002)~~ — v0.12.39
+- ~~TTS через RouterAI~~ — настроено (Grok/Fish/Microsoft/Piper)
+- ~~Talk `stt-tts`~~ — настроено
+- ~~macOS-поддержка~~ — v0.12.25/0.12.26
+- ~~`aistack` как точка входа CLI~~, ~~`lib/*.sh` → UI~~, ~~экран «пустой сервер»~~
 - ~~Обновление OpenClaw из карточки~~ — `oc update` из карточки сервиса

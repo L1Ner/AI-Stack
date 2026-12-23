@@ -1,4 +1,5 @@
 id: ollama
+data: /usr/share/ollama
 kind: service
 name: Ollama (локальные модели)
 group: other

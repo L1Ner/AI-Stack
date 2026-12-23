@@ -666,10 +666,24 @@ JSON
         (( stopped )) && docker start "$cont" >>"$LOG" 2>&1
       }
       export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
-      log "Docker-тома:"
-      _dump_volume n8n_data n8n
-      _dump_volume ghostdesk_data ghostdesk
-      _dump_volume searxng_data searxng
+      # тома и пути данных — из реестра services.d (поля volumes:/data:)
+      local _regd; _regd=$(svc_dir)
+      local _regpairs=() _rf _vpair _vpath
+      if [[ -n "$_regd" ]]; then
+        for _rf in "$_regd"/*.yaml; do
+          [[ -r "$_rf" ]] || continue
+          local _vols; _vols=$(sed -n 's/^volumes:[[:space:]]*//p' "$_rf" | head -1 | sed 's/#.*//')
+          for _vpair in $_vols; do _regpairs+=("$_vpair"); done
+        done
+      fi
+      log "Docker-тома (из реестра: ${#_regpairs[@]}):"
+      if (( ${#_regpairs[@]} == 0 )); then
+        # реестр без volumes: — старый список как страховка
+        _regpairs=(n8n_data:n8n ghostdesk_data:ghostdesk searxng_data:searxng)
+      fi
+      for _vpair in "${_regpairs[@]}"; do
+        _dump_volume "${_vpair%%:*}" "${_vpair#*:}"
+      done
 
       # манифест томов — что и откуда восстанавливать
       {
@@ -739,10 +753,23 @@ JSON
 /opt/ghostdesk/ghostdesk.env.bak
 /opt/ghostdesk/ghostdesk.env.pre-rotate
 EXC
-      local targets=(/etc/aistack /opt/aistack /home/openclaw/.openclaw /var/lib/tproxy-panel /var/backups/aistack)
-      # данные сервисов (если установлены)
-      if [[ -d /root/.hermes ]];  then targets+=(/root/.hermes);  fi
-      if [[ -d /opt/ghostdesk ]]; then targets+=(/opt/ghostdesk); fi
+      local targets=(/etc/aistack /opt/aistack /home/openclaw/.openclaw /var/backups/aistack)
+      # данные сервисов — по реестру services.d (поле data:)
+      if [[ -n "$_regd" ]]; then
+        for _rf in "$_regd"/*.yaml; do
+          [[ -r "$_rf" ]] || continue
+          local _datas; _datas=$(sed -n 's/^data:[[:space:]]*//p' "$_rf" | head -1 | sed 's/#.*//')
+          for _vpath in $_datas; do
+            [[ -e "$_vpath" ]] || continue
+            local _dup=0 _t
+            for _t in "${targets[@]}"; do [[ "$_t" == "$_vpath" ]] && { _dup=1; break; }; done
+            (( _dup )) || targets+=("$_vpath")
+          done
+        done
+      fi
+      # страховка: если реестр не дал данных — старые пути
+      if [[ -d /root/.hermes ]];  then [[ " ${targets[*]} " == *" /root/.hermes "*  ]] || targets+=(/root/.hermes);  fi
+      if [[ -d /opt/ghostdesk ]]; then [[ " ${targets[*]} " == *" /opt/ghostdesk "* ]] || targets+=(/opt/ghostdesk); fi
       if [[ -f "$snap" ]]; then targets+=("$snap"); fi
       # ID снимка берём ИЗ ВЫВОДА backup, а не из snapshots --latest
       # (--latest возвращал не тот снимок → история врала)

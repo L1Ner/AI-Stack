@@ -41,9 +41,21 @@ json.dump(d, open(p,'w'), ensure_ascii=False)
 PY
 }
 
+# путь к кэшу каталога: <pid>.json, иначе старый <sha1(endpoint)>.json
+catalog_find() {  # $1=provider [$2=endpoint]
+  local f; f=$(catalog_path "$1")
+  if [[ -r "$f" ]]; then printf '%s' "$f"; return 0; fi
+  if [[ -n "${2:-}" ]]; then
+    local h; h=$(printf '%s' "$2" | sha1sum | cut -c1-12)
+    f="/etc/aistack/model-catalogs/$h.json"
+    [[ -r "$f" ]] && { printf '%s' "$f"; return 0; }
+  fi
+  return 1
+}
+
 # список id моделей из кэша
 catalog_ids() {
-  local f; f=$(catalog_path "$1")
+  local f; f=$(catalog_find "$1" "${2:-}") || return 1
   [[ -r "$f" ]] || return 1
   python3 -c "
 import json
@@ -51,6 +63,89 @@ try:
     d=json.load(open('$f'))
     for m in d.get('models', d.get('data',[])): print(m.get('id',''))
 except Exception: pass"
+}
+
+# скачать /models у провайдера и сохранить кэш
+# catalog_fetch <provider> <baseUrl> <key>
+catalog_fetch() {
+  local pid="${1:?provider}" base="${2:?baseUrl}" key="${3:-}" tmp code
+  mkdir -p "$CATALOG_DIR"
+  tmp=$(mktemp)
+  if [[ -n "$key" ]]; then
+    code=$(curl -s -m 25 -o "$tmp" -w '%{http_code}' -H "Authorization: Bearer $key" "${base%/}/models" 2>/dev/null)
+  else
+    code=$(curl -s -m 25 -o "$tmp" -w '%{http_code}' "${base%/}/models" 2>/dev/null)
+  fi
+  if [[ "$code" == "200" ]] && catalog_save "$pid" "$tmp"; then
+    rm -f "$tmp"; return 0
+  fi
+  rm -f "$tmp"; return 1
+}
+
+# синхронизировать /etc/aistack/providers.yaml из models.providers OpenClaw
+# (на проде провайдер мог быть добавлен не через меню → файла нет)
+providers_sync_from_oc() {
+  local cfg yaml; cfg=$(oc_json_path 2>/dev/null || printf '/home/openclaw/.openclaw/openclaw.json')
+  yaml="${AISTACK_ETC:-/etc/aistack}/providers.yaml"
+  [[ -r "$cfg" ]] || return 1
+  mkdir -p "$(dirname "$yaml")"
+  python3 - "$cfg" "$yaml" <<'PYPS'
+import json, os, re, sys
+cfg, yaml = sys.argv[1], sys.argv[2]
+try:
+    d = json.load(open(cfg))
+except Exception:
+    sys.exit(1)
+provs = ((d.get('models') or {}).get('providers') or {})
+# internal-провайдеры (эмбеддинги/реранкер) в меню выбора модели не нужны
+skip = {'ollama-fallback', 'rerank'}
+items = []
+for pid, p in provs.items():
+    if pid in skip or not isinstance(p, dict): continue
+    ep = (p.get('baseUrl') or '').strip()
+    if not ep: continue
+    items.append((pid, ep))
+if not items:
+    sys.exit(0)
+cur = ''
+if os.path.isfile(yaml):
+    cur = open(yaml).read()
+lines = cur.splitlines()
+ids = set(re.findall(r'^  - id:\s*(\S+)', cur, re.M))
+if not lines or not any(l.strip() == 'providers:' for l in lines):
+    lines = ['providers:']
+for pid, ep in items:
+    if pid in ids:
+        # обновить endpoint существующей записи
+        lines = re.sub(r'(  - id: ' + re.escape(pid) + r'\n    endpoint: ).*', r'\g<1>' + ep,
+                       '\n'.join(lines)).splitlines()
+        continue
+    lines += ['  - id: %s' % pid, '    endpoint: %s' % ep, '    key: LLM_%s_KEY' % pid.upper().replace('-', '_')]
+open(yaml, 'w').write('\n'.join(lines) + '\n')
+PYPS
+  chmod 600 "$yaml" 2>/dev/null || true
+}
+
+# обновить каталоги всех провайдеров (сначала синхронизируем providers.yaml)
+catalog_refresh_all() {
+  providers_sync_from_oc 2>/dev/null || true
+  local yaml="${AISTACK_ETC:-/etc/aistack}/providers.yaml"
+  [[ -r "$yaml" ]] || { echo "  providers.yaml не найден"; return 1; }
+  local id ep key n=0 tok
+  while IFS='|' read -r id ep key; do
+    [[ -n "$id" && -n "$ep" ]] || continue
+    tok=$(mp__key "$key" 2>/dev/null || mp__key "$(printf '%s' "$id" | tr 'a-z-' 'A-Z_')_API_KEY" 2>/dev/null || true)
+    if catalog_fetch "$id" "$ep" "$tok"; then
+      printf '  ✓ %-14s каталог обновлён\n' "$id"; n=$((n+1))
+    else
+      printf '  ⚠ %-14s каталог не получен\n' "$id"
+    fi
+  done < <(awk -v OFS='|' '
+    /^  - id:/ { if (id != "") print id, e, k; id = $3; e = ""; k = ""; next }
+    /^    endpoint:/ { e = $2 }
+    /^    key:/ { k = $2 }
+    END { if (id != "") print id, e, k }' "$yaml")
+  return 0
 }
 
 catalog_status() {

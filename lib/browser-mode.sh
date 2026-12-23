@@ -4,15 +4,45 @@
 #   ghostdesk — полный рабочий стол по VNC + MCP (клик, окна, приложения)
 #   obscura   — лёгкий браузер на Rust через MCP (32 МБ, без Chromium)
 
-bm_builtin_on() {
-  oc_cli config set plugins.allow \
-    '["telegram","openai","memory-core","groq","admin-http-rpc","document-extract","file-transfer","memory-wiki","workboard","skill-workshop","tavily","browser"]' \
-    --strict-json >/dev/null 2>&1
+# plugins.allow как JSON-массив (пусто, если не задан)
+bm__allow() {
+  python3 - "$(oc_state)/openclaw.json" <<'PYA' 2>/dev/null
+import json,sys
+try:
+    d=json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+a=(d.get('plugins') or {}).get('allow')
+if isinstance(a,list):
+    print(json.dumps([x for x in a if isinstance(x,str)], ensure_ascii=False))
+PYA
 }
+
+# Включить встроенный браузер.
+# ВАЖНО: не перезаписывать plugins.allow целиком — там могут быть talk-voice,
+# device-pair и другие плагины. Добавляем только "browser".
+bm_builtin_on() {
+  local cur
+  cur=$(bm__allow || true)
+  if [[ -n "$cur" && "$cur" != *'"browser"'* ]]; then
+    cur=$(python3 -c "import json,sys; a=json.loads(sys.argv[1]); a.append('browser'); print(json.dumps(a,ensure_ascii=False))" "$cur")
+    oc_cli config set plugins.allow "$cur" --strict-json >/dev/null 2>&1
+  fi
+  # включить запись плагина (штатно `plugins enable` на занятом gateway
+  # зависает — пишем тот же ключ, что он меняет)
+  oc_cli config set plugins.entries.browser.enabled true >/dev/null 2>&1 || true
+}
+
+# Выключить встроенный браузер: штатно + убрать "browser" из allow,
+# сохранив остальные плагины.
 bm_builtin_off() {
-  oc_cli config set plugins.allow \
-    '["telegram","openai","memory-core","groq","admin-http-rpc","document-extract","file-transfer","memory-wiki","workboard","skill-workshop","tavily"]' \
-    --strict-json >/dev/null 2>&1
+  oc_cli config set plugins.entries.browser.enabled false >/dev/null 2>&1 || true
+  local cur
+  cur=$(bm__allow || true)
+  if [[ -n "$cur" && "$cur" == *'"browser"'* ]]; then
+    cur=$(python3 -c "import json,sys; a=[x for x in json.loads(sys.argv[1]) if x!='browser']; print(json.dumps(a,ensure_ascii=False))" "$cur")
+    oc_cli config set plugins.allow "$cur" --strict-json >/dev/null 2>&1
+  fi
 }
 
 bm_state() {

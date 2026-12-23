@@ -1,4 +1,5 @@
 id: openclaw
+data: /home/openclaw/.openclaw
 kind: service
 sandbox: true
 ports: [18789]

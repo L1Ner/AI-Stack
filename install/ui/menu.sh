@@ -362,6 +362,10 @@ prov_models_used() {  # $1 = provider id -> сколько моделей про
 
 
 prov_list() {
+  # на проде провайдер мог быть добавлен не через меню → providers.yaml нет
+  if [[ ! -r "$PROVYAML" ]] && type providers_sync_from_oc >/dev/null 2>&1; then
+    providers_sync_from_oc 2>/dev/null || true
+  fi
   [[ -r "$PROVYAML" ]] || return 0
   local id ep key nmodels h has
   local tmp; tmp=$(mktemp)
@@ -741,8 +745,7 @@ all_models() {
   local f ep pid h
   while IFS='|' read -r pid ep _k _has _nm; do
     [[ -n "$pid" && -n "$ep" ]] || continue
-    h=$(printf '%s' "$ep" | sha1sum | cut -c1-12)
-    f="/etc/aistack/model-catalogs/$h.json"
+    f=$(catalog_find "$pid" "$ep" 2>/dev/null) || continue
     [[ -r "$f" ]] || continue
     python3 - "$f" "$pid" <<'PY' 2>/dev/null
 import json,sys
@@ -975,7 +978,9 @@ menu_slots() {
       read -r _; continue
     fi
     if [[ "$a" == "c" ]]; then
-      echo "   обновление каталога — позже"; sleep 1; continue
+      echo "   обновляю каталоги моделей…"
+      catalog_refresh_all 2>&1 | tail -6
+      sleep 1; continue
     fi
     [[ "$a" =~ ^[0-9]+$ ]] || continue
     slot=$(echo $SLOTS | cut -d' ' -f"$a")
@@ -2712,40 +2717,21 @@ hermes_setup() {
 
 # Выбор рабочего окружения агента (три варианта, взаимоисключающие).
 browser_setup() {
+  # единый экран выбора рабочего окружения (спека 002): dk_status/dk_set
   local a
   while :; do
     _clr
-    local allow ghost obscura
-    allow=$(python3 -c "
-import json
-try:
-    d=json.load(open('$(oc_state)/openclaw.json'))
-    a=(d.get('plugins',{}) or {}).get('allow') or []
-    print('включён' if 'browser' in a else 'выключен')
-except Exception: print('?')" 2>/dev/null)
-    ghost=$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null || echo 'нет')
-    obscura=$(pgrep -f 'obscura mcp' >/dev/null 2>&1 && echo 'работает' || echo 'нет')
-    box "Рабочее окружение агента" \
-      "  Где агент смотрит веб и работает с программами" \
-      "" \
-      "  1) Встроенный браузер    $allow" \
-      "     Chromium внутри OpenClaw. Ничего не ставить." \
-      "" \
-      "  2) GhostDesk             $ghost" \
-      "     Полный рабочий стол: клик, окна, приложения, буфер." \
-      "" \
-      "  3) Obscura               $obscura" \
-      "     Лёгкий браузер на Rust, MCP. 32 МБ, без Chromium." \
-      "" \
-      "  ⓘ встроенный и GhostDesk взаимоисключающие" \
-      "" "  0) Назад"
-    ask_num "Выбор [0-3]: " || continue
+    dk_status
+    echo
+    echo "  0) Назад"
+    ask_num "Выбор [0-4]: " || continue
     a="$REPLY"
     case "$a" in
       0) return 0 ;;
-      1) bm_set builtin; sleep 2 ;;
-      2) bm_set ghostdesk; sleep 2 ;;
-      3) bm_set obscura; sleep 2 ;;
+      1) dk_set builtin; sleep 2 ;;
+      2) dk_set ghostdesk; sleep 2 ;;
+      3) dk_set obscura; sleep 2 ;;
+      4) dk_set hermes; sleep 2 ;;
     esac
   done
 }

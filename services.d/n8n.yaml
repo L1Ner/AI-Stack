@@ -1,4 +1,5 @@
 id: n8n
+volumes: n8n_data:n8n
 kind: service
 name: N8N (автоматизация)
 group: other

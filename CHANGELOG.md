@@ -3,6 +3,36 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.39] — 2026-12-23
+
+### Добавлено
+- **Бэкап сервисов по реестру**: в `services.d/*.yaml` поля `data:` (пути) и
+  `volumes:` (тома `vol:контейнер`); `engine.sh` собирает цели restic и дампы
+  томов из реестра, а не из жёсткого списка (`/root/.hermes`, `/opt/ghostdesk`).
+- **Выбор рабочего стола агента (спека 002)**:
+  - `aistack desktop` — единый экран 4 вариантов (встроенный / Obscura /
+    GhostDesk / Hermes) с RAM, vision и описанием; предупреждение о конфликте
+    browser ↔ GhostDesk; проверка vision у основной модели;
+  - меню `browser_setup` переведено на `dk_status`/`dk_set`;
+  - `doctor` показывает текущий выбор и его состояние.
+- **`aistack models catalogs refresh`** + синхронизация `/etc/aistack/providers.yaml`
+  из `models.providers` OpenClaw (`providers_sync_from_oc`). Меню выбора моделей
+  теперь видит провайдера, даже если его добавляли не через меню.
+- **`doctor` (MODELS)**:
+  - предупреждение об алиасах `~` в `models.providers.*.models[].id`
+    (OpenClaw срежет `~` → 400);
+  - предупреждение о закреплённых моделях сессий (`modelOverrideSource`).
+- **`aistack browser builtin|ghostdesk`** больше не перезаписывает
+  `plugins.allow` целиком: добавляет/убирает только `browser`, сохраняя
+  `talk-voice`, `device-pair` и остальные. Плагин включается через
+  `plugins.entries.browser.enabled` (штатный `plugins enable` на занятом
+  gateway может зависать).
+
+### Исправлено
+- `lib/catalog.sh`: единый поиск кэша каталога (`<pid>.json` или
+  `<sha1(endpoint)>.json`) — раньше меню и CLI искали в разных местах.
+- `docs/roadmap.md` актуализирован под 0.12.39.
+
 ## [0.12.38] — 2026-12-22
 
 ### Добавлено

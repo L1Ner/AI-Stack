@@ -1,4 +1,5 @@
 id: hermes
+data: /root/.hermes
 kind: service
 name: Hermes Agent
 group: ai

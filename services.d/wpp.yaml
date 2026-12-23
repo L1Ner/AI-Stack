@@ -1,4 +1,5 @@
 id: wpp
+data: /var/lib/tproxy-panel
 kind: service
 variant_of: vpn
 variant_name: Web Panel Proxy

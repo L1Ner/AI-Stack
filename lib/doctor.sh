@@ -655,6 +655,54 @@ doctor_openclaw_models() {
   done
   if (( bad == 0 )); then rep ok MODELS "все роли ссылаются на объявленные модели"; fi
 
+  # --- алиасы RouterAI с ведущей ~ ---
+  # OpenClaw срезает «~» перед запросом (normalizeOpenRouterModelFamilyId),
+  # и провайдер отвечает 400 Model not found. В конфиге таких ID быть не должно.
+  local tilde
+  tilde=$(jq -r '.models.providers // {} | to_entries[] | .key as $p
+                 | .value.models[]? | select((.id // "") | startswith("~"))
+                 | "\($p)/\(.id)"' "$cfg" 2>/dev/null || true)
+  if [[ -n "$tilde" ]]; then
+    local _n _t
+    _n=$(printf '%s\n' "$tilde" | wc -l | tr -d ' ')
+    _t=$(printf '%s\n' "$tilde" | head -2 | tr '\n' ' ')
+    rep warn MODELS "алиас(ы) с «~» в models.providers: ${_t% } (+$((_n-2)) ещё)" \
+      "заменить на канонический ID: aistack models roles <канон.модель>"
+  fi
+
+  # --- закреплённые модели сессий (modelOverride) ---
+  # После смены основной модели сессии с modelOverrideSource продолжают
+  # ходить в старую модель, пока override не сброшен.
+  if have python3; then
+    local pinned
+    pinned=$(python3 - "$(oc_state)" <<'PYPIN' 2>/dev/null
+import json, sqlite3, sys, glob
+state = sys.argv[1]
+out = []
+for db in glob.glob(state + '/agents/*/agent/openclaw-agent.sqlite'):
+    try:
+        con = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
+        for key, j in con.execute('select session_key, entry_json from session_nodes'):
+            try:
+                d = json.loads(j or '{}')
+            except Exception:
+                continue
+            if d.get('modelOverrideSource') or d.get('modelOverride'):
+                out.append(key)
+    except Exception:
+        pass
+print('\n'.join(sorted(set(out))))
+PYPIN
+)
+    if [[ -n "$pinned" ]]; then
+      local _pc _pl
+      _pc=$(printf '%s\n' "$pinned" | wc -l | tr -d ' ')
+      _pl=$(printf '%s\n' "$pinned" | head -2 | tr '\n' ' ')
+      rep warn MODELS "закреплённые модели в сессиях (${_pc}): ${_pl% }" \
+        "сбросить: aistack models roles <primary> [fallback]"
+    fi
+  fi
+
   # --- vision-модель обязана объявлять input: image ---
   # Именно на этом ловятся «молчаливые» fallback'и: OpenClaw пропускает
   # модель без image-модальности и берёт следующую по цепочке.

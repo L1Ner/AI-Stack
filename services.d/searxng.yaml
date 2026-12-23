@@ -1,4 +1,6 @@
 id: searxng
+data: /etc/aistack/searxng
+volumes: searxng_data:searxng
 kind: service
 name: SearXNG (бесплатный веб-поиск)
 group: other

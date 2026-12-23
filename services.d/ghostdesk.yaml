@@ -1,4 +1,6 @@
 id: ghostdesk
+data: /opt/ghostdesk
+volumes: ghostdesk_data:ghostdesk
 kind: service
 name: GhostDesk (рабочий стол)
 group: other

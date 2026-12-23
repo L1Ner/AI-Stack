@@ -61,7 +61,7 @@ dk_status() {
   echo "Рабочее окружение агента"
   echo "──────────────────────────────────────────────────────────────"
   printf '  сейчас: %s\n\n' "${cur:-не выбрано}"
-  printf '  %-12s %-10s %-8s %s\n' "вариант" "состояние" "RAM" "зачем"
+  printf '  %-11s %-9s %-7s %-7s %s\n' "вариант" "состояние" "RAM" "vision" "что даёт"
   # встроенный
   local allow
   allow=$(python3 -c "
@@ -71,18 +71,28 @@ try:
     a=(d.get('plugins',{}) or {}).get('allow') or []
     print('включён' if 'browser' in a else 'выключен')
 except Exception: print('?')" 2>/dev/null)
-  printf '  %-12s %-10s %-8s %s\n' "встроенный" "$allow" "—" "DOM, клики по селекторам"
+  printf '  %-11s %-9s %-7s %-7s %s\n' "встроенный" "$allow" "—" "иногда" "DOM, клики; только OpenClaw"
   # obscura
   local ob; ob=$(pgrep -f 'obscura mcp' >/dev/null 2>&1 && echo работает || echo нет)
-  printf '  %-12s %-10s %-8s %s\n' "obscura" "$ob" "32 МБ" "браузер через MCP, без vision"
+  printf '  %-11s %-9s %-7s %-7s %s\n' "obscura" "$ob" "32 МБ" "нет" "браузер через MCP, 38 инструментов"
   # ghostdesk
   local gh; gh=$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null || echo нет)
-  printf '  %-12s %-10s %-8s %s\n' "ghostdesk" "$gh" "78 МБ" "полный стол, нужна vision"
+  printf '  %-11s %-9s %-7s %-7s %s\n' "ghostdesk" "$gh" "78 МБ" "да" "полный стол, 6 приложений, VNC"
   # hermes
   local he; he=$(docker inspect hermes --format '{{.State.Status}}' 2>/dev/null || echo нет)
-  printf '  %-12s %-10s %-8s %s\n' "hermes" "$he" "512 МБ" "стол Hermes, нужна vision"
+  printf '  %-11s %-9s %-7s %-7s %s\n' "hermes" "$he" "512 МБ" "да" "стол Hermes, только Hermes"
   echo
-  echo "  ⓘ встроенный и GhostDesk взаимоисключающие"
+  # конфликт: встроенный включён и GhostDesk запущен
+  if [[ "$allow" == "включён" && "$gh" == "running" ]]; then
+    echo "  ⚠ КОНФЛИКТ: встроенный браузер включён и GhostDesk запущен — они взаимоисключающие"
+    echo "    выбрать один: aistack desktop builtin | ghostdesk"
+  else
+    echo "  ⓘ встроенный и GhostDesk взаимоисключающие"
+  fi
+  if [[ "$cur" == "ghostdesk" || "$cur" == "hermes" ]]; then
+    if dk_vision_ok; then echo "  ✓ основная модель поддерживает vision"
+    else echo "  ⚠ основная модель БЕЗ vision — выбранный стол не сможет «видеть» экран"; fi
+  fi
   echo "  переключить: aistack desktop builtin|obscura|ghostdesk|hermes"
 }
 
@@ -103,13 +113,17 @@ dk_set() {
   case "$mode" in
     builtin|browser)
       source "${AISTACK_ROOT}/lib/browser-mode.sh"
+      if [[ "$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null)" == "running" ]]; then
+        echo "  ⚠ GhostDesk запущен — встроенный браузер и GhostDesk взаимоисключающие"
+        echo "    остановить: aistack services stop ghostdesk"
+      fi
       bm_builtin_on
       dk_save builtin
-      echo "✓ встроенный браузер включён"
+      echo "✓ встроенный браузер включён (plugins.allow: browser добавлен, остальные сохранены)"
       dk_check_vision builtin || true ;;
     obscura)
       dk_save obscura
-      echo "✓ Obscura выбрана как браузер агента"
+      echo "✓ Obscura выбрана как браузер агента (остальные остаются доступны)"
       pgrep -f 'obscura mcp' >/dev/null 2>&1 || echo "  ⚠ запустите: aistack services start obscura"
       ;;
     ghostdesk)
@@ -119,7 +133,7 @@ dk_set() {
       echo "✓ встроенный браузер выключен — агент идёт в GhostDesk"
       [[ "$(docker inspect ghostdesk --format '{{.State.Status}}' 2>/dev/null)" == "running" ]] \
         || echo "  ⚠ запустите: aistack services start ghostdesk"
-      dk_check_vision ghostdesk || true ;;
+      dk_check_vision ghostdesk || return 1 ;;
     hermes)
       dk_save hermes
       echo "✓ Hermes desktop выбран"

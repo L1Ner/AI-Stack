@@ -210,7 +210,9 @@ oc_list_copies() {
     /usr/lib/node_modules/openclaw \
     "$h/.openclaw/npm/lib/node_modules/openclaw" \
     "$h/.openclaw/git-install/openclaw" \
-    "$h/.openclaw/node-runtime/current/lib/node_modules/openclaw"; do
+    "$h/.openclaw/node-runtime/current/lib/node_modules/openclaw" \
+    "$h/.openclaw/lib/node_modules/openclaw" \
+    "$h"/.openclaw/tools/node-*/lib/node_modules/openclaw; do
     [[ -r "$p/package.json" ]] || continue
     real=$(cd "$p" 2>/dev/null && pwd -P)
     # дедуп по реальному пути, показываем короткий (логический)

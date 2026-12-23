@@ -3,6 +3,15 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.43] — 2026-12-23
+
+### Исправлено
+- `aistack versions` / `doctor`: теперь видят **app-managed CLI** —
+  установку из бандла приложения в `~/.openclaw/tools/node-*/lib/node_modules/openclaw`
+  (её ставит `OpenClaw.app/Contents/Resources/install-cli.sh --prefix ~/.openclaw`).
+  Раньше показывалась только копия app runtime, хотя `openclaw` в PATH уже был.
+  На Mac: `копий OpenClaw: 2, версия одна (2026.12.18)`.
+
 ## [0.12.42] — 2026-12-23
 
 ### Исправлено

@@ -517,13 +517,13 @@ PY2
     _rd=$(python3 -c "
 import json
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open('$(oc_json_path)'))
     print(d.get('agents',{}).get('defaults',{}).get('reasoningDefault','') or '')
 except Exception: pass" 2>/dev/null)
     _td=$(python3 -c "
 import json
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open('$(oc_json_path)'))
     print(d.get('agents',{}).get('defaults',{}).get('thinkingDefault','') or '')
 except Exception: pass" 2>/dev/null)
     if [[ "$_rd" != "off" ]]; then
@@ -552,8 +552,8 @@ except Exception: pass" 2>/dev/null)
     # bootstrapMaxChars       20000 — на КАЖДЫЙ файл
     # bootstrapTotalMaxChars  60000 — на все файлы вместе
     # USER.md                  4000 — отдельно
-    local _ws="${OPENCLAW_HOME:-/home/openclaw}/.openclaw/workspace"
-    local _cfg=/home/openclaw/.openclaw/openclaw.json
+    local _ws; _ws="$(oc_state)/workspace"
+    local _cfg; _cfg=$(oc_json_path)
     if [[ -d "$_ws" ]]; then
       local _fmax=20000 _tmax=60000
       local _ov
@@ -991,7 +991,7 @@ doctor_secrets() {
   for ref in $(python3 -c "
 import json,re,sys
 try:
-    d=json.load(open('/home/openclaw/.openclaw/openclaw.json'))
+    d=json.load(open('$(oc_json_path)'))
 except Exception:
     sys.exit(0)
 def walk(o):
@@ -1005,8 +1005,8 @@ walk(d)
     has_secret "$ref" || missing+=("$ref")
   done
   # 2) GHOSTDESK_MCP_TOKEN живёт в env-файле (store не поддерживает MCP-заголовки)
-  if [[ -f /home/openclaw/.openclaw/gateway.systemd.env ]] && \
-     grep -q '^GHOSTDESK_MCP_TOKEN=' /home/openclaw/.openclaw/gateway.systemd.env; then
+  if [[ -f "$(oc_state)/gateway.systemd.env" ]] && \
+     grep -q '^GHOSTDESK_MCP_TOKEN=' "$(oc_state)/gateway.systemd.env"; then
     # bash 3.2 + set -u: пустой массив раскрывать только через ${arr[@]+...}
     if (( ${#missing[@]} > 0 )); then
       missing=("${missing[@]/GHOSTDESK_MCP_TOKEN/}")

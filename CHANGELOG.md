@@ -3,6 +3,15 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.51] — 2026-12-23
+
+### Исправлено
+- `doctor`: проверки reasoning/контекста/SecretRef/MCP-env читали
+  захардкоженный `/home/openclaw/.openclaw/openclaw.json` — на Mac (remote)
+  из-за этого ложно срабатывало `reasoningDefault не задан`. Теперь
+  используется `oc_json_path`/`oc_state`. Mac: `29 проверок · 0 ошибок ·
+  0 предупреждений`.
+
 ## [0.12.50] — 2026-12-23
 
 ### Исправлено

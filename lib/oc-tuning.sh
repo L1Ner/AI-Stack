@@ -94,6 +94,10 @@ talk|talk_provider|talk.provider|text||Провайдер голоса Talk (ope
 talk|talk_mode|talk.realtime.mode|choice|realtime,stt-tts,transcription|Режим Talk: stt-tts — речь→текст→агент→голос
 talk|talk_silence|talk.silenceTimeoutMs|int||Сколько тишины ждать перед отправкой фразы (мс; дефолт 900)
 talk|talk_interrupt|talk.interruptOnSpeech|bool||Прерывать ответ, когда пользователь заговорил
+browser|extension_topology|gateway.nodes.browser.mode|choice|off,auto,manual|Топология Chrome-расширения: auto — Chrome → нода (Mac) → gateway; off — Chrome → gateway напрямую (direct-remote)
+browser|extension_node|gateway.nodes.browser.node|text||Нода для browser-node (имя или ID; пусто — авто)
+browser|extension_relay_legacy|browser.extensionRelay.allowLegacyAuth|bool||Разрешить старую авторизацию relay v1 (не рекомендуется)
+browser|browser_control|browser.enabled|bool||Управление браузером включено
 C
 }
 
@@ -101,6 +105,10 @@ C
 # Формат: ключ|подгруппа|короткое название
 oct_meta() {
   cat <<'M'
+extension_topology|Топология|Топология Chrome-расширения
+extension_node|Топология|Нода для browser-node (имя/ID)
+extension_relay_legacy|Relay|Разрешить старую авторизацию relay v1
+browser_control|Relay|Управление браузером включено
 widgets|Вид|Виджеты Bot API 10.4
 streaming_mode|Стриминг|Режим стриминга ответа
 streaming_tool_progress|Стриминг|Строки инструментов (progress)
@@ -368,6 +376,7 @@ oct_group_name() {
     session)  printf 'Сессии — изоляция чатов' ;;
     talk)     printf 'Talk — голосовой чат в браузере' ;;
     access)   printf 'Доступ — инструменты и плагины' ;;
+    browser)  printf 'Chrome-расширение и топология' ;;
     *)        printf '%s' "$1" ;;
   esac
 }
@@ -383,7 +392,7 @@ oct_menu() {
       "  через официальный openclaw config set (hot reload)." "" \
       "  ${B}РАЗДЕЛ${R}")
     i=0; gs=()
-    for g in telegram voice agents queue reasoning session talk access; do
+    for g in telegram voice agents queue reasoning session talk access browser; do
       i=$((i+1)); gs+=("$g")
       n=$(oct_catalog | awk -F'|' -v G="$g" '$1==G{c++} END{print c+0}')
       lines+=("  $(printf '%2d' $i)) $(cpad "$g" 11)$(cpad "$(oct_group_name "$g")" 44)${n} кл.")
@@ -401,6 +410,18 @@ oct_menu() {
         local ok; printf '  применить профиль prod? [y/N]: '; IFS= read -r ok
         if [[ "$ok" == "y" || "$ok" == "Y" || "$ok" == "д" || "$ok" == "да" ]]; then
           oct_profile_apply prod >/dev/null && printf '  ✓ профиль prod применён\n' || printf '  ✗ ошибка\n'
+        fi
+        pause ;;
+      s|S)
+        [[ "$grp" == "browser" ]] || continue
+        _clr
+        bm_topology_status
+        echo
+        if oc_is_remote; then
+          bm_pair node || true
+        else
+          echo "  browser-node: на Mac выполни  aistack browser pair node"
+          echo "  direct-remote: здесь  aistack browser pair direct wss://<домен>"
         fi
         pause ;;
       s|S) _clr; oct_status; pause ;;
@@ -442,6 +463,9 @@ oct_menu_group() {
         lines+=("  ${mark}$(printf '%2d' $i)) $(cpad "$(ctrunc "$(oct_label "$key")" 32)" 33)$(ctrunc "$cur" 20)")
       done < <(oct_catalog)
     done
+    if [[ "$grp" == "browser" ]]; then
+      lines+=("" "  S) статус топологии и pairing-строка")
+    fi
     lines+=("" "  P) профиль prod  ·  0) Назад")
     _clr
     box "$(oct_group_name "$grp")" "${lines[@]}"

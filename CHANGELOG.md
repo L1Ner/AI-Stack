@@ -3,6 +3,17 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.52] — 2026-12-23
+
+### Добавлено
+- **Топология Chrome-расширения в настройках OpenClaw**:
+  - группа `browser` в «Настройки OpenClaw» (`aistack tuning` / меню): 
+    `gateway.nodes.browser.mode` (off/auto/manual), `.node`, `browser.enabled`,
+    `browser.extensionRelay.allowLegacyAuth`; в экране группы — пункт `S`
+    (статус топологии + pairing-строка);
+  - вопрос `browser_topology` в разделе «Браузер агента» (настройки установки):
+    browser-node / direct-remote / local.
+
 ## [0.12.51] — 2026-12-23
 
 ### Исправлено

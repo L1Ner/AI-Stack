@@ -1372,6 +1372,7 @@ settings_action_choose() {  # $1=сервис $2=ключ $3=prompt
   local -a opts=()
   case "${svc}:${key}" in
     agent-browser:browser_mode) opts=("встроенный браузер" "obscura" "ghostdesk") ;;
+    agent-browser:browser_topology) opts=("browser-node (Chrome → нода Mac → gateway)" "direct-remote (Chrome → gateway напрямую)" "local (Chrome → локальный gateway)") ;;
     hermes:hermes_edition)      opts=("обычный (stable)" "с рабочим столом (stable-desktop)") ;;
     models:providers)           opts=("настроить в разделе «Провайдер и модели»") ;;
     models:models_slots)        opts=("настроить роли моделей") ;;
@@ -1399,6 +1400,11 @@ settings_action_choose() {  # $1=сервис $2=ключ $3=prompt
         *встроенный*) bm_set builtin >/dev/null 2>&1 || true ;;
         obscura)      bm_set obscura >/dev/null 2>&1 || true ;;
         ghostdesk)    bm_set ghostdesk >/dev/null 2>&1 || true ;;
+      esac ;;
+    agent-browser:browser_topology)
+      case "$chosen" in
+        browser-node*)  bm_topology_set node >/dev/null 2>&1 || true ;;
+        direct-remote*) bm_topology_set direct >/dev/null 2>&1 || true ;;
       esac ;;
     web-search:search_provider) search_switch "$chosen" >/dev/null 2>&1 || true ;;
   esac

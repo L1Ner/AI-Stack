@@ -16,3 +16,8 @@ questions:
     why: "Встроенный — DOM без установки. GhostDesk — полный рабочий стол. Obscura — лёгкий браузер через MCP"
     type: action
     store: none
+  - key: browser_topology
+    prompt: "Топология Chrome-расширения"
+    why: "browser-node — Chrome → нода (Mac) → gateway; direct-remote — Chrome → gateway напрямую; local — локальный gateway"
+    type: action
+    store: none

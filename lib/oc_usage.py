@@ -154,6 +154,7 @@ def as_json(rows, days):
             "hit": round(a["hit"], 6),
             "out_ratio": round(a["out_ratio"], 6),
             "cost": round(a["cost"], 6),
+            "tokens": int(a["total_in"]),
         }
     print(json.dumps({
         "days": days,

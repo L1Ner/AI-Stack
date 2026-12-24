@@ -3,6 +3,15 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.65] — 2026-12-24
+
+### Изменено
+- `cache-rank`: `--min-interval` по умолчанию **3 дня** (было 7);
+  добавлен payback-критерий (`--payback-days 7`): primary не меняется, если
+  экономия не окупает холодный старт кэша нового провайдера
+  (`cold = токены/час × (prompt − cache_read)`, `payback = cold / экономия_в_день`).
+  В статистику `oc_usage.py json` добавлены `tokens` по моделям.
+
 ## [0.12.64] — 2026-12-24
 
 ### Добавлено

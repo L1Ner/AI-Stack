@@ -661,7 +661,7 @@ models_cache_providers() {
 # он остаётся первым — смена провайдера сбрасывает кэш.
 models_cache_rank() {
   local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10" use_pstats=1
-  local min_interval="7" pin="" stf=/var/lib/aistack/cache-tune-state.json
+  local min_interval="3" payback_days="7" pin="" stf=/var/lib/aistack/cache-tune-state.json
   local -a mlist=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -673,10 +673,11 @@ models_cache_rank() {
       --no-sticky)  sticky=0; shift ;;
       --no-provider-stats) use_pstats=0; shift ;;
       --min-save)   min_save="${2:-0.10}"; shift 2 ;;
-      --min-interval) min_interval="${2:-7}"; shift 2 ;;
+      --min-interval) min_interval="${2:-3}"; shift 2 ;;
+      --payback-days) payback_days="${2:-7}"; shift 2 ;;
       --pin)        pin="${2:-}"; shift 2 ;;
       -h|--help)
-        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 7] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
+        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 3] [--payback-days 7] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
         return 0 ;;
       *) mlist+=("$1"); shift ;;
     esac
@@ -754,7 +755,7 @@ PYST
 import json,os,sys,time
 hit_fix=os.environ.get("HIT_FIX","")
 top=int(sys.argv[1]); days=sys.argv[2]; tiers=int(sys.argv[3]); sticky=int(sys.argv[4]); min_save=float(sys.argv[5])
-model_id=sys.argv[6]; min_int=float(sys.argv[7])
+model_id=sys.argv[6]; min_int=float(sys.argv[7]); payback_limit=float(sys.argv[8])
 last_chg=int(os.environ.get("LASTCHG") or 0); now=int(os.environ.get("NOW") or time.time()); pin=(os.environ.get("PIN") or "").strip()
 try: st=json.loads(os.environ.get("STATS") or "{}")
 except Exception: st={}
@@ -813,8 +814,24 @@ elif sticky and cur and cur[0] in by_tag:
         note="отложено: %s дороже %s на %.1f%%, но смена была %.1f дн назад (интервал %.0f дн, ждать ещё %.1f дн)" % (
             cur[0], best[1], (c0[0]/best[0]-1)*100, (now-last_chg)/86400, min_int, left)
     else:
-        primary=best[1]; switched=1
-        note="переключение: %s дороже %s на %.1f%% (> %.0f%%)" % (cur[0], best[1], (c0[0]/best[0]-1)*100, min_save*100)
+        # payback: окупает ли экономия холодный старт кэша нового провайдера
+        tok=float(ms_model.get("tokens") or 0); days_n=float(st.get("days") or days or 1)
+        payback=0.0; cold_cost=0.0; daily_save=0.0
+        if tok>0 and days_n>0:
+            per_day=tok/days_n
+            cold_cost=(per_day/24.0)*max(0.0,(best[3]-best[2]))/1e6
+            daily_save=(c0[0]-best[0])*per_day
+            payback=(cold_cost/daily_save) if daily_save>0 else 9e9
+        if payback_limit>0 and payback>payback_limit:
+            primary=cur[0]; switched=0
+            chosen=[cur[0]]+[t for t in chosen if t!=cur[0]]
+            chosen=chosen[:top]
+            note="не окупается: %s дороже %s на %.1f%%, холодный старт ~$%.2f, экономия ~$%.2f/день, payback %.1f дн > %.0f" % (
+                cur[0], best[1], (c0[0]/best[0]-1)*100, cold_cost, daily_save, payback, payback_limit)
+        else:
+            primary=best[1]; switched=1
+            note="переключение: %s дороже %s на %.1f%% (> %.0f%%), payback ~%.1f дн" % (
+                cur[0], best[1], (c0[0]/best[0]-1)*100, min_save*100, payback)
 else:
     primary=best[1]
     switched=0 if (cur and cur[0]==best[1]) else 1
@@ -828,7 +845,7 @@ if cur: print("CUR|" + "|".join(cur))
 print("ORDER|" + "|".join(chosen))
 print("NOTE|" + note)
 print("STATE|%s|%d" % (primary, switched))
-' "$top" "$days" "$include_tiers" "$sticky" "$min_save" "$mid" "$min_interval" 2>/dev/null || true)
+' "$top" "$days" "$include_tiers" "$sticky" "$min_save" "$mid" "$min_interval" "$payback_days" 2>/dev/null || true)
     case "$orders" in
       ERR*|NONE*|"") echo "  нет подходящих провайдеров (tools + cache_read)"; continue ;;
     esac

@@ -1102,6 +1102,7 @@ RULE
             # shellcheck source=/dev/null
             source "$_and_lib" 2>/dev/null || true
             type android_agent_access >/dev/null 2>&1 && android_agent_access on >>"$LOG" 2>&1 || true
+            type android_lmkd_fix >/dev/null 2>&1 && android_lmkd_fix >>"$LOG" 2>&1 || true
           fi
         else
           log "⚠ Redroid запущен, но boot_completed не дождались"

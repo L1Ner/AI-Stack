@@ -3,6 +3,16 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.71] — 2026-12-24
+
+### Исправлено
+- **lmkd-цикл на ядре 7.0** (Android 15): `lmkd` зацикливался на
+  `epoll_wait failed (errno=22)` (PSI-монитор) → system_server вис на
+  `LmkdConnection.waitForConnection` → Watchdog kill. Обход: отключить PSI
+  (`persist.device_config.lmkd_native.use_psi=false`). Теперь
+  `aistack android restart` и установка Redroid (`engine.sh`) выставляют это
+  свойство автоматически (применяется после перезапуска Android).
+
 ## [0.12.70] — 2026-12-24
 
 ### Добавлено

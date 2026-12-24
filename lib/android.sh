@@ -108,10 +108,30 @@ android_screenshot() {
 }
 
 
+
+# Обход бага lmkd на ядре 7.0 (Android 15): lmkd зацикливается на
+# `epoll_wait failed (errno=22)` (PSI-монитор) и грузит CPU, из-за чего
+# system_server виснет на LmkdConnection.waitForConnection → Watchdog kill.
+# Отключаем PSI через persist-свойство (применяется после перезапуска Android).
+android_lmkd_fix() {
+  command -v adb >/dev/null 2>&1 || return 0
+  local v
+  v=$(timeout 8 adb -s "$ANDROID_SERIAL" shell getprop persist.device_config.lmkd_native.use_psi </dev/null 2>/dev/null | tr -d '\r' || true)
+  [[ "$v" == "false" ]] && return 0
+  if timeout 8 adb -s "$ANDROID_SERIAL" shell setprop persist.device_config.lmkd_native.use_psi false </dev/null >/dev/null 2>&1; then
+    echo "  ✓ lmkd: use_psi=false (применится после перезапуска Android)"
+    return 0
+  fi
+  return 1
+}
+
 # Перезапуск контейнера Redroid и ожидание загрузки Android.
 android_restart() {
   command -v docker >/dev/null 2>&1 || { echo "docker не установлен" >&2; return 1; }
   docker inspect redroid >/dev/null 2>&1 || { echo "контейнер redroid не найден" >&2; return 1; }
+  # фикс lmkd (use_psi=false) до перезапуска, чтобы применился сразу после загрузки
+  adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+  android_lmkd_fix >/dev/null 2>&1 || true
   echo "→ перезапускаю redroid…"
   docker restart redroid >/dev/null 2>&1 || { echo "✗ не удалось перезапустить" >&2; return 1; }
   adb start-server >/dev/null 2>&1 || true
@@ -123,6 +143,7 @@ android_restart() {
     sleep 2
   done
   if [[ "$b" == "1" ]]; then
+    android_lmkd_fix || true
     echo "✓ redroid перезапущен, Android загружен (boot_completed=1)"
     return 0
   fi

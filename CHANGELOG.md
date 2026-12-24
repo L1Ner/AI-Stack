@@ -3,6 +3,16 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.64] — 2026-12-24
+
+### Добавлено
+- Защита от «перепрыгиваний» провайдеров (кэш у каждого провайдера свой):
+  - `cache-rank --min-interval N` (по умолчанию 7 дн) — primary (order[0])
+    не меняется чаще, чем раз в N дней, даже если новый дешевле >10%;
+  - `--pin <provider>` — жёстко закрепить primary, автотюн только переставляет fallback;
+  - состояние автотюна `/var/lib/aistack/cache-tune-state.json`
+    (`primary`, `changed_at`, `history`) + показ в `models cache-tune status`.
+
 ## [0.12.63] — 2026-12-24
 
 ### Исправлено

@@ -66,6 +66,20 @@ cache_tune_timer_status() {
   echo "  расписание: $(systemctl show aistack-cache-tune.timer -p TimersCalendar --value 2>/dev/null | head -1)"
   echo "  следующий запуск: $(systemctl show aistack-cache-tune.timer -p NextElapseUSecRealtime --value 2>/dev/null | cut -c1-19)"
   echo "  последний запуск: $(systemctl show aistack-cache-tune.service -p ExecMainExitTimestamp --value 2>/dev/null | cut -c1-19) (код: $(systemctl show aistack-cache-tune.service -p ExecMainStatus --value 2>/dev/null))"
+  local stf=/var/lib/aistack/cache-tune-state.json
+  if [[ -r "$stf" ]]; then
+    echo "  состояние primary (sticky, смена не чаще --min-interval):"
+    python3 - "$stf" <<'PYST' 2>/dev/null || true
+import json, sys, time
+try: d = json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+now = int(time.time())
+for m, v in (d.get("models") or {}).items():
+    ch = int(v.get("changed_at") or 0)
+    age = ("%.1f дн назад" % ((now - ch) / 86400)) if ch else "—"
+    print("   %-44s %-16s %s" % (m[:44], v.get("primary") or "—", age))
+PYST
+  fi
 }
 
 # Команда: aistack models cache-tune on|off|status|run

@@ -661,6 +661,7 @@ models_cache_providers() {
 # он остаётся первым — смена провайдера сбрасывает кэш.
 models_cache_rank() {
   local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10" use_pstats=1
+  local min_interval="7" pin="" stf=/var/lib/aistack/cache-tune-state.json
   local -a mlist=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -672,8 +673,10 @@ models_cache_rank() {
       --no-sticky)  sticky=0; shift ;;
       --no-provider-stats) use_pstats=0; shift ;;
       --min-save)   min_save="${2:-0.10}"; shift 2 ;;
+      --min-interval) min_interval="${2:-7}"; shift 2 ;;
+      --pin)        pin="${2:-}"; shift 2 ;;
       -h|--help)
-        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--cache-hit H] [routerai/<model> ...]"
+        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 7] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
         return 0 ;;
       *) mlist+=("$1"); shift ;;
     esac
@@ -736,11 +739,23 @@ print(json.dumps(o))
 PYML
 )
     [[ -z "$cur_order" ]] && cur_order="[]"
-    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" PSTATS="$pstats" python3 -c '
-import json,os,sys
+    local lastchg=0
+    if [[ -r "$stf" ]]; then
+      lastchg=$(python3 - "$stf" "$mid" <<'PYST' 2>/dev/null || echo 0
+import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+print(int(((d.get('models') or {}).get(sys.argv[2]) or {}).get('changed_at') or 0))
+PYST
+)
+    fi
+    [[ -n "$lastchg" ]] || lastchg=0
+    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" PSTATS="$pstats" LASTCHG="$lastchg" NOW="$(date +%s)" PIN="$pin" python3 -c '
+import json,os,sys,time
 hit_fix=os.environ.get("HIT_FIX","")
 top=int(sys.argv[1]); days=sys.argv[2]; tiers=int(sys.argv[3]); sticky=int(sys.argv[4]); min_save=float(sys.argv[5])
-model_id=sys.argv[6]
+model_id=sys.argv[6]; min_int=float(sys.argv[7])
+last_chg=int(os.environ.get("LASTCHG") or 0); now=int(os.environ.get("NOW") or time.time()); pin=(os.environ.get("PIN") or "").strip()
 try: st=json.loads(os.environ.get("STATS") or "{}")
 except Exception: st={}
 try: cur=json.loads(os.environ.get("CUR") or "[]")
@@ -775,15 +790,34 @@ by_tag={r[1]: r for r in rows}
 best=rows[0]
 chosen=[r[1] for r in rows[:top]]
 note=""
-if sticky and cur and cur[0] in by_tag:
+primary=best[1]; switched=1
+if pin and pin in by_tag:
+    primary=pin
+    chosen=[pin]+[t for t in chosen if t!=pin]
+    chosen=chosen[:top]
+    switched=0 if (cur and cur[0]==pin) else 1
+    note="pin: приоритет закреплён за %s" % pin
+elif sticky and cur and cur[0] in by_tag:
     c0=by_tag[cur[0]]
     if c0[0] <= best[0]*(1+min_save):
+        primary=cur[0]; switched=0
         chosen=[cur[0]]+[t for t in chosen if t!=cur[0]]
         chosen=chosen[:top]
         if cur[0]!=best[1]:
             note="sticky: оставлен %s (дороже лучшего на %.1f%% < %.0f%%)" % (cur[0], (c0[0]/best[0]-1)*100, min_save*100)
+    elif last_chg and (now-last_chg) < min_int*86400:
+        primary=cur[0]; switched=0
+        chosen=[cur[0]]+[t for t in chosen if t!=cur[0]]
+        chosen=chosen[:top]
+        left=(min_int*86400-(now-last_chg))/86400
+        note="отложено: %s дороже %s на %.1f%%, но смена была %.1f дн назад (интервал %.0f дн, ждать ещё %.1f дн)" % (
+            cur[0], best[1], (c0[0]/best[0]-1)*100, (now-last_chg)/86400, min_int, left)
     else:
+        primary=best[1]; switched=1
         note="переключение: %s дороже %s на %.1f%% (> %.0f%%)" % (cur[0], best[1], (c0[0]/best[0]-1)*100, min_save*100)
+else:
+    primary=best[1]
+    switched=0 if (cur and cur[0]==best[1]) else 1
 print("HIT|%.4f|%.5f" % (hit, out_ratio))
 for eff,tag,cr,pr,co,pref,h,measured in rows[:max(top,8)]:
     mark="*" if tag in chosen else " "
@@ -793,7 +827,8 @@ for r in rows:
 if cur: print("CUR|" + "|".join(cur))
 print("ORDER|" + "|".join(chosen))
 print("NOTE|" + note)
-' "$top" "$days" "$include_tiers" "$sticky" "$min_save" "$mid" 2>/dev/null || true)
+print("STATE|%s|%d" % (primary, switched))
+' "$top" "$days" "$include_tiers" "$sticky" "$min_save" "$mid" "$min_interval" 2>/dev/null || true)
     case "$orders" in
       ERR*|NONE*|"") echo "  нет подходящих провайдеров (tools + cache_read)"; continue ;;
     esac
@@ -824,6 +859,33 @@ print("NOTE|" + note)
       # старый (не работает) params.provider — удалить
       printf '{"agents":{"defaults":{"models":{"%s":{"params":{"provider":null}}}}}}\n' "$m" \
         | oc_cli config patch --stdin >/dev/null 2>&1 || true
+      # состояние автотюна: primary + время последней смены (для --min-interval)
+      local state_line prim sw
+      state_line=$(printf '%s\n' "$orders" | grep '^STATE|' | head -1 || true)
+      prim=$(printf '%s' "$state_line" | cut -d'|' -f2 || true)
+      sw=$(printf '%s' "$state_line" | cut -d'|' -f3 || true)
+      if [[ -n "$prim" ]]; then
+        mkdir -p "$(dirname "$stf")" 2>/dev/null || true
+        python3 - "$stf" "$mid" "$prim" "${sw:-0}" <<'PYST' 2>/dev/null || true
+import json, os, sys, time
+path, model, primary, switched = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+try: d = json.load(open(path, encoding="utf-8"))
+except Exception: d = {}
+ms = d.setdefault("models", {})
+cur = ms.get(model) or {}
+entry = {"primary": primary, "changed_at": int(time.time()) if (switched or not cur.get("changed_at")) else cur["changed_at"]}
+if cur.get("primary") and cur.get("primary") != primary:
+    hist = (cur.get("history") or [])[-9:]
+    hist.append({"from": cur["primary"], "to": primary, "at": int(time.time())})
+    entry["history"] = hist
+elif cur.get("history"):
+    entry["history"] = cur["history"]
+ms[model] = entry
+tmp = path + ".tmp"
+json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+os.replace(tmp, path)
+PYST
+      fi
       # маршрут для локального прокси (OpenClaw не передаёт params.provider в тело)
       local rp=/etc/aistack/routerai-routing.json
       if [[ -d /etc/aistack || "$(id -u)" -eq 0 ]]; then

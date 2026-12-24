@@ -37,9 +37,10 @@
       ]
     },
     {
-      "id": "deepseek/deepseek-v4-flash",
+      "id": "deepseek/deepseek-v4.1-flash-1214",
       "kind": [
-        "chat"
+        "chat",
+        "vision"
       ]
     },
     {

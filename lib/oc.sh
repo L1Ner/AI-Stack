@@ -112,6 +112,22 @@ try:
 except Exception: pass" 2>/dev/null
 }
 
+# Синхронизировать meta.lastTouchedVersion с версией CLI (после обновления OpenClaw).
+# OpenClaw обновляет это поле только при записи конфига новым CLI; если после
+# обновления конфиг не перезаписывался — doctor видит «версии расходятся».
+oc_stamp_config_version() {
+  local v cur
+  v=$(oc_user_version 2>/dev/null || true)
+  [[ -n "$v" ]] || return 0
+  cur=$(oc_config_version 2>/dev/null || true)
+  [[ "$cur" == "$v" ]] && return 0
+  if oc_cli config set meta.lastTouchedVersion "\"$v\"" --strict-json >/dev/null 2>&1; then
+    echo "  ✓ meta.lastTouchedVersion → $v"
+    return 0
+  fi
+  return 1
+}
+
 # сводка трёх версий: 0 — совпадают, 1 — расходятся
 oc_versions_check() {
   local cli gw cfg

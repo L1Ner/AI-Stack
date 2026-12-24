@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.73"
+AISTACK_VERSION="0.12.74"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -132,7 +132,7 @@ aistack — обслуживание личного application-сервера
   backup target test <имя>       проверка таргета (запись/чтение/удаление)
   report                 что изменилось после установки (--json, --history)
   update check           есть ли новая версия AI-Stack (GitHub) [--json]
-  versions               сверить версии CLI / gateway / конфиг
+  versions [--fix]       сверить версии CLI / gateway / конфиг (--fix: обновить meta.lastTouchedVersion)
   models status          состояние моделей
   models key <prov>      сохранить API-ключ провайдера
   models provider <id> <baseUrl> <secretRef> <json>

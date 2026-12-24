@@ -69,7 +69,12 @@ except Exception: print('')" 2>/dev/null)
 }
 
 # ── версии ────────────────────────────────────────────────────────────────
-tasks_versions() { oc_versions_check; }
+tasks_versions() {
+  if [[ "${1:-}" == "--fix" ]]; then
+    oc_stamp_config_version || true
+  fi
+  oc_versions_check
+}
 
 # значение из простого YAML: всё после первого ": " (не режет URL по "://")
 yaml_val() {  # yaml_val <файл> <ключ>

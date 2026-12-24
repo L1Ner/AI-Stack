@@ -2346,6 +2346,7 @@ menu_card() {
       2) if [[ "$id" == "openclaw" ]] && [[ "$(svc_status "$id")" == ✓* ]]; then
            _clr; box "Обновление OpenClaw" "  текущая: $(oc --version 2>/dev/null | awk '{print $2}')" "" "  запускаю openclaw update…"
            oc update 2>&1 | tail -6
+           oc_stamp_config_version 2>/dev/null || true
            pause
          else
            printf '%s\n' "$id" > "$ST/selected"

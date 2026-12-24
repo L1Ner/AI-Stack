@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.74] — 2026-12-24
+
+### Добавлено
+- `aistack versions --fix` и авто-штамп `meta.lastTouchedVersion` после
+  `openclaw update` в меню: OpenClaw обновляет поле только при записи конфига
+  новым CLI, иначе doctor показывает «версии расходятся» (CLI/gateway новые,
+  конфиг — старый). Теперь версия конфига синхронизируется автоматически.
+
 ## [0.12.73] — 2026-12-24
 
 ### Исправлено

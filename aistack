@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.60"
+AISTACK_VERSION="0.12.61"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -48,6 +48,8 @@ source "${AISTACK_ROOT}/lib/tasks.sh"
 source "${AISTACK_ROOT}/lib/model-probe.sh"
 # shellcheck source=lib/cache-timer.sh
 source "${AISTACK_ROOT}/lib/cache-timer.sh"
+# shellcheck source=lib/routing.sh
+source "${AISTACK_ROOT}/lib/routing.sh"
 # shellcheck source=lib/models.sh
 source "${AISTACK_ROOT}/lib/models.sh"
 # shellcheck source=lib/catalog.sh
@@ -144,6 +146,7 @@ aistack — обслуживание личного application-сервера
   models cache-providers [--days 7]  hit rate кэша по каждому провайдеру RouterAI
   models cache-rank [--apply]        рейтинг провайдеров RouterAI по цене кэша
   models cache-tune on|off|status    автотюн провайдеров по кэшу (systemd timer)
+  models routing on|off|status       прокси маршрутизации RouterAI (provider.order)
   models policy <json>
   models agents                     модели всех агентов
   models agent <id> <model>         модель конкретного агента
@@ -302,6 +305,7 @@ case "$cmd" in
       cache-stats) models_cache_stats "$@" ;;
       cache-providers) models_cache_providers "$@" ;;
       cache-tune) models_cache_tune "$@" ;;
+      routing) models_routing "$@" ;;
       policy)   models_set_policy "$@" ;;
       providers) provider_status "$@" ;;
       remove)   provider_remove_safe "$@" ;;

@@ -20,3 +20,6 @@ docs/interview-questions.md
 backups/
 interview/
 *.tgz
+
+__pycache__/
+*.pyc

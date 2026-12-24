@@ -819,6 +819,27 @@ print("NOTE|" + note)
       else
         echo "  ✗ не удалось записать provider.order"
       fi
+      # маршрут для локального прокси (OpenClaw не передаёт params.provider в тело)
+      local rp=/etc/aistack/routerai-routing.json
+      if [[ -d /etc/aistack || "$(id -u)" -eq 0 ]]; then
+        mkdir -p /etc/aistack 2>/dev/null || true
+        if python3 - "$rp" "$mid" "$order_list" <<'PYR' 2>/dev/null
+import json, os, sys
+path, model, order = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    d = json.load(open(path, encoding="utf-8"))
+except Exception:
+    d = {}
+ms = d.setdefault("models", {})
+ms[model] = {"order": [x for x in order.split("|") if x], "allow_fallbacks": True}
+tmp = path + ".tmp"
+json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+os.replace(tmp, path)
+PYR
+        then
+          echo "  ✓ маршрут прокси: $RP_ROUTING ($mid)"
+        fi
+      fi
     elif [[ -n "$order_list" ]]; then
       echo "  будет записано: $order_list"
     fi

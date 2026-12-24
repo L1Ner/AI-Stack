@@ -3,6 +3,18 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.61] — 2026-12-24
+
+### Добавлено
+- `aistack models routing on|off|status` — локальный прокси маршрутизации RouterAI
+  (`lib/routerai_proxy.py`, 127.0.0.1:8099): OpenClaw в managed-режиме
+  **не передаёт** `params.provider` в тело запроса (проверено), поэтому
+  `models.providers.routerai.baseUrl` переключается на прокси, а он добавляет
+  `"provider": {"order": [...], "allow_fallbacks": true}` для моделей из
+  `/etc/aistack/routerai-routing.json` и стримит ответ (SSE).
+- `cache-rank --apply` пишет маршруты в `/etc/aistack/routerai-routing.json`
+  (прокси читает файл по mtime, без перезапуска).
+
 ## [0.12.60] — 2026-12-24
 
 ### Добавлено

@@ -638,6 +638,16 @@ models_cache_stats() {
   python3 "$py" table "$@"
 }
 
+# Hit rate по каждому провайдеру RouterAI (через /api/v1/generation по responseId).
+#   aistack models cache-providers [--days 7] [--sample 60] [--json]
+models_cache_providers() {
+  local key; key=$(mp__key LLM_ROUTERAI_KEY 2>/dev/null || true)
+  [[ -n "$key" ]] || { echo "не найден ключ LLM_ROUTERAI_KEY" >&2; return 1; }
+  local py="${AISTACK_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}/lib/oc_usage.py"
+  [[ -r "$py" ]] || { echo "не найден $py" >&2; return 1; }
+  ROUTERAI_KEY="$key" python3 "$py" providers "$@"
+}
+
 # Ранжирование провайдеров RouterAI по эффективной цене входа с учётом кэша.
 #   aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers]
 #                             [--no-sticky] [--min-save 0.10] [--cache-hit H]
@@ -649,7 +659,7 @@ models_cache_stats() {
 # Sticky: если текущий первый провайдер не дороже лучшего более чем на --min-save,
 # он остаётся первым — смена провайдера сбрасывает кэш.
 models_cache_rank() {
-  local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10"
+  local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10" use_pstats=1
   local -a mlist=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -659,6 +669,7 @@ models_cache_rank() {
       --apply)      apply=1; shift ;;
       --include-tiers) include_tiers=1; shift ;;
       --no-sticky)  sticky=0; shift ;;
+      --no-provider-stats) use_pstats=0; shift ;;
       --min-save)   min_save="${2:-0.10}"; shift 2 ;;
       -h|--help)
         echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--cache-hit H] [routerai/<model> ...]"
@@ -698,6 +709,13 @@ PYML
   fi
   (( ${#mlist[@]} > 0 )) || { echo "нет моделей routerai/* в конфиге" >&2; return 1; }
 
+  # per-provider hit rate через /api/v1/generation (инкрементальный кэш)
+  local pstats="{}" psample="40"
+  if (( use_pstats )); then
+    pstats=$(ROUTERAI_KEY="$key" python3 "$py" providers --json --days "$days" --sample "$psample" 2>/dev/null || echo "{}")
+    [[ -n "$pstats" ]] || pstats="{}"
+  fi
+
   local m mid resp orders
   for m in ${mlist[@]+"${mlist[@]}"}; do
     mid="${m#routerai/}"
@@ -716,7 +734,7 @@ print(json.dumps(o))
 PYML
 )
     [[ -z "$cur_order" ]] && cur_order="[]"
-    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" python3 -c '
+    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" PSTATS="$pstats" python3 -c '
 import json,os,sys
 hit_fix=os.environ.get("HIT_FIX","")
 top=int(sys.argv[1]); days=sys.argv[2]; tiers=int(sys.argv[3]); sticky=int(sys.argv[4]); min_save=float(sys.argv[5])
@@ -725,6 +743,9 @@ try: st=json.loads(os.environ.get("STATS") or "{}")
 except Exception: st={}
 try: cur=json.loads(os.environ.get("CUR") or "[]")
 except Exception: cur=[]
+try: ps=json.loads(os.environ.get("PSTATS") or "{}")
+except Exception: ps={}
+provs=(((ps.get("models") or {}).get(model_id) or {}).get("providers") or {})
 ms=st.get("models") or {}
 ms_model=ms.get(model_id) or {}
 hit=float(hit_fix) if hit_fix else float(ms_model.get("hit") or st.get("hit") or 0.98)
@@ -742,8 +763,10 @@ for e in eps:
     p=e.get("pricing") or {}
     cr=p.get("input_cache_read"); pr=p.get("prompt"); co=p.get("completion") or 0.0
     if cr is None or pr is None: continue
-    eff=hit*cr + (1-hit)*pr + out_ratio*co
-    rows.append((eff, tag, cr*1e6, pr*1e6, co*1e6, bool(e.get("preferred"))))
+    pv=provs.get(tag) or provs.get(tag.split("/")[0]) or {}
+    h=float(pv.get("hit")) if pv.get("calls") else hit
+    eff=h*cr + (1-h)*pr + out_ratio*co
+    rows.append((eff, tag, cr*1e6, pr*1e6, co*1e6, bool(e.get("preferred")), h, bool(pv.get("calls"))))
 rows.sort()
 if not rows: print("NONE"); raise SystemExit
 by_tag={r[1]: r for r in rows}
@@ -760,9 +783,9 @@ if sticky and cur and cur[0] in by_tag:
     else:
         note="переключение: %s дороже %s на %.1f%% (> %.0f%%)" % (cur[0], best[1], (c0[0]/best[0]-1)*100, min_save*100)
 print("HIT|%.4f|%.5f" % (hit, out_ratio))
-for eff,tag,cr,pr,co,pref in rows[:max(top,8)]:
+for eff,tag,cr,pr,co,pref,h,measured in rows[:max(top,8)]:
     mark="*" if tag in chosen else " "
-    print("ROW|%s|%s|%.4f|%.4f|%.4f|%.4f|%s" % (mark, tag, eff*1e6, cr, pr, co, "да" if pref else ""))
+    print("ROW|%s|%s|%.4f|%.4f|%.4f|%.4f|%s|%.4f|%s" % (mark, tag, eff*1e6, cr, pr, co, "да" if pref else "", h, "изм" if measured else "модель"))
 for eff,tag,cr,pr,co,pref in rows:
     if pref: print("PREF|%s|%.4f" % (tag, eff*1e6)); break
 if cur: print("CUR|" + "|".join(cur))
@@ -776,9 +799,9 @@ print("NOTE|" + note)
     hitv=$(printf '%s\n' "$orders" | grep '^HIT|' | cut -d'|' -f2)
     outr=$(printf '%s\n' "$orders" | grep '^HIT|' | cut -d'|' -f3)
     echo "  статистика: hit=${hitv} (${days} дн) · out/in=${outr}"
-    printf '  %-18s %-10s %-10s %-9s %-9s %-5s %s\n' "provider" "eff/1M" "cache/1M" "prompt" "compl" "pref" ""
-    while IFS='|' read -r kind mark tag eff cr pr co pref; do
-      [[ "$kind" == "ROW" ]] && printf '  %-18s %-10s %-10s %-9s %-9s %-5s %s\n' "$tag" "$eff" "$cr" "$pr" "$co" "$pref" "$mark"
+    printf '  %-18s %-9s %-9s %-8s %-8s %-6s %-6s %s\n' "provider" "eff/1M" "cache/1M" "prompt" "compl" "hit" "pref" ""
+    while IFS='|' read -r kind mark tag eff cr pr co pref phit psrc; do
+      [[ "$kind" == "ROW" ]] && printf '  %-18s %-9s %-9s %-8s %-8s %-6s %-6s %s\n' "$tag" "$eff" "$cr" "$pr" "$co" "$phit" "$pref" "$mark"
     done <<< "$orders"
     local pref_line cur_line note order_list
     pref_line=$(printf '%s\n' "$orders" | grep '^PREF|' | head -1 || true)

@@ -3,6 +3,18 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.60] — 2026-12-24
+
+### Добавлено
+- `aistack models cache-providers [--days 7] [--sample 60] [--json]` —
+  hit rate кэша **по каждому провайдеру RouterAI**: берёт `responseId` из
+  сессий OpenClaw (JSONL + SQLite `transcript_events`) и запрашивает
+  `/api/v1/generation?id=…` (`provider`, `input_cached_tokens`).
+  Результаты кэшируются инкрементально (`/var/lib/aistack/provider-cache-stats.json`).
+- `cache-rank` использует измеренный hit rate провайдера (если есть), иначе —
+  hit rate модели из статистики OpenClaw: `eff = hit*(cache_read) +
+  (1-hit)*prompt + out_ratio*completion`. Флаг `--no-provider-stats` отключает.
+
 ## [0.12.59] — 2026-12-24
 
 ### Добавлено

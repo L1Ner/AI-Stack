@@ -51,7 +51,7 @@ AISTACK_EMAIL=admin@example.com \
 AISTACK_PROVIDER=routerai      # routerai | timeweb | lowrouter | yandex
 AI_KEY=sk-...                  # ключ этого провайдера
 AISTACK_MODEL=xiaomi/mimo-v2.6-flash        # опционально
-AISTACK_FALLBACK=deepseek/deepseek-v4-flash # опционально
+AISTACK_FALLBACK=deepseek/deepseek-v4.1-flash-1214 # опционально
 AISTACK_UTILITY=qwen/qwen3.8-flash          # опционально
 AISTACK_VISION=anthropic/claude-haiku-5.5   # опционально
 ```

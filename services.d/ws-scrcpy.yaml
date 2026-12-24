@@ -1,0 +1,12 @@
+id: ws-scrcpy
+kind: service
+name: ws-scrcpy (веб-просмотр Android)
+group: ai
+deps: [redroid]
+order: 90
+ports: [8000]
+minutes: 6
+check: "systemctl is-active --quiet ws-scrcpy"
+uninstall: "systemctl disable --now ws-scrcpy 2>/dev/null; rm -f /etc/systemd/system/ws-scrcpy.service; rm -rf /opt/ws-scrcpy; systemctl daemon-reload"
+install: "ws-scrcpy (веб-клиент scrcpy) на 127.0.0.1:8000: Node, сборка, systemd, adb connect; доступ через SSH-туннель или Caddy (web.yaml android + ANDROID_WEB_PASSWORD)"
+why: "Смотреть экран Android и управлять им из браузера"

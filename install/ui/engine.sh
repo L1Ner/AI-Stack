@@ -124,6 +124,7 @@ TASKS=(
  "ghostdesk|docker|0|GhostDesk (рабочий стол)"
  "redroid|docker|0|Redroid (Android 15 + GApps + NDK)"
  "mcp-android|redroid|0|MCP Android в OpenClaw"
+ "ws-scrcpy|redroid|0|Веб-просмотр Android (ws-scrcpy)"
  "mcp-ghostdesk|ghostdesk|0|MCP GhostDesk в OpenClaw"
  "searxng|docker|0|SearXNG (веб-поиск)"
  "tts|openclaw|0|Синтез речи (TTS)"
@@ -302,7 +303,7 @@ task_cmd() {
               searxng) port=8888 ;;
               hermes) port=9119 ;;
               ghostdesk) port=6080 ;;
-              android) port=8000 ;;
+              android|ws-scrcpy) port=8000 ;;
               *) continue ;;
             esac
             echo "$host {"
@@ -321,7 +322,7 @@ task_cmd() {
               echo "header_up X-Forwarded-For {remote_host}"
               echo "header_up X-Real-IP {remote_host}"
               echo "}"
-            elif [[ "$svc" == "android" ]]; then
+            elif [[ "$svc" == "android" || "$svc" == "ws-scrcpy" ]]; then
               # ws-scrcpy (веб-просмотр Redroid) — за basic_auth
               local _ap; _ap=$(yaml_val /etc/aistack/secrets.yaml ANDROID_WEB_PASSWORD)
               if [[ -n "$_ap" ]]; then
@@ -1121,6 +1122,73 @@ RULE
         log "✓ MCP android зарегистрирован (npx @mobilenext/mobile-mcp)"
       else
         log "⚠ не удалось добавить MCP android — см. лог"
+      fi ;;
+    ws-scrcpy)
+      # Веб-просмотр Android (ws-scrcpy) — веб-клиент scrcpy на 127.0.0.1:8000.
+      # Доступ: SSH-туннель (ssh -N -L 8000:127.0.0.1:8000 root@сервер) или Caddy:
+      # web.yaml `android: <домен>` + ANDROID_WEB_PASSWORD в secrets.yaml.
+      local wdir=/opt/ws-scrcpy
+      command -v node >/dev/null 2>&1 || apt-get install -y -qq nodejs npm build-essential >>"$APTLOG" 2>&1 || true
+      command -v npm >/dev/null 2>&1 || apt-get install -y -qq npm >>"$APTLOG" 2>&1 || true
+      if [[ ! -f "$wdir/dist/index.js" ]]; then
+        log "сборка ws-scrcpy…"
+        if [[ ! -d "$wdir/.git" ]]; then
+          rm -rf "$wdir"
+          git clone -q https://github.com/NetrisTV/ws-scrcpy "$wdir" >>"$LOG" 2>&1 || log "⚠ не удалось клонировать ws-scrcpy"
+        fi
+        # патч: на HTTPS-странице выбирать «proxy over adb» по умолчанию
+        python3 - "$wdir/src/app/googDevice/client/DeviceTracker.ts" >>"$LOG" 2>&1 <<'PYW' || true
+import sys
+p=sys.argv[1]; s=open(p).read()
+old="if (lastSelected === proxyInterfaceName || !selectedInterfaceName) {"
+new="if (lastSelected === proxyInterfaceName || !selectedInterfaceName || location.protocol === 'https:') {"
+if old in s: open(p,'w').write(s.replace(old,new,1))
+PYW
+        (cd "$wdir" && npm install && npm run dist) >>"$LOG" 2>&1 || log "⚠ сборка ws-scrcpy не удалась — см. лог"
+      fi
+      if [[ -f "$wdir/dist/index.js" ]]; then
+        cat > "$wdir/config.yaml" <<'YML' || true
+runGoogTracker: true
+runApplTracker: false
+server:
+  - secure: false
+    port: 8000
+YML
+        cat > /etc/systemd/system/ws-scrcpy.service <<'UNIT' || true
+[Unit]
+Description=ws-scrcpy — веб-просмотр Android (Redroid)
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ws-scrcpy
+Environment=CONFIG_PATH=/opt/ws-scrcpy/config.yaml
+ExecStartPre=/bin/sh -c 'adb start-server >/dev/null 2>&1; adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true'
+ExecStart=/usr/bin/node /opt/ws-scrcpy/dist/index.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+        systemctl daemon-reload >>"$LOG" 2>&1 || true
+        systemctl enable --now ws-scrcpy >>"$LOG" 2>&1 || true
+        systemctl restart ws-scrcpy >>"$LOG" 2>&1 || true
+        adb connect 127.0.0.1:5555 >>"$LOG" 2>&1 || true
+        sleep 2
+        if systemctl is-active --quiet ws-scrcpy && ss -ltn 2>/dev/null | grep -q ':8000 '; then
+          log "✓ ws-scrcpy: http://127.0.0.1:8000 (туннель: ssh -N -L 8000:127.0.0.1:8000 root@<сервер>)"
+          if grep -q '^android:' /etc/aistack/web.yaml 2>/dev/null; then
+            log "  домен android есть в web.yaml — Caddy подхватит при aistack edge"
+          else
+            log "  домен: добавьте 'android: <домен>' в /etc/aistack/web.yaml и ANDROID_WEB_PASSWORD в secrets.yaml, затем aistack edge"
+          fi
+        else
+          log "⚠ ws-scrcpy не запустился — см. лог"
+        fi
+      else
+        log "⚠ ws-scrcpy не установлен — см. лог"
       fi ;;
     ghostdesk)
       # Конфигурация перенесена с прода: env-файл, TLS, том /home/agent, VNC 6080.

@@ -3,6 +3,17 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.72] — 2026-12-24
+
+### Добавлено
+- Сервис **`ws-scrcpy`** (`services.d/ws-scrcpy.yaml`, задача в `engine.sh`):
+  веб-просмотр Android (веб-клиент scrcpy) на `127.0.0.1:8000`.
+  Установка: Node/npm, клон и сборка ws-scrcpy (с патчем «proxy over adb»),
+  конфиг, systemd-юнит `ws-scrcpy.service`, `adb connect 127.0.0.1:5555`.
+  Доступ: SSH-туннель (`ssh -N -L 8000:127.0.0.1:8000 root@сервер`) или
+  Caddy (`web.yaml`: `android: <домен>` + `ANDROID_WEB_PASSWORD`; в `caddy_sync`
+  добавлен алиас `ws-scrcpy`).
+
 ## [0.12.71] — 2026-12-24
 
 ### Исправлено

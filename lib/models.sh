@@ -662,6 +662,8 @@ models_cache_providers() {
 models_cache_rank() {
   local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10" use_pstats=1
   local min_interval="3" payback_days="7" pin="" quant_policy="any" stf=/var/lib/aistack/cache-tune-state.json
+  local ignore_list="" ignfile=/etc/aistack/routerai-ignore.txt
+  [[ -r "$ignfile" ]] && ignore_list=$(tr ', \n' '\n\n' < "$ignfile" | grep -v '^#' | grep -v '^$' | paste -sd, - 2>/dev/null || true)
   local -a mlist=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -676,9 +678,10 @@ models_cache_rank() {
       --min-interval) min_interval="${2:-3}"; shift 2 ;;
       --payback-days) payback_days="${2:-7}"; shift 2 ;;
       --quant-policy) quant_policy="${2:-any}"; shift 2 ;;
+      --ignore) ignore_list="${2:-}"; shift 2 ;;
       --pin)        pin="${2:-}"; shift 2 ;;
       -h|--help)
-        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 3] [--payback-days 7] [--quant-policy any|prefer|strict] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
+        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 3] [--payback-days 7] [--quant-policy any|prefer|strict] [--ignore <p1,p2>] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
         return 0 ;;
       *) mlist+=("$1"); shift ;;
     esac
@@ -756,13 +759,14 @@ PYST
 )
     fi
     [[ -n "$lastchg" ]] || lastchg=0
-    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" PSTATS="$pstats" LASTCHG="$lastchg" NOW="$(date +%s)" PIN="$pin" QUANT="$quant_policy" python3 -c '
+    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" PSTATS="$pstats" LASTCHG="$lastchg" NOW="$(date +%s)" PIN="$pin" QUANT="$quant_policy" IGNORE="$ignore_list" python3 -c '
 import json,os,sys,time
 hit_fix=os.environ.get("HIT_FIX","")
 top=int(sys.argv[1]); days=sys.argv[2]; tiers=int(sys.argv[3]); sticky=int(sys.argv[4]); min_save=float(sys.argv[5])
 model_id=sys.argv[6]; min_int=float(sys.argv[7]); payback_limit=float(sys.argv[8])
 last_chg=int(os.environ.get("LASTCHG") or 0); now=int(os.environ.get("NOW") or time.time()); pin=(os.environ.get("PIN") or "").strip()
 qpolicy=(os.environ.get("QUANT") or "any").strip().lower()
+ignored={x.strip() for x in (os.environ.get("IGNORE") or "").split(",") if x.strip()}
 HQ={"fp8","bf16","fp16"}; LQ={"fp4","mxfp4"}
 try: st=json.loads(os.environ.get("STATS") or "{}")
 except Exception: st={}
@@ -783,6 +787,7 @@ for e in eps:
     if e.get("status") not in (0, None): continue
     tag=e.get("tag") or "?"
     if not tiers and (tag.endswith("/flex") or tag.endswith("/priority")): continue
+    if tag in ignored or tag.split("/")[0] in ignored: continue
     sp=e.get("supported_parameters") or []
     if "tools" not in sp: continue
     p=e.get("pricing") or {}
@@ -880,7 +885,11 @@ print("STATE|%s|%d" % (primary, switched))
     [[ -n "$note" ]] && echo "  $note"
     if (( apply )) && [[ -n "$order_list" ]]; then
       local ebody
-      ebody=$(python3 -c 'import json,sys;print(json.dumps({"provider":{"order":sys.argv[1].split("|"),"allow_fallbacks":True}}))' "$order_list")
+      ebody=$(python3 -c 'import json,sys
+order=sys.argv[1].split("|"); ign=[x for x in sys.argv[2].split(",") if x]
+prov={"order":order,"allow_fallbacks":True}
+if ign: prov["ignore"]=ign
+print(json.dumps({"provider":prov}))' "$order_list" "$ignore_list")
       if oc_cli config set "agents.defaults.models[\"$m\"].params.extra_body" "$ebody" --strict-json >/dev/null 2>&1; then
         echo "  ✓ записан params.extra_body.provider: $order_list"
       else
@@ -920,7 +929,7 @@ PYST
       local rp=/etc/aistack/routerai-routing.json
       if [[ -d /etc/aistack || "$(id -u)" -eq 0 ]]; then
         mkdir -p /etc/aistack 2>/dev/null || true
-        if python3 - "$rp" "$mid" "$order_list" <<'PYR' 2>/dev/null
+        if python3 - "$rp" "$mid" "$order_list" "$ignore_list" <<'PYR' 2>/dev/null
 import json, os, sys
 path, model, order = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
@@ -928,7 +937,10 @@ try:
 except Exception:
     d = {}
 ms = d.setdefault("models", {})
-ms[model] = {"order": [x for x in order.split("|") if x], "allow_fallbacks": True}
+ign = [x for x in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if x]
+entry = {"order": [x for x in order.split("|") if x], "allow_fallbacks": True}
+if ign: entry["ignore"] = ign
+ms[model] = entry
 tmp = path + ".tmp"
 json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 os.replace(tmp, path)

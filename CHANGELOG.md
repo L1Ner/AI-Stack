@@ -3,6 +3,15 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.68] — 2026-12-24
+
+### Добавлено
+- `models cache-rank --ignore <p1,p2>` (и файл `/etc/aistack/routerai-ignore.txt`):
+  исключённые провайдеры не попадают в `order` и пишутся в `provider.ignore`
+  (RouterAI не будет к ним откатываться даже при сбое).
+  На проде исключён `byteplus` — по бенчмарку (38 задач) он в 2.6× дороже
+  modelrun при том же качестве.
+
 ## [0.12.67] — 2026-12-24
 
 ### Добавлено

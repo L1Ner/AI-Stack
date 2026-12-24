@@ -661,7 +661,7 @@ models_cache_providers() {
 # он остаётся первым — смена провайдера сбрасывает кэш.
 models_cache_rank() {
   local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10" use_pstats=1
-  local min_interval="3" payback_days="7" pin="" quant_policy="any" stf=/var/lib/aistack/cache-tune-state.json
+  local min_interval="3" payback_days="7" pin="" quant_policy="no-fp4" stf=/var/lib/aistack/cache-tune-state.json
   local ignore_list="" ignfile=/etc/aistack/routerai-ignore.txt
   [[ -r "$ignfile" ]] && ignore_list=$(sed 's/#.*//' "$ignfile" | tr -s ',[:space:]' '\n' | grep -v '^$' | paste -sd, - 2>/dev/null || true)
   local -a mlist=()
@@ -677,11 +677,11 @@ models_cache_rank() {
       --min-save)   min_save="${2:-0.10}"; shift 2 ;;
       --min-interval) min_interval="${2:-3}"; shift 2 ;;
       --payback-days) payback_days="${2:-7}"; shift 2 ;;
-      --quant-policy) quant_policy="${2:-any}"; shift 2 ;;
+      --quant-policy) quant_policy="${2:-no-fp4}"; shift 2 ;;
       --ignore) ignore_list="${2:-}"; shift 2 ;;
       --pin)        pin="${2:-}"; shift 2 ;;
       -h|--help)
-        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 3] [--payback-days 7] [--quant-policy any|prefer|strict] [--ignore <p1,p2>] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
+        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 3] [--payback-days 7] [--quant-policy no-fp4|any|prefer|strict] [--ignore <p1,p2>] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
         return 0 ;;
       *) mlist+=("$1"); shift ;;
     esac
@@ -765,9 +765,9 @@ hit_fix=os.environ.get("HIT_FIX","")
 top=int(sys.argv[1]); days=sys.argv[2]; tiers=int(sys.argv[3]); sticky=int(sys.argv[4]); min_save=float(sys.argv[5])
 model_id=sys.argv[6]; min_int=float(sys.argv[7]); payback_limit=float(sys.argv[8])
 last_chg=int(os.environ.get("LASTCHG") or 0); now=int(os.environ.get("NOW") or time.time()); pin=(os.environ.get("PIN") or "").strip()
-qpolicy=(os.environ.get("QUANT") or "any").strip().lower()
+qpolicy=(os.environ.get("QUANT") or "no-fp4").strip().lower()
 ignored={x.strip() for x in (os.environ.get("IGNORE") or "").split(",") if x.strip()}
-HQ={"fp8","bf16","fp16"}; LQ={"fp4","mxfp4"}
+HQ={"fp8","bf16","fp16","fp32"}; LQ={"fp4","mxfp4","nvfp4","int4"}
 try: st=json.loads(os.environ.get("STATS") or "{}")
 except Exception: st={}
 try: cur=json.loads(os.environ.get("CUR") or "[]")
@@ -798,8 +798,13 @@ for e in eps:
     eff=h*cr + (1-h)*pr + out_ratio*co
     q=str(e.get("quantization") or "unknown").strip().lower()
     rows.append((eff, tag, cr*1e6, pr*1e6, co*1e6, bool(e.get("preferred")), h, bool(pv.get("calls")), q))
-# учёт квантования весов: prefer — не брать fp4/mxfp4, если есть fp8/bf16/fp16
-if qpolicy=="prefer" and any(r[8] in HQ for r in rows):
+# учёт квантования весов:
+#   no-fp4 (дефолт) — не брать 4-битные (fp4/mxfp4/nvfp4/int4), остальные (fp8/bf16/fp16/fp32/unknown/none) можно
+#   prefer — не брать 4-битные, только если есть fp8+
+#   strict — только fp8/bf16/fp16/fp32
+if qpolicy=="no-fp4":
+    rows=[r for r in rows if r[8] not in LQ]
+elif qpolicy=="prefer" and any(r[8] in HQ for r in rows):
     rows=[r for r in rows if r[8] not in LQ]
 elif qpolicy=="strict":
     rows=[r for r in rows if r[8] in HQ]

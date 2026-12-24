@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.69"
+AISTACK_VERSION="0.12.70"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -189,6 +189,8 @@ aistack — обслуживание личного application-сервера
   android apps [фильтр]         список пакетов на Android
   android launch <пакет>        запустить приложение
   android screenshot [файл]     скриншот экрана Android
+  android restart               перезапустить Redroid и дождаться загрузки Android
+  android agent-access on|off|status  доступ openclaw к статусу/перезапуску Redroid (sudo)
   browser                           то же (старое имя)
   browser pair [node|direct|local]  pairing-строка для Chrome-расширения
   browser topology [node [нода]|direct|status]  топология расширения на gateway

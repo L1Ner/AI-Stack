@@ -107,6 +107,83 @@ android_screenshot() {
   echo "✓ скриншот: $out ($(du -h "$out" | cut -f1))"
 }
 
+
+# Перезапуск контейнера Redroid и ожидание загрузки Android.
+android_restart() {
+  command -v docker >/dev/null 2>&1 || { echo "docker не установлен" >&2; return 1; }
+  docker inspect redroid >/dev/null 2>&1 || { echo "контейнер redroid не найден" >&2; return 1; }
+  echo "→ перезапускаю redroid…"
+  docker restart redroid >/dev/null 2>&1 || { echo "✗ не удалось перезапустить" >&2; return 1; }
+  adb start-server >/dev/null 2>&1 || true
+  local i b=""
+  for i in $(seq 1 60); do
+    adb connect 127.0.0.1:5555 >/dev/null 2>&1 || true
+    b=$(timeout 8 adb -s 127.0.0.1:5555 shell getprop sys.boot_completed </dev/null 2>/dev/null | tr -d '\r' || true)
+    [[ "$b" == "1" ]] && break
+    sleep 2
+  done
+  if [[ "$b" == "1" ]]; then
+    echo "✓ redroid перезапущен, Android загружен (boot_completed=1)"
+    return 0
+  fi
+  echo "⚠ redroid перезапущен, но boot_completed не дождались (120 с)" >&2
+  return 1
+}
+
+# Доступ агента (пользователь openclaw) к статусу/перезапуску Redroid через sudo.
+#   aistack android agent-access on|off|status
+ANDROID_AGENT_WRAPPER=/usr/local/sbin/aistack-redroid
+ANDROID_AGENT_SUDOERS=/etc/sudoers.d/aistack-openclaw-android
+
+android_agent_access() {
+  local act="${1:-status}"
+  case "$act" in
+    on)
+      install -d -m 755 /usr/local/sbin
+      cat > "$ANDROID_AGENT_WRAPPER" <<'WRAP'
+#!/usr/bin/env bash
+# AI-Stack: узкий враппер для openclaw (только status/restart Redroid).
+set -euo pipefail
+case "${1:-status}" in
+  status)  exec /usr/local/bin/aistack android ;;
+  restart) exec /usr/local/bin/aistack android restart ;;
+  *) echo "использование: aistack-redroid status|restart" >&2; exit 2 ;;
+esac
+WRAP
+      chmod 755 "$ANDROID_AGENT_WRAPPER"
+      cat > "$ANDROID_AGENT_SUDOERS" <<'SUDO'
+# AI-Stack: пользователь openclaw может смотреть статус и перезапускать Redroid
+openclaw ALL=(root) NOPASSWD: /usr/local/sbin/aistack-redroid status, /usr/local/sbin/aistack-redroid restart
+SUDO
+      chmod 440 "$ANDROID_AGENT_SUDOERS"
+      if command -v visudo >/dev/null 2>&1; then
+        visudo -cf "$ANDROID_AGENT_SUDOERS" >/dev/null 2>&1 || { echo "✗ ошибка в sudoers" >&2; rm -f "$ANDROID_AGENT_SUDOERS"; return 1; }
+      fi
+      echo "✓ openclaw может: sudo -n aistack-redroid status | restart"
+      ;;
+    off)
+      rm -f "$ANDROID_AGENT_SUDOERS" "$ANDROID_AGENT_WRAPPER"
+      echo "✓ доступ openclaw к Redroid отключён"
+      ;;
+    status|"")
+      if [[ -f "$ANDROID_AGENT_SUDOERS" && -x "$ANDROID_AGENT_WRAPPER" ]]; then
+        echo "✓ доступ openclaw включён: $ANDROID_AGENT_WRAPPER"
+        if id -u openclaw >/dev/null 2>&1; then
+          if runuser -u openclaw -- sudo -n /usr/local/sbin/aistack-redroid status >/dev/null 2>&1; then
+            echo "  проверка: sudo -n aistack-redroid status — работает"
+          else
+            echo "  проверка: sudo -n aistack-redroid status — НЕ работает"
+          fi
+        fi
+      else
+        echo "доступ openclaw к Redroid не настроен (включить: aistack android agent-access on)"
+        return 1
+      fi
+      ;;
+    *) echo "использование: aistack android agent-access on|off|status" >&2; return 1 ;;
+  esac
+}
+
 android_cmd() {
   local sub="${1:-status}"; shift || true
   case "$sub" in
@@ -114,6 +191,8 @@ android_cmd() {
     install)         android_install "$@" ;;
     apps)            android_apps "$@" ;;
     launch|start)    android_launch "$@" ;;
+    restart)         android_restart ;;
+    agent-access)    android_agent_access "$@" ;;
     screenshot|shot) android_screenshot "$@" ;;
     adb)             and__adb "$@" ;;
     *)               android_status ;;

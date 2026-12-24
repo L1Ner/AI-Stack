@@ -3,6 +3,17 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.70] — 2026-12-24
+
+### Добавлено
+- `aistack android restart` — перезапуск контейнера Redroid с ожиданием
+  `sys.boot_completed=1` (до 120 с) и `adb connect`.
+- `aistack android agent-access on|off|status` — доступ пользователю `openclaw`
+  (агенту) к статусу/перезапуску Redroid через узкий sudo-враппер
+  `/usr/local/sbin/aistack-redroid` (`status|restart`, NOPASSWD).
+  Не требует добавления openclaw в группу `docker`.
+- `engine.sh`: доступ настраивается автоматически после установки Redroid.
+
 ## [0.12.69] — 2026-12-24
 
 ### Исправлено

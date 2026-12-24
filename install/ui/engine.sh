@@ -1096,6 +1096,13 @@ RULE
         done
         if [[ "$_boot" == "1" ]]; then
           log "✓ Redroid: Android $(timeout 8 adb -s 127.0.0.1:5555 shell getprop ro.build.version.release </dev/null 2>/dev/null | tr -d '\r' || true), adb 127.0.0.1:5555"
+          # доступ openclaw (агенту) к статусу/перезапуску Redroid через sudo-враппер
+          local _and_lib="${AISTACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}/lib/android.sh"
+          if [[ -r "$_and_lib" ]]; then
+            # shellcheck source=/dev/null
+            source "$_and_lib" 2>/dev/null || true
+            type android_agent_access >/dev/null 2>&1 && android_agent_access on >>"$LOG" 2>&1 || true
+          fi
         else
           log "⚠ Redroid запущен, но boot_completed не дождались"
         fi

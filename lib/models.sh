@@ -663,7 +663,7 @@ models_cache_rank() {
   local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10" use_pstats=1
   local min_interval="3" payback_days="7" pin="" quant_policy="any" stf=/var/lib/aistack/cache-tune-state.json
   local ignore_list="" ignfile=/etc/aistack/routerai-ignore.txt
-  [[ -r "$ignfile" ]] && ignore_list=$(tr ', \n' '\n\n' < "$ignfile" | grep -v '^#' | grep -v '^$' | paste -sd, - 2>/dev/null || true)
+  [[ -r "$ignfile" ]] && ignore_list=$(sed 's/#.*//' "$ignfile" | tr -s ',[:space:]' '\n' | grep -v '^$' | paste -sd, - 2>/dev/null || true)
   local -a mlist=()
   while [[ $# -gt 0 ]]; do
     case "$1" in

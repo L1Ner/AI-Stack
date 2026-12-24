@@ -3,6 +3,15 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.67] — 2026-12-24
+
+### Добавлено
+- Учёт **квантования весов** провайдеров (`quantization` из `/endpoints`):
+  колонка `quant` в `models cache-rank` и флаг `--quant-policy`:
+  - `any` — не учитывать (по умолчанию);
+  - `prefer` — не выбирать fp4/mxfp4, если есть fp8/bf16/fp16;
+  - `strict` — только fp8/bf16/fp16.
+
 ## [0.12.66] — 2026-12-24
 
 ### Изменено

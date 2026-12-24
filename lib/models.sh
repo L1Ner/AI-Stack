@@ -661,7 +661,7 @@ models_cache_providers() {
 # он остаётся первым — смена провайдера сбрасывает кэш.
 models_cache_rank() {
   local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10" use_pstats=1
-  local min_interval="3" payback_days="7" pin="" stf=/var/lib/aistack/cache-tune-state.json
+  local min_interval="3" payback_days="7" pin="" quant_policy="any" stf=/var/lib/aistack/cache-tune-state.json
   local -a mlist=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -675,9 +675,10 @@ models_cache_rank() {
       --min-save)   min_save="${2:-0.10}"; shift 2 ;;
       --min-interval) min_interval="${2:-3}"; shift 2 ;;
       --payback-days) payback_days="${2:-7}"; shift 2 ;;
+      --quant-policy) quant_policy="${2:-any}"; shift 2 ;;
       --pin)        pin="${2:-}"; shift 2 ;;
       -h|--help)
-        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 3] [--payback-days 7] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
+        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--min-interval 3] [--payback-days 7] [--quant-policy any|prefer|strict] [--pin <provider>] [--cache-hit H] [routerai/<model> ...]"
         return 0 ;;
       *) mlist+=("$1"); shift ;;
     esac
@@ -755,12 +756,14 @@ PYST
 )
     fi
     [[ -n "$lastchg" ]] || lastchg=0
-    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" PSTATS="$pstats" LASTCHG="$lastchg" NOW="$(date +%s)" PIN="$pin" python3 -c '
+    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" PSTATS="$pstats" LASTCHG="$lastchg" NOW="$(date +%s)" PIN="$pin" QUANT="$quant_policy" python3 -c '
 import json,os,sys,time
 hit_fix=os.environ.get("HIT_FIX","")
 top=int(sys.argv[1]); days=sys.argv[2]; tiers=int(sys.argv[3]); sticky=int(sys.argv[4]); min_save=float(sys.argv[5])
 model_id=sys.argv[6]; min_int=float(sys.argv[7]); payback_limit=float(sys.argv[8])
 last_chg=int(os.environ.get("LASTCHG") or 0); now=int(os.environ.get("NOW") or time.time()); pin=(os.environ.get("PIN") or "").strip()
+qpolicy=(os.environ.get("QUANT") or "any").strip().lower()
+HQ={"fp8","bf16","fp16"}; LQ={"fp4","mxfp4"}
 try: st=json.loads(os.environ.get("STATS") or "{}")
 except Exception: st={}
 try: cur=json.loads(os.environ.get("CUR") or "[]")
@@ -788,7 +791,13 @@ for e in eps:
     pv=provs.get(tag) or provs.get(tag.split("/")[0]) or {}
     h=float(pv.get("hit")) if pv.get("calls") else hit
     eff=h*cr + (1-h)*pr + out_ratio*co
-    rows.append((eff, tag, cr*1e6, pr*1e6, co*1e6, bool(e.get("preferred")), h, bool(pv.get("calls"))))
+    q=str(e.get("quantization") or "unknown").strip().lower()
+    rows.append((eff, tag, cr*1e6, pr*1e6, co*1e6, bool(e.get("preferred")), h, bool(pv.get("calls")), q))
+# учёт квантования весов: prefer — не брать fp4/mxfp4, если есть fp8/bf16/fp16
+if qpolicy=="prefer" and any(r[8] in HQ for r in rows):
+    rows=[r for r in rows if r[8] not in LQ]
+elif qpolicy=="strict":
+    rows=[r for r in rows if r[8] in HQ]
 rows.sort()
 if not rows: print("NONE"); raise SystemExit
 by_tag={r[1]: r for r in rows}
@@ -840,9 +849,9 @@ else:
     primary=best[1]
     switched=0 if (cur and cur[0]==best[1]) else 1
 print("HIT|%.4f|%.5f" % (hit, out_ratio))
-for eff,tag,cr,pr,co,pref,h,measured in rows[:max(top,8)]:
+for eff,tag,cr,pr,co,pref,h,measured,q in rows[:max(top,8)]:
     mark="*" if tag in chosen else " "
-    print("ROW|%s|%s|%.4f|%.4f|%.4f|%.4f|%s|%.4f|%s" % (mark, tag, eff*1e6, cr, pr, co, "да" if pref else "", h, "изм" if measured else "модель"))
+    print("ROW|%s|%s|%.4f|%.4f|%.4f|%.4f|%s|%.4f|%s|%s" % (mark, tag, eff*1e6, cr, pr, co, "да" if pref else "", h, "изм" if measured else "модель", q))
 for r in rows:
     if r[5]: print("PREF|%s|%.4f" % (r[1], r[0]*1e6)); break
 if cur: print("CUR|" + "|".join(cur))
@@ -857,9 +866,9 @@ print("STATE|%s|%d" % (primary, switched))
     hitv=$(printf '%s\n' "$orders" | grep '^HIT|' | cut -d'|' -f2)
     outr=$(printf '%s\n' "$orders" | grep '^HIT|' | cut -d'|' -f3)
     echo "  статистика: hit=${hitv} (${days} дн) · out/in=${outr}"
-    printf '  %-18s %-9s %-9s %-8s %-8s %-6s %-6s %s\n' "provider" "eff/1M" "cache/1M" "prompt" "compl" "hit" "pref" ""
-    while IFS='|' read -r kind mark tag eff cr pr co pref phit psrc; do
-      [[ "$kind" == "ROW" ]] && printf '  %-18s %-9s %-9s %-8s %-8s %-6s %-6s %s\n' "$tag" "$eff" "$cr" "$pr" "$co" "$phit" "$pref" "$mark"
+    printf '  %-18s %-9s %-9s %-8s %-8s %-6s %-6s %-8s %s\n' "provider" "eff/1M" "cache/1M" "prompt" "compl" "hit" "pref" "quant" ""
+    while IFS='|' read -r kind mark tag eff cr pr co pref phit psrc pq; do
+      [[ "$kind" == "ROW" ]] && printf '  %-18s %-9s %-9s %-8s %-8s %-6s %-6s %-8s %s\n' "$tag" "$eff" "$cr" "$pr" "$co" "$phit" "$pref" "$pq" "$mark"
     done <<< "$orders"
     local pref_line cur_line note order_list
     pref_line=$(printf '%s\n' "$orders" | grep '^PREF|' | head -1 || true)

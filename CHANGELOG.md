@@ -3,6 +3,12 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.73] — 2026-12-24
+
+### Исправлено
+- `aistack services`: в список добавлен `ws-scrcpy` (kind=systemd, данные
+  `/opt/ws-scrcpy`), теперь работают `aistack ws-scrcpy start|stop|autostart|status`.
+
 ## [0.12.72] — 2026-12-24
 
 ### Добавлено

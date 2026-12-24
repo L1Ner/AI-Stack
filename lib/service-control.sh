@@ -8,6 +8,7 @@ _svc_kind() {  # docker | systemd | unknown
     ghostdesk) echo docker ;;
     ollama)    echo systemd ;;
     n8n|searxng|hermes|redroid) echo docker ;;
+    ws-scrcpy) echo systemd ;;
     *)         echo unknown ;;
   esac
 }
@@ -20,6 +21,7 @@ _svc_data() {  # где данные (для честного сообщения
     hermes)    echo "/root/.hermes" ;;
     searxng)   echo "/etc/aistack/searxng" ;;
     redroid)   echo "/opt/redroid/data" ;;
+    ws-scrcpy) echo "/opt/ws-scrcpy" ;;
     *)         echo "—" ;;
   esac
 }
@@ -70,7 +72,7 @@ svc_list() {
   echo "Сервисы"
   echo "──────────────────────────────────────────────────────────────────────"
   local id
-  for id in ghostdesk ollama n8n searxng hermes redroid; do
+  for id in ghostdesk ollama n8n searxng hermes redroid ws-scrcpy; do
     svc_status_one "$id"
   done
   echo

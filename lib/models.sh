@@ -786,8 +786,8 @@ print("HIT|%.4f|%.5f" % (hit, out_ratio))
 for eff,tag,cr,pr,co,pref,h,measured in rows[:max(top,8)]:
     mark="*" if tag in chosen else " "
     print("ROW|%s|%s|%.4f|%.4f|%.4f|%.4f|%s|%.4f|%s" % (mark, tag, eff*1e6, cr, pr, co, "да" if pref else "", h, "изм" if measured else "модель"))
-for eff,tag,cr,pr,co,pref in rows:
-    if pref: print("PREF|%s|%.4f" % (tag, eff*1e6)); break
+for r in rows:
+    if r[5]: print("PREF|%s|%.4f" % (r[1], r[0]*1e6)); break
 if cur: print("CUR|" + "|".join(cur))
 print("ORDER|" + "|".join(chosen))
 print("NOTE|" + note)

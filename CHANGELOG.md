@@ -3,6 +3,13 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.62] — 2026-12-24
+
+### Исправлено
+- `models cache-rank`: после добавления hit/measured в строки рейтинга цикл
+  распаковки `rows` падал (ValueError) — не печатались `ORDER`/`NOTE` и
+  `--apply` не записывал маршруты.
+
 ## [0.12.61] — 2026-12-24
 
 ### Добавлено

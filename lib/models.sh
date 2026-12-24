@@ -629,3 +629,110 @@ PY
   echo
   catalog_status
 }
+
+# Ранжирование провайдеров RouterAI по эффективной цене входа с учётом кэша.
+#   aistack models cache-rank [--cache-hit 0.98] [--top 5] [--apply] [routerai/<model> ...]
+# Берёт pricing.input_cache_read из /api/v1/models/{author}/{model}/endpoints,
+# считает eff = hit*cache_read + (1-hit)*prompt,
+# при --apply пишет agents.defaults.models["routerai/…"].params.provider.order.
+models_cache_rank() {
+  local hit="0.98" top="5" apply=0
+  local -a mlist=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --cache-hit) hit="${2:-0.98}"; shift 2 ;;
+      --top)       top="${2:-5}"; shift 2 ;;
+      --apply)     apply=1; shift ;;
+      -h|--help)
+        echo "использование: aistack models cache-rank [--cache-hit 0.98] [--top 5] [--apply] [routerai/<model> ...]"
+        return 0 ;;
+      *) mlist+=("$1"); shift ;;
+    esac
+  done
+  local key; key=$(mp__key LLM_ROUTERAI_KEY 2>/dev/null || true)
+  [[ -n "$key" ]] || { echo "не найден ключ LLM_ROUTERAI_KEY" >&2; return 1; }
+
+  if (( ${#mlist[@]} == 0 )); then
+    local out
+    out=$(python3 - "$(oc_json_path)" <<'PYML' 2>/dev/null || true
+import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+a=(d.get('agents') or {}).get('defaults') or {}
+keys=set()
+for k in ((a.get('models') or {}).keys()):
+    if isinstance(k,str) and k.startswith('routerai/'): keys.add(k)
+for f in ('model','utilityModel','imageModel'):
+    v=a.get(f)
+    if isinstance(v,dict):
+        for x in [v.get('primary')]+list(v.get('fallbacks') or []):
+            if isinstance(x,str) and x.startswith('routerai/'): keys.add(x)
+    elif isinstance(v,str) and v.startswith('routerai/'): keys.add(v)
+for k in sorted(keys): print(k)
+PYML
+)
+    local x
+    while IFS= read -r x; do [[ -n "$x" ]] && mlist+=("$x"); done <<< "$out"
+  fi
+  (( ${#mlist[@]} > 0 )) || { echo "нет моделей routerai/* в конфиге" >&2; return 1; }
+
+  local m mid resp orders
+  for m in ${mlist[@]+"${mlist[@]}"}; do
+    mid="${m#routerai/}"
+    echo "=== $m ==="
+    resp=$(curl -s -m 20 -H "Authorization: Bearer $key" "https://routerai.ru/api/v1/models/${mid}/endpoints" 2>/dev/null || true)
+    if [[ -z "$resp" ]]; then echo "  не удалось получить endpoints"; continue; fi
+    orders=$(printf '%s' "$resp" | python3 -c '
+import json,sys
+hit=float(sys.argv[1]); top=int(sys.argv[2])
+try: d=json.load(sys.stdin)["data"]
+except Exception: print("ERR"); raise SystemExit
+eps=d.get("endpoints") or []
+rows=[]
+for e in eps:
+    if e.get("status") not in (0, None): continue
+    sp=e.get("supported_parameters") or []
+    if "tools" not in sp: continue
+    p=e.get("pricing") or {}
+    cr=p.get("input_cache_read"); pr=p.get("prompt"); co=p.get("completion")
+    if cr is None or pr is None: continue
+    eff=hit*cr + (1-hit)*pr
+    rows.append((eff, e.get("tag") or "?", cr*1e6, pr*1e6, (co*1e6 if co is not None else 0.0), bool(e.get("preferred"))))
+rows.sort()
+if not rows: print("NONE"); raise SystemExit
+for eff,tag,cr,pr,co,pref in rows[:top]:
+    print("ROW|%s|%.4f|%.4f|%.4f|%.4f|%s" % (tag, eff*1e6, cr, pr, co, "да" if pref else ""))
+for eff,tag,cr,pr,co,pref in rows:
+    if pref: print("PREF|%s|%.4f" % (tag, eff*1e6)); break
+print("ORDER|" + "|".join(r[1] for r in rows[:top]))
+' "$hit" "$top" 2>/dev/null || true)
+    case "$orders" in
+      ERR*|NONE*|"") echo "  нет подходящих провайдеров (tools + cache_read)"; continue ;;
+    esac
+    local kind tag eff cr pr co pref order_list=""
+    printf '  %-18s %-10s %-11s %-10s %-10s %s\n' "provider" "eff(${hit})/1M" "cache_read" "prompt" "completion" "pref"
+    while IFS='|' read -r kind tag eff cr pr co pref; do
+      [[ "$kind" == "ROW" ]] && printf '  %-18s %-10s %-11s %-10s %-10s %s\n' "$tag" "$eff" "$cr" "$pr" "$co" "$pref"
+    done <<< "$orders"
+    local pref_line
+    pref_line=$(printf '%s\n' "$orders" | grep '^PREF|' | head -1 || true)
+    [[ -n "$pref_line" ]] && echo "  ⚠ сейчас RouterAI выбирает preferred: $(printf '%s' "$pref_line" | cut -d'|' -f2) (eff $(printf '%s' "$pref_line" | cut -d'|' -f3)/1M)"
+    order_list=$(printf '%s\n' "$orders" | grep '^ORDER|' | head -1 | cut -d'|' -f2- || true)
+    if (( apply )) && [[ -n "$order_list" ]]; then
+      local ojson
+      ojson=$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1].split("|")))' "$order_list")
+      if oc_cli config set "agents.defaults.models[\"$m\"].params.provider.order" "$ojson" --strict-json >/dev/null 2>&1; then
+        echo "  ✓ записан provider.order: $order_list"
+      else
+        echo "  ✗ не удалось записать provider.order"
+      fi
+    elif [[ -n "$order_list" ]]; then
+      echo "  порядок: $order_list"
+    fi
+  done
+  if (( apply )); then
+    echo "→ применено. Проверь: aistack models status; новые запросы пойдут по новому порядку"
+  else
+    echo "→ чтобы применить: aistack models cache-rank --apply"
+  fi
+}

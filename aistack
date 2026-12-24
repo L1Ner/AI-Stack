@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.57"
+AISTACK_VERSION="0.12.58"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -138,6 +138,7 @@ aistack — обслуживание личного application-сервера
                                      объявить модель, enable_thinking=false,
                                      сбросить закреплённые модели сессий, проверить
   models verify <prov>/<model>       проверить модель одним запросом (infer model run)
+  models cache-rank [--apply]        рейтинг провайдеров RouterAI по цене кэша
   models policy <json>
   models agents                     модели всех агентов
   models agent <id> <model>         модель конкретного агента
@@ -292,6 +293,7 @@ case "$cmd" in
       roles)    models_set_roles "$@" ;;
       reset-pins) models_reset_pins "$@" ;;
       verify)   models_verify_ref "$@" ;;
+      cache-rank) models_cache_rank "$@" ;;
       policy)   models_set_policy "$@" ;;
       providers) provider_status "$@" ;;
       remove)   provider_remove_safe "$@" ;;

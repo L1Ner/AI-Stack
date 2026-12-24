@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.58] — 2026-12-24
+
+### Добавлено
+- `aistack models cache-rank [--cache-hit 0.98] [--top 5] [--apply] [routerai/<model> ...]`
+  — рейтинг провайдеров RouterAI по **эффективной цене входа с учётом кэша**
+  (`eff = hit*input_cache_read + (1-hit)*prompt`), фильтр по поддержке `tools`.
+  С `--apply` прописывает `agents.defaults.models["routerai/…"].params.provider.order`.
+
 ## [0.12.57] — 2026-12-24
 
 ### Исправлено

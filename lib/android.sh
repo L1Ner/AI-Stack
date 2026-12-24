@@ -17,7 +17,7 @@ and_ready() {
     || { echo "контейнер redroid не запущен (aistack services start redroid)" >&2; return 1; }
   adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
   local st
-  st=$(and__adb get-state 2>/dev/null | tr -d '\r' || true)
+  st=$(and__adb get-state </dev/null 2>/dev/null | tr -d '\r' || true)
   [[ "$st" == "device" ]] || { echo "Android не готов (state: ${st:-нет})" >&2; return 1; }
 }
 
@@ -39,9 +39,9 @@ android_status() {
     return 0
   fi
   local rel boot pkgs
-  rel=$(and__adb shell getprop ro.build.version.release 2>/dev/null | tr -d '\r' || true)
-  boot=$(and__adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
-  pkgs=$(and__adb shell pm list packages 2>/dev/null | wc -l | tr -d ' ')
+  rel=$(and__adb shell getprop ro.build.version.release </dev/null 2>/dev/null | tr -d '\r' || true)
+  boot=$(and__adb shell getprop sys.boot_completed </dev/null 2>/dev/null | tr -d '\r' || true)
+  pkgs=$(and__adb shell pm list packages </dev/null 2>/dev/null | wc -l | tr -d ' ')
   echo "  adb: $ANDROID_SERIAL · Android $rel (boot=$boot) · пакетов: $pkgs"
   echo "  память: $(docker stats --no-stream --format '{{.MemUsage}}' redroid 2>/dev/null | head -1)"
   echo "  команды: aistack android install <apk|url> · apps · launch <пакет> · screenshot · adb …"
@@ -68,12 +68,12 @@ android_install() {
     local a
     while IFS= read -r a; do apks+=("$a"); done < <(find "$d" -maxdepth 1 -name '*.apk' | sort)
     echo "→ установка XAPK: ${#apks[@]} apk (base + splits)"
-    and__adb install-multiple -r "${apks[@]}" 2>&1 | tail -3
+    and__adb install-multiple -r "${apks[@]}" </dev/null 2>&1 | tail -3
     rc=${PIPESTATUS[0]}
     rm -rf "$d"
   else
     echo "→ установка APK: $(basename "$f")"
-    and__adb install -r "$f" 2>&1 | tail -3
+    and__adb install -r "$f" </dev/null 2>&1 | tail -3
     rc=${PIPESTATUS[0]}
   fi
   [[ -n "$tmp" ]] && rm -rf "$tmp"
@@ -83,7 +83,7 @@ android_install() {
 android_apps() {
   and_ready || return 1
   local filter="${1:-}"
-  and__adb shell pm list packages 2>/dev/null | tr -d '\r' | sed 's/^package://' \
+  and__adb shell pm list packages </dev/null 2>/dev/null | tr -d '\r' | sed 's/^package://' \
     | grep -i -- "$filter" | sort | head -100
 }
 
@@ -92,17 +92,17 @@ android_launch() {
   [[ -n "$pkg" ]] || { echo "использование: aistack android launch <пакет>" >&2; return 1; }
   and_ready || return 1
   local act
-  act=$(and__adb shell cmd package resolve-activity --brief "$pkg" 2>/dev/null | tr -d '\r' | tail -1)
+  act=$(and__adb shell cmd package resolve-activity --brief "$pkg" </dev/null 2>/dev/null | tr -d '\r' | tail -1)
   if [[ "$act" != */* ]]; then
     echo "не найдена launcher-активность у $pkg" >&2; return 1
   fi
-  and__adb shell am start -n "$act" 2>&1 | tail -2
+  and__adb shell am start -n "$act" </dev/null 2>&1 | tail -2
 }
 
 android_screenshot() {
   local out="${1:-android-$(date +%Y%m%d-%H%M%S).png}"
   and_ready || return 1
-  and__adb exec-out screencap -p > "$out" 2>/dev/null || { echo "✗ не удалось снять скриншот" >&2; return 1; }
+  and__adb exec-out screencap -p </dev/null > "$out" 2>/dev/null || { echo "✗ не удалось снять скриншот" >&2; return 1; }
   [[ -s "$out" ]] || { echo "✗ пустой скриншот" >&2; return 1; }
   echo "✓ скриншот: $out ($(du -h "$out" | cut -f1))"
 }

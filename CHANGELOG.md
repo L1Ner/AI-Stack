@@ -3,6 +3,13 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.57] — 2026-12-24
+
+### Исправлено
+- `aistack android`: все вызовы `adb shell`/`install`/`screencap` теперь с
+  `< /dev/null` — раньше adb съедал stdin, и вызов из скрипта (heredoc)
+  обрывался после первой команды.
+
 ## [0.12.56] — 2026-12-24
 
 ### Добавлено

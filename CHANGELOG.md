@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.76] — 2026-12-24
+
+### Изменено
+- `qwen/qwen3.8-flash` → `deepseek/deepseek-v4.1-flash-1214` в пресетах и
+  настройках AI-Stack: `providers.d/routerai.json` (роль utility и recommended),
+  `lib/oc-tuning.sh` (TTS summary model), `engine.sh` (модель Hermes),
+  пример в меню, README.
+
 ## [0.12.75] — 2026-12-24
 
 ### Изменено

@@ -16,7 +16,7 @@
       "model": "xiaomi/mimo-v2.6-flash"
     },
     "utility": {
-      "model": "qwen/qwen3.8-flash"
+      "model": "deepseek/deepseek-v4.1-flash-1214"
     },
     "vision": {
       "model": "anthropic/claude-haiku-5.5"
@@ -41,13 +41,6 @@
       "kind": [
         "chat",
         "vision"
-      ]
-    },
-    {
-      "id": "qwen/qwen3.8-flash",
-      "kind": [
-        "chat",
-        "utility"
       ]
     },
     {

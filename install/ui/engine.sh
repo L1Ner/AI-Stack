@@ -524,7 +524,7 @@ except Exception: print('0')" 2>/dev/null)
         if [[ "$(docker inspect hermes --format '{{.State.Status}}' 2>/dev/null)" == "running" ]]; then
           docker exec hermes hermes config set model.provider openrouter >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set model.base_url https://routerai.ru/api/v1 >>"$LOG" 2>&1 || true
-          docker exec hermes hermes config set model.default qwen/qwen3.8-flash >>"$LOG" 2>&1 || true
+          docker exec hermes hermes config set model.default deepseek/deepseek-v4.1-flash-1214 >>"$LOG" 2>&1 || true
           # Web Dashboard устарел → gateway обслуживает Webapp (webapp.enabled)
           docker exec hermes hermes config set webapp.enabled true >>"$LOG" 2>&1 || true
           docker exec hermes hermes config set webapp.host 127.0.0.1 >>"$LOG" 2>&1 || true

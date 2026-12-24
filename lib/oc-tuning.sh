@@ -301,7 +301,7 @@ oct_profile_apply() {
       oct_set tts_api_key '{"source":"store","provider":"store","id":"LLM_ROUTERAI_KEY"}'
       oct_set tts_model 'x-ai/grok-voice-tts-1.0'
       oct_set tts_voice eve
-      oct_set tts_summary_model 'routerai/qwen/qwen3.8-flash'
+      oct_set tts_summary_model 'routerai/deepseek/deepseek-v4.1-flash-1214'
       oct_set tts_fallback_base_url 'https://routerai.ru/api/v1'
       oct_set tts_fallback_api_key '{"source":"store","provider":"store","id":"LLM_ROUTERAI_KEY"}'
       oct_set tts_fallback_model 'fish-audio/s3-pro'

@@ -1918,7 +1918,7 @@ tts_choose_economy() {
   ask_num "Выбор [0-2]: " || return 0
   case "$REPLY" in
     1)
-      box "Модель суммаризации" "  введи model id (например routerai/qwen/qwen3.8-flash):"
+      box "Модель суммаризации" "  введи model id (например routerai/deepseek/deepseek-v4.1-flash-1214):"
       IFS= read -r m || return 0
       [[ -n "$m" ]] || return 0
       oc_cli config set tts.summaryModel "\"$m\"" --strict-json >/dev/null 2>&1 \

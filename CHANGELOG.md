@@ -3,6 +3,16 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.63] — 2026-12-24
+
+### Исправлено
+- `models cache-rank --apply` пишет маршрут **нативно** в
+  `agents.defaults.models["routerai/…"].params.extra_body.provider`
+  (OpenClaw мержит `extra_body` в тело запроса — проверено: цена запроса
+  упала с $0.002896 у byteplus до $0.000487 у modelrun).
+  Ключ `params.provider` OpenClaw игнорирует — он теперь удаляется.
+- `models routing` (прокси 127.0.0.1:8099) остаётся опциональным fallback.
+
 ## [0.12.62] — 2026-12-24
 
 ### Исправлено

@@ -655,7 +655,8 @@ models_cache_providers() {
 # Берёт pricing из /api/v1/models/{author}/{model}/endpoints и реальный hit rate
 # из статистики OpenClaw (oc_usage.py):
 #   eff = hit*cache_read + (1-hit)*prompt + out_ratio*completion
-# --apply пишет agents.defaults.models["routerai/…"].params.provider.order (топ-N).
+# --apply пишет agents.defaults.models["routerai/…"].params.extra_body.provider (топ-N):
+# OpenClaw мержит extra_body в тело запроса; params.provider он игнорирует.
 # Sticky: если текущий первый провайдер не дороже лучшего более чем на --min-save,
 # он остаётся первым — смена провайдера сбрасывает кэш.
 models_cache_rank() {
@@ -729,7 +730,8 @@ import json,sys
 try: d=json.load(open(sys.argv[1]))
 except Exception: raise SystemExit
 e=((d.get('agents') or {}).get('defaults') or {}).get('models',{}).get(sys.argv[2]) or {}
-o=((e.get('params') or {}).get('provider') or {}).get('order') or []
+p=e.get('params') or {}
+o=((p.get('extra_body') or {}).get('provider') or {}).get('order') or ((p.get('provider') or {}).get('order')) or []
 print(json.dumps(o))
 PYML
 )
@@ -812,13 +814,16 @@ print("NOTE|" + note)
     [[ -n "$cur_line" ]] && echo "  сейчас в конфиге: $(printf '%s' "$cur_line" | cut -d'|' -f2-)"
     [[ -n "$note" ]] && echo "  $note"
     if (( apply )) && [[ -n "$order_list" ]]; then
-      local ojson
-      ojson=$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1].split("|")))' "$order_list")
-      if oc_cli config set "agents.defaults.models[\"$m\"].params.provider.order" "$ojson" --strict-json >/dev/null 2>&1; then
-        echo "  ✓ записан provider.order: $order_list"
+      local ebody
+      ebody=$(python3 -c 'import json,sys;print(json.dumps({"provider":{"order":sys.argv[1].split("|"),"allow_fallbacks":True}}))' "$order_list")
+      if oc_cli config set "agents.defaults.models[\"$m\"].params.extra_body" "$ebody" --strict-json >/dev/null 2>&1; then
+        echo "  ✓ записан params.extra_body.provider: $order_list"
       else
-        echo "  ✗ не удалось записать provider.order"
+        echo "  ✗ не удалось записать params.extra_body"
       fi
+      # старый (не работает) params.provider — удалить
+      printf '{"agents":{"defaults":{"models":{"%s":{"params":{"provider":null}}}}}}\n' "$m" \
+        | oc_cli config patch --stdin >/dev/null 2>&1 || true
       # маршрут для локального прокси (OpenClaw не передаёт params.provider в тело)
       local rp=/etc/aistack/routerai-routing.json
       if [[ -d /etc/aistack || "$(id -u)" -eq 0 ]]; then

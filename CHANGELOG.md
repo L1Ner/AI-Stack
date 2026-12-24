@@ -3,6 +3,22 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.59] — 2026-12-24
+
+### Добавлено
+- `aistack models cache-stats [--days 7] [--agent main] [--json]` — статистика
+  OpenClaw по кэшу промптов из БД агентов (`session_usage_models`):
+  hit rate, input/cacheRead/output, стоимость — по периодам, агентам, моделям.
+- `aistack models cache-rank` теперь использует **реальный hit rate и out/in**
+  из статистики OpenClaw (`lib/oc_usage.py`), а не фиксированные 98%;
+  формула `eff = hit*cache_read + (1-hit)*prompt + out_ratio*completion`.
+  Добавлены: `--days`, `--top` (по умолчанию 4), `--include-tiers`
+  (исключает `/flex` и `/priority`), sticky-приоритет (`--min-save 0.10`,
+  `--no-sticky`) — первый провайдер не меняется, пока новый не дешевле >10%
+  (смена провайдера сбрасывает кэш).
+- `aistack models cache-tune on|off|status|run` — ежедневный systemd-таймер
+  (04:15) автотюна порядка провайдеров по кэшу.
+
 ## [0.12.58] — 2026-12-24
 
 ### Добавлено

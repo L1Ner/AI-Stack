@@ -2,7 +2,7 @@
 # aistack — точка входа.
 set -Eeuo pipefail
 
-AISTACK_VERSION="0.12.58"
+AISTACK_VERSION="0.12.59"
 
 # Разрешаем симлинк: /usr/local/bin/aistack → /opt/aistack/aistack.
 # Без этого AISTACK_ROOT указывает на каталог симлинка, и lib/ не находится.
@@ -46,6 +46,8 @@ source "${AISTACK_ROOT}/lib/self.sh"
 source "${AISTACK_ROOT}/lib/tasks.sh"
 # shellcheck source=lib/model-probe.sh
 source "${AISTACK_ROOT}/lib/model-probe.sh"
+# shellcheck source=lib/cache-timer.sh
+source "${AISTACK_ROOT}/lib/cache-timer.sh"
 # shellcheck source=lib/models.sh
 source "${AISTACK_ROOT}/lib/models.sh"
 # shellcheck source=lib/catalog.sh
@@ -138,7 +140,9 @@ aistack — обслуживание личного application-сервера
                                      объявить модель, enable_thinking=false,
                                      сбросить закреплённые модели сессий, проверить
   models verify <prov>/<model>       проверить модель одним запросом (infer model run)
+  models cache-stats [--days 7]      статистика OpenClaw: hit rate кэша, по агентам/моделям
   models cache-rank [--apply]        рейтинг провайдеров RouterAI по цене кэша
+  models cache-tune on|off|status    автотюн провайдеров по кэшу (systemd timer)
   models policy <json>
   models agents                     модели всех агентов
   models agent <id> <model>         модель конкретного агента
@@ -278,7 +282,7 @@ case "$cmd" in
     sub="${1:-status}"; shift || true
     # read-only подкоманды не требуют root и на Linux
     case "$sub" in
-      list|overview|status|agents|catalogs|providers|refs|reasoning-status) : ;;
+      list|overview|status|agents|catalogs|providers|refs|reasoning-status|cache-stats) : ;;
       *) require_root ;;
     esac
     case "$sub" in
@@ -294,6 +298,8 @@ case "$cmd" in
       reset-pins) models_reset_pins "$@" ;;
       verify)   models_verify_ref "$@" ;;
       cache-rank) models_cache_rank "$@" ;;
+      cache-stats) models_cache_stats "$@" ;;
+      cache-tune) models_cache_tune "$@" ;;
       policy)   models_set_policy "$@" ;;
       providers) provider_status "$@" ;;
       remove)   provider_remove_safe "$@" ;;

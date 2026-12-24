@@ -630,27 +630,49 @@ PY
   catalog_status
 }
 
+# Статистика OpenClaw по кэшу промптов (из БД агентов).
+#   aistack models cache-stats [--days 7] [--agent main] [--json]
+models_cache_stats() {
+  local py="${AISTACK_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}/lib/oc_usage.py"
+  [[ -r "$py" ]] || { echo "не найден $py" >&2; return 1; }
+  python3 "$py" table "$@"
+}
+
 # Ранжирование провайдеров RouterAI по эффективной цене входа с учётом кэша.
-#   aistack models cache-rank [--cache-hit 0.98] [--top 5] [--apply] [routerai/<model> ...]
-# Берёт pricing.input_cache_read из /api/v1/models/{author}/{model}/endpoints,
-# считает eff = hit*cache_read + (1-hit)*prompt,
-# при --apply пишет agents.defaults.models["routerai/…"].params.provider.order.
+#   aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers]
+#                             [--no-sticky] [--min-save 0.10] [--cache-hit H]
+#                             [routerai/<model> ...]
+# Берёт pricing из /api/v1/models/{author}/{model}/endpoints и реальный hit rate
+# из статистики OpenClaw (oc_usage.py):
+#   eff = hit*cache_read + (1-hit)*prompt + out_ratio*completion
+# --apply пишет agents.defaults.models["routerai/…"].params.provider.order (топ-N).
+# Sticky: если текущий первый провайдер не дороже лучшего более чем на --min-save,
+# он остаётся первым — смена провайдера сбрасывает кэш.
 models_cache_rank() {
-  local hit="0.98" top="5" apply=0
+  local hit="" top="4" apply=0 days=7 include_tiers=0 sticky=1 min_save="0.10"
   local -a mlist=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --cache-hit) hit="${2:-0.98}"; shift 2 ;;
-      --top)       top="${2:-5}"; shift 2 ;;
-      --apply)     apply=1; shift ;;
+      --cache-hit)  hit="${2:-0.98}"; shift 2 ;;
+      --top)        top="${2:-4}"; shift 2 ;;
+      --days)       days="${2:-7}"; shift 2 ;;
+      --apply)      apply=1; shift ;;
+      --include-tiers) include_tiers=1; shift ;;
+      --no-sticky)  sticky=0; shift ;;
+      --min-save)   min_save="${2:-0.10}"; shift 2 ;;
       -h|--help)
-        echo "использование: aistack models cache-rank [--cache-hit 0.98] [--top 5] [--apply] [routerai/<model> ...]"
+        echo "использование: aistack models cache-rank [--days 7] [--top 4] [--apply] [--include-tiers] [--no-sticky] [--min-save 0.10] [--cache-hit H] [routerai/<model> ...]"
         return 0 ;;
       *) mlist+=("$1"); shift ;;
     esac
   done
   local key; key=$(mp__key LLM_ROUTERAI_KEY 2>/dev/null || true)
   [[ -n "$key" ]] || { echo "не найден ключ LLM_ROUTERAI_KEY" >&2; return 1; }
+
+  # статистика OpenClaw: hit rate и out_ratio по моделям
+  local py="${AISTACK_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}/lib/oc_usage.py"
+  local stats="{}"
+  [[ -r "$py" ]] && stats=$(python3 "$py" json --days "$days" 2>/dev/null || echo "{}")
 
   if (( ${#mlist[@]} == 0 )); then
     local out
@@ -682,42 +704,90 @@ PYML
     echo "=== $m ==="
     resp=$(curl -s -m 20 -H "Authorization: Bearer $key" "https://routerai.ru/api/v1/models/${mid}/endpoints" 2>/dev/null || true)
     if [[ -z "$resp" ]]; then echo "  не удалось получить endpoints"; continue; fi
-    orders=$(printf '%s' "$resp" | python3 -c '
+    # текущий порядок из конфига (для sticky)
+    local cur_order
+    cur_order=$(python3 - "$(oc_json_path)" "$m" <<'PYML' 2>/dev/null || true
 import json,sys
-hit=float(sys.argv[1]); top=int(sys.argv[2])
+try: d=json.load(open(sys.argv[1]))
+except Exception: raise SystemExit
+e=((d.get('agents') or {}).get('defaults') or {}).get('models',{}).get(sys.argv[2]) or {}
+o=((e.get('params') or {}).get('provider') or {}).get('order') or []
+print(json.dumps(o))
+PYML
+)
+    [[ -z "$cur_order" ]] && cur_order="[]"
+    orders=$(printf '%s' "$resp" | STATS="$stats" CUR="$cur_order" HIT_FIX="$hit" python3 -c '
+import json,os,sys
+hit_fix=os.environ.get("HIT_FIX","")
+top=int(sys.argv[1]); days=sys.argv[2]; tiers=int(sys.argv[3]); sticky=int(sys.argv[4]); min_save=float(sys.argv[5])
+model_id=sys.argv[6]
+try: st=json.loads(os.environ.get("STATS") or "{}")
+except Exception: st={}
+try: cur=json.loads(os.environ.get("CUR") or "[]")
+except Exception: cur=[]
+ms=st.get("models") or {}
+ms_model=ms.get(model_id) or {}
+hit=float(hit_fix) if hit_fix else float(ms_model.get("hit") or st.get("hit") or 0.98)
+out_ratio=float(ms_model.get("out_ratio") or st.get("out_ratio") or 0.0015)
 try: d=json.load(sys.stdin)["data"]
 except Exception: print("ERR"); raise SystemExit
 eps=d.get("endpoints") or []
 rows=[]
 for e in eps:
     if e.get("status") not in (0, None): continue
+    tag=e.get("tag") or "?"
+    if not tiers and (tag.endswith("/flex") or tag.endswith("/priority")): continue
     sp=e.get("supported_parameters") or []
     if "tools" not in sp: continue
     p=e.get("pricing") or {}
-    cr=p.get("input_cache_read"); pr=p.get("prompt"); co=p.get("completion")
+    cr=p.get("input_cache_read"); pr=p.get("prompt"); co=p.get("completion") or 0.0
     if cr is None or pr is None: continue
-    eff=hit*cr + (1-hit)*pr
-    rows.append((eff, e.get("tag") or "?", cr*1e6, pr*1e6, (co*1e6 if co is not None else 0.0), bool(e.get("preferred"))))
+    eff=hit*cr + (1-hit)*pr + out_ratio*co
+    rows.append((eff, tag, cr*1e6, pr*1e6, co*1e6, bool(e.get("preferred"))))
 rows.sort()
 if not rows: print("NONE"); raise SystemExit
-for eff,tag,cr,pr,co,pref in rows[:top]:
-    print("ROW|%s|%.4f|%.4f|%.4f|%.4f|%s" % (tag, eff*1e6, cr, pr, co, "да" if pref else ""))
+by_tag={r[1]: r for r in rows}
+best=rows[0]
+chosen=[r[1] for r in rows[:top]]
+note=""
+if sticky and cur and cur[0] in by_tag:
+    c0=by_tag[cur[0]]
+    if c0[0] <= best[0]*(1+min_save):
+        chosen=[cur[0]]+[t for t in chosen if t!=cur[0]]
+        chosen=chosen[:top]
+        if cur[0]!=best[1]:
+            note="sticky: оставлен %s (дороже лучшего на %.1f%% < %.0f%%)" % (cur[0], (c0[0]/best[0]-1)*100, min_save*100)
+    else:
+        note="переключение: %s дороже %s на %.1f%% (> %.0f%%)" % (cur[0], best[1], (c0[0]/best[0]-1)*100, min_save*100)
+print("HIT|%.4f|%.5f" % (hit, out_ratio))
+for eff,tag,cr,pr,co,pref in rows[:max(top,8)]:
+    mark="*" if tag in chosen else " "
+    print("ROW|%s|%s|%.4f|%.4f|%.4f|%.4f|%s" % (mark, tag, eff*1e6, cr, pr, co, "да" if pref else ""))
 for eff,tag,cr,pr,co,pref in rows:
     if pref: print("PREF|%s|%.4f" % (tag, eff*1e6)); break
-print("ORDER|" + "|".join(r[1] for r in rows[:top]))
-' "$hit" "$top" 2>/dev/null || true)
+if cur: print("CUR|" + "|".join(cur))
+print("ORDER|" + "|".join(chosen))
+print("NOTE|" + note)
+' "$top" "$days" "$include_tiers" "$sticky" "$min_save" "$mid" 2>/dev/null || true)
     case "$orders" in
       ERR*|NONE*|"") echo "  нет подходящих провайдеров (tools + cache_read)"; continue ;;
     esac
-    local kind tag eff cr pr co pref order_list=""
-    printf '  %-18s %-10s %-11s %-10s %-10s %s\n' "provider" "eff(${hit})/1M" "cache_read" "prompt" "completion" "pref"
-    while IFS='|' read -r kind tag eff cr pr co pref; do
-      [[ "$kind" == "ROW" ]] && printf '  %-18s %-10s %-11s %-10s %-10s %s\n' "$tag" "$eff" "$cr" "$pr" "$co" "$pref"
+    local line hitv outr
+    hitv=$(printf '%s\n' "$orders" | grep '^HIT|' | cut -d'|' -f2)
+    outr=$(printf '%s\n' "$orders" | grep '^HIT|' | cut -d'|' -f3)
+    echo "  статистика: hit=${hitv} (${days} дн) · out/in=${outr}"
+    printf '  %-18s %-10s %-10s %-9s %-9s %-5s %s\n' "provider" "eff/1M" "cache/1M" "prompt" "compl" "pref" ""
+    while IFS='|' read -r kind mark tag eff cr pr co pref; do
+      [[ "$kind" == "ROW" ]] && printf '  %-18s %-10s %-10s %-9s %-9s %-5s %s\n' "$tag" "$eff" "$cr" "$pr" "$co" "$pref" "$mark"
     done <<< "$orders"
-    local pref_line
+    local pref_line cur_line note order_list
     pref_line=$(printf '%s\n' "$orders" | grep '^PREF|' | head -1 || true)
-    [[ -n "$pref_line" ]] && echo "  ⚠ сейчас RouterAI выбирает preferred: $(printf '%s' "$pref_line" | cut -d'|' -f2) (eff $(printf '%s' "$pref_line" | cut -d'|' -f3)/1M)"
+    cur_line=$(printf '%s\n' "$orders" | grep '^CUR|' | head -1 || true)
+    note=$(printf '%s\n' "$orders" | grep '^NOTE|' | head -1 | cut -d'|' -f2- || true)
     order_list=$(printf '%s\n' "$orders" | grep '^ORDER|' | head -1 | cut -d'|' -f2- || true)
+    [[ -n "$pref_line" ]] && echo "  preferred у RouterAI: $(printf '%s' "$pref_line" | cut -d'|' -f2) (eff $(printf '%s' "$pref_line" | cut -d'|' -f3)/1M)"
+    [[ -n "$cur_line" ]] && echo "  сейчас в конфиге: $(printf '%s' "$cur_line" | cut -d'|' -f2-)"
+    [[ -n "$note" ]] && echo "  $note"
     if (( apply )) && [[ -n "$order_list" ]]; then
       local ojson
       ojson=$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1].split("|")))' "$order_list")
@@ -727,7 +797,7 @@ print("ORDER|" + "|".join(r[1] for r in rows[:top]))
         echo "  ✗ не удалось записать provider.order"
       fi
     elif [[ -n "$order_list" ]]; then
-      echo "  порядок: $order_list"
+      echo "  будет записано: $order_list"
     fi
   done
   if (( apply )); then

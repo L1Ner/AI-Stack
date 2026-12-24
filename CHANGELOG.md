@@ -3,6 +3,14 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.66] — 2026-12-24
+
+### Изменено
+- `models cache-rank` (без явного списка моделей) теперь берёт модели **из каталога
+  провайдера `routerai`** (`models.providers.routerai.models[]`), а не только из
+  `agents.defaults.models`/ролей — выбор дешёвого провайдера работает для всех
+  моделей роутера (deepseek, xiaomi, qwen, claude, gemini и т.д.).
+
 ## [0.12.65] — 2026-12-24
 
 ### Изменено

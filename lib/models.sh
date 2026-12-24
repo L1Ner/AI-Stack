@@ -706,6 +706,10 @@ for f in ('model','utilityModel','imageModel'):
         for x in [v.get('primary')]+list(v.get('fallbacks') or []):
             if isinstance(x,str) and x.startswith('routerai/'): keys.add(x)
     elif isinstance(v,str) and v.startswith('routerai/'): keys.add(v)
+# модели из каталога провайдера routerai (чтобы выбор работал для всех моделей, не только deepseek)
+for x in ((((d.get('models') or {}).get('providers') or {}).get('routerai') or {}).get('models') or []):
+    mid=x.get('id') if isinstance(x,dict) else None
+    if isinstance(mid,str) and mid: keys.add('routerai/'+mid)
 for k in sorted(keys): print(k)
 PYML
 )

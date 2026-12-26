@@ -3,6 +3,17 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [0.12.77] — 2026-12-26
+
+### Безопасность
+- Caddy admin API переведён на unix-сокет `/run/caddy/admin.sock`
+  (каталог `/run/caddy` 0700, владелец caddy) — пользователь openclaw
+  больше не может вызвать `POST /stop` и остановить Caddy.
+- systemd drop-in `caddy.service.d/10-admin-socket.conf` с `ExecReload`
+  через unix-сокет; `systemctl reload caddy` продолжает работать.
+- Генерация Caddyfile в `engine.sh`/`menu.sh` всегда добавляет
+  `admin unix//run/caddy/admin.sock` в глобальный блок.
+
 ## [0.12.76] — 2026-12-24
 
 ### Изменено

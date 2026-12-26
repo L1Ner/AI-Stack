@@ -277,6 +277,17 @@ task_cmd() {
         apt-get install -y -qq caddy >>"$APTLOG" 2>&1
       fi
       systemctl enable --now caddy >>"$LOG" 2>&1
+      # admin API только на unix-сокете (недоступен другим пользователям)
+      mkdir -p /etc/systemd/system/caddy.service.d
+      if [[ ! -f /etc/systemd/system/caddy.service.d/10-admin-socket.conf ]]; then
+        cat > /etc/systemd/system/caddy.service.d/10-admin-socket.conf <<'CADDYADMIN'
+[Service]
+RuntimeDirectory=caddy
+RuntimeDirectoryMode=0700
+ExecReload=/usr/bin/caddy reload --config /etc/caddy/Caddyfile --force --address unix//run/caddy/admin.sock
+CADDYADMIN
+        systemctl daemon-reload >>"$LOG" 2>&1 || true
+      fi
       if ! command -v caddy >/dev/null 2>&1; then
         log "✗ caddy не установлен — причина в apt.log"; return 1
       fi
@@ -292,7 +303,7 @@ task_cmd() {
         # временный файл должен иметь расширение .caddyfile, иначе Caddy парсит его как JSON
         tmp=$(mktemp --suffix=.caddyfile)
         _em=$(awk -F': *' '/acme_email/{print $2;exit}' /etc/aistack/profile.yaml 2>/dev/null | tr -d '\"')
-        { echo "{"; [[ -n "$_em" ]] && echo "email $_em"; echo "}"; echo
+        { echo "{"; echo "admin unix//run/caddy/admin.sock"; [[ -n "$_em" ]] && echo "email $_em"; echo "}"; echo
           while IFS=':' read -r svc host; do
             svc=$(echo "$svc" | tr -d ' '); host=$(echo "$host" | tr -d ' "')
             [[ -z "$svc" || "$svc" == hosts || "$svc" == web || -z "$host" ]] && continue

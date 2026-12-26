@@ -2259,10 +2259,21 @@ caddy_sync() {
   # синхронизирует Caddyfile с web.yaml: openclaw→18789, n8n→5678, wpp→8080
   local wy=/etc/aistack/web.yaml cf=/etc/caddy/Caddyfile svc host port
   [[ -r "$wy" ]] || return 0
+  mkdir -p /etc/systemd/system/caddy.service.d
+  if [[ ! -f /etc/systemd/system/caddy.service.d/10-admin-socket.conf ]]; then
+    cat > /etc/systemd/system/caddy.service.d/10-admin-socket.conf <<'CADDYADMIN'
+[Service]
+RuntimeDirectory=caddy
+RuntimeDirectoryMode=0700
+ExecReload=/usr/bin/caddy reload --config /etc/caddy/Caddyfile --force --address unix//run/caddy/admin.sock
+CADDYADMIN
+    systemctl daemon-reload >/dev/null 2>&1 || true
+  fi
   local tmp _em; tmp=$(mktemp --suffix=.caddyfile)
   _em=$(profile_get server.acme_email 2>/dev/null)
   {
     echo "{"
+    echo "admin unix//run/caddy/admin.sock"
     [[ -n "$_em" ]] && echo "email $_em"
     echo "}"
     echo
